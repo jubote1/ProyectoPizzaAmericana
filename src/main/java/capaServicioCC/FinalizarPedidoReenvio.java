@@ -119,6 +119,10 @@ public class FinalizarPedidoReenvio extends HttpServlet {
 		{
 			tiempoPedido = 0;
 		}
+		//OJO: Boolean.parseBoolean(null) devuelve false, NO lanza excepcion, asi que
+		//el catch de abajo nunca corre y una pantalla que no mande el parametro deja
+		//enviarTienda en false aunque despues SI mande el pedido a la tienda desde el
+		//navegador. Por eso las tres pantallas que reenvian tienen que mandarlo.
 		try
 		{
 			enviarTienda = Boolean.parseBoolean((request.getParameter("enviartienda")));
@@ -126,8 +130,15 @@ public class FinalizarPedidoReenvio extends HttpServlet {
 		{
 			enviarTienda = true;
 		}
+		//Por que el asesor esta reenviando. Solo se exige cuando el pedido va a la
+		//tienda con pago virtual y sin pago; ver PedidoReenvioDAO.exigeExplicacion.
+		String explicacion = request.getParameter("explicacion");
+		if (explicacion == null)
+		{
+			explicacion = "";
+		}
 		PedidoCtrl PedidoCtrl = new PedidoCtrl();
-        String respuesta = PedidoCtrl.FinalizarPedidoReenvio(idpedido, idformapago, valorformapago, valortotal, idcliente, insertado, tiempoPedido, userReenvio, enviarTienda);
+        String respuesta = PedidoCtrl.FinalizarPedidoReenvio(idpedido, idformapago, valorformapago, valortotal, idcliente, insertado, tiempoPedido, userReenvio, enviarTienda, explicacion);
         System.out.println(respuesta);
         PrintWriter out = response.getWriter();
 		out.write(respuesta);

@@ -608,6 +608,28 @@ public class PedidoCtrl {
 		return (lista.toJSONString());
 	}
 
+	/**
+	 * Le dice a la pantalla que este reenvio necesita que el asesor explique por que.
+	 *
+	 * Viaja con `bloqueado` ademas de `requiereexplicacion` a proposito: las pantallas
+	 * que todavia no sepan preguntar leen `bloqueado`, muestran el mensaje y se
+	 * detienen, en vez de seguir derecho con una respuesta que no entienden y mandarle
+	 * a la tienda un pedido sin pago. Mismo formato que respuestaEnvioBloqueado.
+	 */
+	private String respuestaExplicacionRequerida(int idpedido) {
+		JSONArray lista = new JSONArray();
+		JSONObject o = new JSONObject();
+		o.put("bloqueado", true);
+		o.put("requiereexplicacion", true);
+		o.put("motivo", "SIN_EXPLICACION");
+		o.put("mensaje", capaDAOCC.PedidoReenvioDAO.MENSAJE_EXPLICACION);
+		o.put("idpedido", idpedido);
+		lista.add(o);
+		org.apache.log4j.Logger.getLogger("log_file").info(
+				"Reenvio detenido por falta de explicacion, pedido " + idpedido);
+		return (lista.toJSONString());
+	}
+
 	public String FinalizarPedido(int idpedido, int idformapago, double valorformapago, double valortotal,
 			int idcliente, int insertado, double tiempopedido, String validaDir, double descuento,
 			String motivoDescuento, String esProgramado, String programado) {
@@ -802,6 +824,29 @@ public class PedidoCtrl {
 	 */
 	public String FinalizarPedidoReenvio(int idpedido, int idformapago, double valorformapago, double valortotal,
 			int idcliente, int insertado, double tiempoPedido, String userReenvio, boolean enviarTienda) {
+		return (FinalizarPedidoReenvio(idpedido, idformapago, valorformapago, valortotal, idcliente, insertado,
+				tiempoPedido, userReenvio, enviarTienda, ""));
+	}
+
+	public String FinalizarPedidoReenvio(int idpedido, int idformapago, double valorformapago, double valortotal,
+			int idcliente, int insertado, double tiempoPedido, String userReenvio, boolean enviarTienda,
+			String explicacion) {
+
+		//LA EXPLICACION VA ANTES QUE TODO, incluso antes del turno: si el pedido no
+		//va a salir, no tiene sentido apartarlo ni armar nada.
+		//
+		//Se exige solo cuando el pedido va A LA TIENDA, con forma de pago VIRTUAL y
+		//SIN pago registrado: es el unico caso en que la cocina produce sin que
+		//exista el dinero. Medido del 1-sep al 28-nov: 112 pedidos asi por
+		//$7.211.430, y 109 de ellos sin un solo evento en log_evento_wompi, cerrados
+		//igual en la tienda como PAG-VIRTUAL. Antes esto solo mandaba un correo a un
+		//Gmail personal que disparaba en el 93,6% de los reenvios y que nadie leia.
+		capaDAOCC.PedidoReenvioDAO.Estado estadoReenvio = capaDAOCC.PedidoReenvioDAO.obtenerEstado(idpedido);
+		int idFormaPagoTienda = PedidoDAO.obtenerFormaPagoHomologadaTienda(estadoReenvio.idTienda, idformapago);
+		if (capaDAOCC.PedidoReenvioDAO.exigeExplicacion(estadoReenvio, enviarTienda, idFormaPagoTienda)
+				&& (explicacion == null || explicacion.trim().isEmpty())) {
+			return (respuestaExplicacionRequerida(idpedido));
+		}
 
 		//Solo se pide turno cuando de verdad se va a mandar a la tienda.
 		//Con enviarTienda en false esto solo finaliza el pedido en el central y
@@ -813,6 +858,14 @@ public class PedidoCtrl {
 				return (respuestaEnvioBloqueado(turno));
 			}
 		}
+
+		//La bitacora se escribe cuando el reenvio ya va en serio. Queda TODO reenvio,
+		//no solo el que pide explicacion, para poder medir cuantos hay y quien los
+		//hace: `pedido.usuarioreenvio` es una sola columna que se sobrescribe y no
+		//sirve para eso.
+		capaDAOCC.PedidoReenvioDAO.registrar(idpedido, estadoReenvio, userReenvio, enviarTienda,
+				idFormaPagoTienda, explicacion);
+
 		Tienda tienda = PedidoDAO.obtenerTiendaPedido(idpedido);
 		// Hacemos una validación si el tiempo llegó en cero
 		if (tiempoPedido == 0) {

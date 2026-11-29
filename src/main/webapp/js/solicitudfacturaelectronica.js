@@ -654,13 +654,62 @@ function enviarPedidoTienda(enviarTienda){
 													var formapago =  $("#formapago").val();
 													var valorformapago =  $("#valorpago").val();
 													var insertado = 0;
+													//Pago virtual sin pago que se va a mandar a la tienda: el central exige que
+													//el asesor escriba por que. Se le pregunta ACA, antes de mandar nada, y no
+													//cuando el central lo rechaza, porque si no el asesor tendria que volver a
+													//confirmar el reenvio y pensaria que la primera vez no sirvio.
+													//El bloqueo de verdad esta en PedidoCtrl.FinalizarPedidoReenvio: esto solo
+													//sirve para poder preguntarlo bien.
+													var explicacionReenvio = "";
+													var puedeReenviar = true;
+													$.ajax({
+														url: server + 'ReenvioExigeExplicacion?idpedido=' + idPedido + "&idformapago=" + idformapago + "&enviartienda=" + enviarTienda ,
+														dataType: 'json',
+														async: false,
+														success: function(dataExp){
+															var resExp = dataExp[0];
+															if (resExp && resExp.requiere)
+															{
+																var textoExplicacion = prompt(resExp.mensaje, "");
+																if (textoExplicacion == null || $.trim(textoExplicacion) == "")
+																{
+																	alert("El pedido NO se reenvio. Para enviarlo a la tienda hay que escribir la explicacion.");
+																	puedeReenviar = false;
+																}
+																else
+																{
+																	explicacionReenvio = $.trim(textoExplicacion);
+																}
+															}
+														},
+														error: function(){
+															//Si la consulta falla no se le pregunta nada: el central vuelve a
+															//decidir cuando llegue el reenvio, y ese si lo puede detener.
+														}
+													});
+													//Sin explicacion no hay envio. Es la regla que se acordo.
+													if (!puedeReenviar)
+													{
+														return;
+													}
 													$.ajax({ 
-								    				url: server + 'FinalizarPedidoReenvio?idpedido=' + idPedido + "&idformapago=" + idformapago + "&valortotal=" + totalpedido + "&valorformapago=" + valorformapago + "&idcliente=" + idCliente + "&insertado=" + insertado , 
+								    				url: server + 'FinalizarPedidoReenvio?idpedido=' + idPedido + "&idformapago=" + idformapago + "&valortotal=" + totalpedido + "&valorformapago=" + valorformapago + "&idcliente=" + idCliente + "&insertado=" + insertado + "&enviartienda=" + enviarTienda + "&explicacion=" + encodeURIComponent(explicacionReenvio) , 
 								    				dataType: 'json', 
 								    				async: false, 
 								    				success: function(data){ 
 
 															resultado = data[0];
+															
+															//El central puede negarse a mandar el pedido: o ya esta en la tienda, o
+															//alguien mas lo esta mandando en este mismo momento, o es un pago virtual
+															//sin pago que salio sin explicacion. Ver EnvioTiendaDAO y PedidoReenvioDAO.
+															//Sin esto la pantalla seguia derecho y mandaba el pedido a la tienda aunque
+															//el central lo hubiera rechazado.
+															if (resultado && resultado.bloqueado)
+															{
+																alert(resultado.mensaje);
+																return;
+															}
 															var resJSON = JSON.stringify(resultado);
 															var urlTienda = resultado.url;
 															var memcodeMar = resultado.cliente.memcode;

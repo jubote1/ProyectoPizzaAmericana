@@ -1619,26 +1619,17 @@ public class PedidoDAO {
 		
 		//Recuperar la formapago de la tienda homologada
 		int idformapagotienda = PedidoDAO.obtenerFormaPagoHomologadaTienda(tiendaPedido.getIdTienda(), idformapago);
-		//Vamos a controlar el reenv�o del mensaje de texto para alertar fraudes
-		if((idformapagotienda == 4) && (!userReenvio.equals(new String(""))) && enviarTienda)
-		{
-			//Haremos validacion para saber si ya esta pago, debemos enviar correo si no está pago
-			boolean pedidoNoPago = PedidoDAO.validarPedidoPagoVirtual(idpedido);
-			if(!pedidoNoPago)
-			{
-				Correo correo = new Correo();
-				CorreoElectronico infoCorreo = ControladorEnvioCorreo.recuperarCorreo("CUENTACORREOERROR", "CLAVECORREOERROR");
-				ArrayList correos = new ArrayList();
-				correo.setAsunto("Antifraude  " + idpedido);
-				String correoEle = "jubote1@gmail.com";
-				correos.add(correoEle);
-				correo.setContrasena(infoCorreo.getClaveCorreo());
-				correo.setUsuarioCorreo(infoCorreo.getCuentaCorreo());
-				correo.setMensaje(" Cuidado hay un pedido de pago virtual WOMPI que fue reenviado " + idpedido + " segun la revisión no ha sido pagado todavia.");
-				ControladorEnvioCorreo contro = new ControladorEnvioCorreo(correo, correos);
-				contro.enviarCorreo();
-			}
-		}
+		//AQUI VIVIA EL CORREO "Antifraude" (quitado el 2026-11-29).
+		//
+		//Mandaba un correo a jubote1@gmail.com -quemado, no era parametro- cada vez
+		//que se reenviaba a la tienda un pedido de pago virtual sin pago. Medido del
+		//1-sep al 28-nov: disparaba en 486 de 519 reenvios, el 93,6%. Una alerta que
+		//suena casi siempre no distingue nada, y nadie la leia.
+		//
+		//Ahora el caso se ataja ANTES, en PedidoCtrl.FinalizarPedidoReenvio: si el
+		//pedido va a la tienda con pago virtual y sin pago, no sale hasta que el
+		//asesor escriba por que, y eso queda en `pedido_reenvio`. El proceso diario
+		//ReporteDiarioReenvioPagoVirtual de Servicios lo clasifica y lo informa.
 		Cliente cliente = ClienteDAO.obtenerClienteporID(idcliente);
 		boolean indicadorAct = false;
 		if(insertado == 0)
