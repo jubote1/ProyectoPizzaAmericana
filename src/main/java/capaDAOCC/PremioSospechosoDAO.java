@@ -51,6 +51,24 @@ public class PremioSospechosoDAO {
     private PremioSospechosoDAO() {
     }
 
+    /**
+     * Si la regla por IP + navegador esta prendida. APAGADA mientras la pagina
+     * llame al central de servidor a servidor: ver {@link #porNavegador}. Ante
+     * cualquier duda devuelve false, que es el lado seguro: no marcar de mas.
+     */
+    public static boolean reglaNavegadorPrendida(final Connection con) {
+        try (Statement st = con.createStatement();
+                ResultSet rs = st.executeQuery("select valortexto from general.parametros"
+                        + " where valorparametro = 'VIGILANTEENCUESTA_NAVEGADOR'")) {
+            if (rs.next()) {
+                final String v = rs.getString(1);
+                return v != null && "S".equalsIgnoreCase(v.trim());
+            }
+        } catch (final Exception ignored) {
+        }
+        return false;
+    }
+
     /** El umbral configurado en general.parametros, o 5. */
     public static int umbral(final Connection con) {
         try (Statement st = con.createStatement();
@@ -145,9 +163,32 @@ public class PremioSospechosoDAO {
                 motivo(cuantas, "el mismo telefono", nombreTienda(con, idTienda), dia, minutos));
     }
 
-    /** Lo mismo pero por IP y navegador. Vacio hasta que encuesta_origen tenga datos. */
+    /**
+     * Lo mismo pero por IP y navegador. APAGADA por defecto, y con razon.
+     *
+     * Se escribio suponiendo que el visitante le pega al central desde su propio
+     * celular. NO ES ASI: la pagina de pizzaamericana.co llama al central de
+     * servidor a servidor. Medido el 29-nov-2026 sobre las primeras 321 filas de
+     * encuesta_origen: UNA sola IP (172.19.0.254) en las 321, un solo valor de
+     * X-Forwarded-For, un solo User-Agent, y Referer nunca. O sea que hoy el
+     * central no puede distinguir un visitante de otro.
+     *
+     * Con una sola llave para todo el mundo, esta regla junta a todos los
+     * clientes de una tienda en un dia y, al pasar del umbral, marca sus premios
+     * como si fueran una tanda. Paso: 11 premios marcados en 6 tiendas, con 11
+     * telefonos distintos, repartidos entre 136 y 526 minutos. Clientes
+     * normales.
+     *
+     * Se vuelve a prender poniendo VIGILANTEENCUESTA_NAVEGADOR en 'S', cuando la
+     * pagina reenvie la IP real del visitante. Ahi pasa a ser la regla mas
+     * dificil de esquivar: cambiar el telefono en el formulario es gratis,
+     * cambiar de equipo no.
+     */
     private static int porNavegador(final Connection con, final int idTienda, final int idPedido,
             final int umbral) throws Exception {
+        if (!reglaNavegadorPrendida(con)) {
+            return 0;
+        }
         final String llaveSql = "concat(ifnull(o.ip,'?'),' / ',left(ifnull(o.navegador,'?'),60))";
         String llave = null;
         String dia = null;
