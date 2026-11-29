@@ -15,6 +15,8 @@ var epEnvio = 0;
 var epReloj = null;
 var epCampanas = [];
 var epOfertas = [];
+var epDatosCronograma = { programadas: [], eventos: [], hoy: '' };
+var epDiaSeleccionado = '';
 
 $(document).ready(function () {
 
@@ -27,6 +29,7 @@ $(document).ready(function () {
 	epCargarHistorial();
 	epCargarCatalogos();
 	epCargarProgramadas();
+	epCargarCronogramaQuincenal();
 
 	//Crear campana nueva o volver a la lista. Son dos modos y no dos campos
 	//sueltos: con los dos a la vista, nadie sabe cual manda.
@@ -88,12 +91,75 @@ $(document).ready(function () {
 	//Programar para despues: prender la casilla muestra la fecha y cambia el texto del boton.
 	$('#ep-programar').change(function () {
 		$('#ep-programar-campos').toggle(this.checked);
-		if (this.checked && !$('#ep-cuando').val()) { $('#ep-cuando').val(epSugerida()); }
+		if (this.checked) {
+			if (!$('#ep-cuando').val()) { $('#ep-cuando').val(epSugerida()); }
+			epCargarCronogramaQuincenal();
+		}
 		epPintarAlcance();
 	});
 	$('#ep-cuando').on('change keyup', epPintarAlcance);
+
+	// Botones rápidos de hora para la programación
+	$('#ep-btn-hora-almuerzo').click(function () { epFijarHora('11:30'); });
+	$('#ep-btn-hora-cena').click(function () { epFijarHora('17:30'); });
+
+	// Botones de vista en el Cronograma Quincenal
+	$('#btn-vista-calendario-q').click(function () {
+		$(this).addClass('active btn-primary').removeClass('btn-default');
+		$('#btn-vista-lista-q').removeClass('active btn-primary').addClass('btn-default');
+		$('#contenedor-vista-calendario-q').show();
+		$('#contenedor-vista-lista-q').hide();
+	});
+	$('#btn-vista-lista-q').click(function () {
+		$(this).addClass('active btn-primary').removeClass('btn-default');
+		$('#btn-vista-calendario-q').removeClass('active btn-primary').addClass('btn-default');
+		$('#contenedor-vista-lista-q').show();
+		$('#contenedor-vista-calendario-q').hide();
+	});
+
+	$('#btn-refrescar-cronograma').click(function () {
+		epCargarCronogramaQuincenal();
+	});
+
+	$('#btn-ir-programar-nuevo').click(function () {
+		$('.nav-tabs a[href="#tab-campana"]').tab('show');
+		if (!$('#ep-programar').is(':checked')) {
+			$('#ep-programar').prop('checked', true).trigger('change');
+		}
+		$('html, body').animate({ scrollTop: $('#ep-programar-campos').offset().top - 80 }, 400);
+	});
+
+	$(document).on('click', '.ep-ir-a-cronograma', function (e) {
+		e.preventDefault();
+		$('.nav-tabs a[href="#tab-cronograma"]').tab('show');
+	});
+
+	$('a[href="#tab-cronograma"]').on('shown.bs.tab', function () {
+		epCargarCronogramaQuincenal();
+	});
+
+	// Al hacer clic en un día del selector de quincena en la pestaña Campaña
+	$('#ep-selector-quincena').on('click', '.q-card-dia-sel', function () {
+		var f = $(this).data('fecha');
+		if (f) { epSeleccionarDia(f); }
+	});
+
+	// Al hacer clic en "+ Programar" dentro de un día de la cuadrícula
+	$('#rejilla-quincena').on('click', '.btn-programar-en-dia', function () {
+		var f = $(this).data('fecha');
+		$('.nav-tabs a[href="#tab-campana"]').tab('show');
+		if (!$('#ep-programar').is(':checked')) {
+			$('#ep-programar').prop('checked', true).trigger('change');
+		}
+		if (f) { epSeleccionarDia(f); }
+		$('html, body').animate({ scrollTop: $('#ep-programar-campos').offset().top - 80 }, 400);
+	});
+
 	//Los programados cambian solos de estado (salen a su hora): se refrescan cada minuto.
-	setInterval(epCargarProgramadas, 60000);
+	setInterval(function () {
+		epCargarProgramadas();
+		epCargarCronogramaQuincenal();
+	}, 60000);
 
 	//Cualquier cambio de filtro invalida la cuenta: no se puede enviar contra
 	//un numero que ya no corresponde a lo que esta en pantalla.
@@ -699,10 +765,11 @@ function epEnviar() {
 		if (programando) {
 			//No hay avance que seguir: todavia no salio nada. Queda en la lista de programados.
 			epMensaje('ep-aviso-ok', epEscapar(d.mensaje) +
-				' Lo ve, y lo puede cancelar, en la pesta&ntilde;a Campa&ntilde;as anteriores.');
+				' Lo ve, y lo puede cancelar, en la pesta&ntilde;a Cronograma Quincenal.');
 			$('#ep-enviar').prop('disabled', false);
 			epPintarAlcance();
 			epCargarProgramadas();
+			epCargarCronogramaQuincenal();
 			return;
 		}
 		epEnvio = d.idenvio;
@@ -764,17 +831,18 @@ function epCargarProgramadas() {
 		var cuerpo = $('#ep-tabla-prog tbody');
 		cuerpo.empty();
 		if (lista.length === 0) {
-			cuerpo.html('<tr><td colspan="9" class="ep-nota">No hay env&iacute;os programados.</td></tr>');
+			cuerpo.html('<tr><td colspan="10" class="ep-nota">No hay env&iacute;os programados.</td></tr>');
 			return;
 		}
 		for (var i = 0; i < lista.length; i++) {
 			var p = lista[i];
 			var fila = $('<tr>');
 			fila.append($('<td>').text(p.idprogramacion));
-			fila.append($('<td>').text(p.nombre));
-			fila.append($('<td>').text(epNombreCanal(p.canal)));
+			fila.append($('<td>').html('<b>' + epEscapar(p.nombre) + '</b>'));
+			fila.append($('<td>').html('<span class="badge" style="background:' + epColorCanal(p.canal) + ';">' + epNombreCanal(p.canal) + '</span>'));
+			fila.append($('<td>').html('<span class="label label-info" style="font-size:11px;background:#102F6F;">' + epEscapar(p.segmentos || 'General') + '</span>'));
 			fila.append($('<td>').text(String(p.ejecutar_en || '')));
-			fila.append($('<td>').text(epNombreEstadoProgramada(p.estado)));
+			fila.append($('<td>').html('<span class="label ' + (p.estado === 'PROGRAMADA' ? 'label-success' : 'label-default') + '">' + epNombreEstadoProgramada(p.estado) + '</span>'));
 			fila.append($('<td class="ep-num">').text(epMiles(p.esperados)));
 			fila.append($('<td>').text(p.usuario));
 			//Si ya salio, lleva a su tanda en el historial; si fallo o vencio, dice por que.
@@ -799,8 +867,373 @@ function epCancelarProgramada(id) {
 	$.post(server + 'EnvioPublicidad', { accion: 'cancelarprogramada', idprogramacion: id }, function (d) {
 		alert(d.error ? d.error : d.mensaje);
 		epCargarProgramadas();
+		epCargarCronogramaQuincenal();
 	}, 'json').fail(function () {
 		alert('No se pudo cancelar. Intente de nuevo.');
+	});
+}
+
+// ===========================================================================
+// Planificador y Cronograma Quincenal de Publicidad (15 Días)
+// ===========================================================================
+
+var epNombresDias = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+var epNombresDiasCortos = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+var epNombresMeses = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+var epNombresMesesLargos = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+
+function epFormatoFechaIso(d) {
+	function dos(n) { return (n < 10 ? '0' : '') + n; }
+	return d.getFullYear() + '-' + dos(d.getMonth() + 1) + '-' + dos(d.getDate());
+}
+
+function epColorCanal(canal) {
+	if (canal === 'W') { return '#16A34A'; } // Verde WhatsApp
+	if (canal === 'D') { return '#64748B'; } // Gris Directo
+	return '#102F6F'; // Azul Brevo
+}
+
+function epCargarCronogramaQuincenal() {
+	$.getJSON(server + 'EnvioPublicidad', { accion: 'cronograma_quincenal' }, function (d) {
+		epDatosCronograma = d || { programadas: [], eventos: [], hoy: '' };
+		epRenderizarSelectorQuincena();
+		epRenderizarCronogramaCompleto();
+	});
+}
+
+function epRenderizarSelectorQuincena() {
+	var contenedor = $('#ep-selector-quincena');
+	if (contenedor.length === 0) { return; }
+	contenedor.empty();
+
+	var hoyStr = epDatosCronograma.hoy || epFormatoFechaIso(new Date());
+	var partesHoy = hoyStr.split('-');
+	var hoy = new Date(parseInt(partesHoy[0], 10), parseInt(partesHoy[1], 10) - 1, parseInt(partesHoy[2], 10));
+
+	for (var i = 0; i < 15; i++) {
+		var d = new Date(hoy.getTime() + (i * 24 * 60 * 60 * 1000));
+		var fechaIso = epFormatoFechaIso(d);
+		var diaSem = d.getDay();
+		var diaNum = d.getDate();
+		var mesCorto = epNombresMeses[d.getMonth()];
+		var esHoy = (fechaIso === hoyStr);
+		var esActivo = (fechaIso === epDiaSeleccionado);
+
+		// Eventos de este día
+		var eventosDia = [];
+		if (epDatosCronograma.eventos) {
+			for (var j = 0; j < epDatosCronograma.eventos.length; j++) {
+				var ev = epDatosCronograma.eventos[j];
+				if (ev.fecha === fechaIso) { eventosDia.push(ev); }
+			}
+		}
+
+		// Envíos de este día
+		var enviosDia = [];
+		if (epDatosCronograma.programadas) {
+			for (var k = 0; k < epDatosCronograma.programadas.length; k++) {
+				var prog = epDatosCronograma.programadas[k];
+				if (prog.ejecutar_en && prog.ejecutar_en.indexOf(fechaIso) === 0) {
+					enviosDia.push(prog);
+				}
+			}
+		}
+
+		var card = $('<div>').addClass('q-card-dia-sel')
+			.attr('data-fecha', fechaIso)
+			.toggleClass('hoy', esHoy)
+			.toggleClass('activo', esActivo);
+
+		card.append($('<div>').addClass('q-nom-dia').text(esHoy ? 'Hoy (' + epNombresDiasCortos[diaSem] + ')' : epNombresDiasCortos[diaSem]));
+		card.append($('<div>').addClass('q-num-dia').text(diaNum + ' ' + mesCorto));
+
+		if (eventosDia.length > 0) {
+			for (var eIdx = 0; eIdx < Math.min(2, eventosDia.length); eIdx++) {
+				var evItem = eventosDia[eIdx];
+				var ic = (evItem.categoria === 'FUTBOL' ? '⚽' : (evItem.categoria === 'FESTIVO' ? '🕯️' : '⭐'));
+				card.append($('<div>').addClass('q-badge-evento').attr('title', evItem.titulo).text(ic + ' ' + evItem.titulo));
+			}
+		}
+
+		if (enviosDia.length > 0) {
+			for (var envIdx = 0; envIdx < Math.min(2, enviosDia.length); envIdx++) {
+				var pItem = enviosDia[envIdx];
+				var icCanal = (pItem.canal === 'W' ? '📱' : '✉️');
+				card.append($('<div>').addClass('q-badge-envio')
+					.attr('title', pItem.nombre + ' [' + (pItem.segmentos || 'General') + '] (' + epMiles(pItem.esperados) + ')')
+					.text(icCanal + ' ' + pItem.nombre));
+			}
+			if (enviosDia.length > 2) {
+				card.append($('<div style="font-size:9px;color:#102F6F;font-weight:bold;">').text('+' + (enviosDia.length - 2) + ' envíos'));
+			}
+		} else if (eventosDia.length === 0) {
+			card.append($('<div style="color:#16A34A;font-size:9.5px;margin-top:4px;">').text('🟢 Libre'));
+		}
+
+		contenedor.append(card);
+	}
+}
+
+function epSeleccionarDia(fechaIso) {
+	epDiaSeleccionado = fechaIso;
+	$('#ep-selector-quincena .q-card-dia-sel').removeClass('activo');
+	$('#ep-selector-quincena .q-card-dia-sel[data-fecha="' + fechaIso + '"]').addClass('activo');
+
+	var horaActual = '11:30';
+	var valActual = $('#ep-cuando').val();
+	if (valActual && valActual.indexOf('T') > 0) {
+		horaActual = valActual.split('T')[1].substring(0, 5);
+	}
+	$('#ep-cuando').val(fechaIso + 'T' + horaActual);
+	epPintarAlcance();
+
+	// Mostrar info del día seleccionado
+	var infoBox = $('#ep-dia-seleccionado-info');
+	var partes = fechaIso.split('-');
+	var d = new Date(parseInt(partes[0], 10), parseInt(partes[1], 10) - 1, parseInt(partes[2], 10));
+	var diaSem = d.getDay();
+	var diaNum = d.getDate();
+	var mesLargo = epNombresMesesLargos[d.getMonth()];
+
+	var html = '<div style="font-weight:bold;color:#102F6F;margin-bottom:4px;">' +
+		'<i class="fas fa-calendar-check text-warning mr-1"></i> Día Seleccionado: ' +
+		epNombresDias[diaSem] + ' ' + diaNum + ' de ' + mesLargo + ' ' + partes[0] + '</div>';
+
+	// Eventos
+	var eventosDia = [];
+	if (epDatosCronograma.eventos) {
+		for (var i = 0; i < epDatosCronograma.eventos.length; i++) {
+			if (epDatosCronograma.eventos[i].fecha === fechaIso) {
+				eventosDia.push(epDatosCronograma.eventos[i]);
+			}
+		}
+	}
+	if (eventosDia.length > 0) {
+		html += '<div style="margin-bottom:4px;padding:3px 6px;background:#FFFBEB;border-left:3px solid #D97706;border-radius:3px;">';
+		html += '<b>Eventos del día:</b> ';
+		for (var j = 0; j < eventosDia.length; j++) {
+			var ev = eventosDia[j];
+			html += '<span style="color:#92400E;margin-right:8px;">★ ' + epEscapar(ev.titulo) +
+				' (' + epEscapar(ev.categoria) + ' - Impacto ' + epEscapar(ev.impacto) + ')</span> ';
+		}
+		html += '</div>';
+	}
+
+	// Envíos ya agendados
+	var enviosDia = [];
+	if (epDatosCronograma.programadas) {
+		for (var k = 0; k < epDatosCronograma.programadas.length; k++) {
+			var p = epDatosCronograma.programadas[k];
+			if (p.ejecutar_en && p.ejecutar_en.indexOf(fechaIso) === 0) {
+				enviosDia.push(p);
+			}
+		}
+	}
+	if (enviosDia.length > 0) {
+		html += '<div style="margin-top:4px;"><b>Envíos ya programados (' + enviosDia.length + '):</b><ul style="margin:2px 0 0 16px;padding:0;">';
+		for (var m = 0; m < enviosDia.length; m++) {
+			var prog = enviosDia[m];
+			var hora = (prog.ejecutar_en && prog.ejecutar_en.indexOf(' ') > 0) ? prog.ejecutar_en.split(' ')[1] : '';
+			html += '<li><b>' + epEscapar(prog.nombre) + '</b> [' + epNombreCanal(prog.canal) + '] - Segmento: <u>' +
+				epEscapar(prog.segmentos || 'General') + '</u> (' + epMiles(prog.esperados) + ' personas) a las ' + hora + '</li>';
+		}
+		html += '</ul></div>';
+	} else {
+		html += '<div style="color:#16A34A;margin-top:2px;"><i class="fas fa-check-circle"></i> No hay envíos programados aún para este día. ¡Espacio óptimo!</div>';
+	}
+
+	infoBox.html(html).slideDown(200);
+}
+
+function epFijarHora(hora) {
+	var val = $('#ep-cuando').val();
+	var fecha = val && val.indexOf('T') > 0 ? val.split('T')[0] : epFormatoFechaIso(new Date());
+	$('#ep-cuando').val(fecha + 'T' + hora);
+	epPintarAlcance();
+}
+
+function epRenderizarCronogramaCompleto() {
+	var hoyStr = epDatosCronograma.hoy || epFormatoFechaIso(new Date());
+	var partesHoy = hoyStr.split('-');
+	var hoy = new Date(parseInt(partesHoy[0], 10), parseInt(partesHoy[1], 10) - 1, parseInt(partesHoy[2], 10));
+
+	var totalProg = 0;
+	var totalPersonas = 0;
+	var totalBrevo = 0;
+	var totalWhatsapp = 0;
+	var totalDirecto = 0;
+
+	var programadas = epDatosCronograma.programadas || [];
+	var eventos = epDatosCronograma.eventos || [];
+
+	for (var i = 0; i < programadas.length; i++) {
+		var p = programadas[i];
+		totalProg++;
+		totalPersonas += (p.esperados || 0);
+		if (p.canal === 'C') { totalBrevo++; }
+		else if (p.canal === 'W') { totalWhatsapp++; }
+		else if (p.canal === 'D') { totalDirecto++; }
+	}
+
+	$('#kpi-q-total').text(epMiles(totalProg));
+	$('#kpi-q-personas').text(epMiles(totalPersonas));
+	$('#kpi-q-canales').text(totalBrevo + ' C / ' + totalWhatsapp + ' W');
+	$('#kpi-q-eventos').text(eventos.length);
+
+	// 1. Cuadrícula Quincenal (2 semanas de Lunes a Domingo)
+	var lunesSemana1 = new Date(hoy);
+	var diaSem = lunesSemana1.getDay();
+	var diff = lunesSemana1.getDate() - diaSem + (diaSem === 0 ? -6 : 1);
+	lunesSemana1.setDate(diff);
+	lunesSemana1.setHours(0, 0, 0, 0);
+
+	var rejilla = $('#rejilla-quincena');
+	rejilla.empty();
+
+	for (var s = 0; s < 2; s++) {
+		var lunesSem = new Date(lunesSemana1.getTime() + (s * 7 * 24 * 60 * 60 * 1000));
+		var domingoSem = new Date(lunesSem.getTime() + (6 * 24 * 60 * 60 * 1000));
+		var titSemana = (s === 0 ? 'Esta Semana' : 'Próxima Semana') +
+			' (Del ' + lunesSem.getDate() + ' ' + epNombresMeses[lunesSem.getMonth()] +
+			' al ' + domingoSem.getDate() + ' ' + epNombresMeses[domingoSem.getMonth()] + ')';
+
+		var panelSem = $('<div>').addClass('ep-panel').css({ 'margin-bottom': '12px', 'background': '#FAFAFA', 'border': '1px solid #E2E8F0', 'padding': '12px' });
+		panelSem.append($('<div style="font-weight:bold;color:#102F6F;font-size:13px;margin-bottom:10px;">')
+			.html('<i class="fas fa-calendar-week mr-1"></i> ' + titSemana));
+
+		var filaSem = $('<div>').addClass('q-semana-fila');
+
+		for (var dIdx = 0; dIdx < 7; dIdx++) {
+			var diaActual = new Date(lunesSem.getTime() + (dIdx * 24 * 60 * 60 * 1000));
+			var fechaIsoDia = epFormatoFechaIso(diaActual);
+			var esHoyDia = (fechaIsoDia === hoyStr);
+			var numDia = diaActual.getDate();
+			var mesCortoDia = epNombresMeses[diaActual.getMonth()];
+			var nomDia = epNombresDiasCortos[diaActual.getDay()];
+
+			var colDia = $('<div>').addClass('q-col-dia').toggleClass('hoy', esHoyDia);
+			var headerDia = $('<div>').addClass('q-dia-header');
+			headerDia.append($('<span style="font-weight:bold;font-size:11px;color:#102F6F;text-transform:uppercase;">')
+				.text(nomDia + ' ' + numDia + ' ' + mesCortoDia));
+			if (esHoyDia) {
+				headerDia.append($('<span class="label label-warning" style="font-size:9.5px;padding:2px 5px;">').text('HOY'));
+			}
+			colDia.append(headerDia);
+
+			var cuerpoDia = $('<div>').addClass('q-dia-cuerpo');
+
+			// Eventos especiales de este día
+			for (var evI = 0; evI < eventos.length; evI++) {
+				var evItem = eventos[evI];
+				if (evItem.fecha === fechaIsoDia) {
+					var ic = (evItem.categoria === 'FUTBOL' ? '⚽' : (evItem.categoria === 'FESTIVO' ? '🕯️' : '⭐'));
+					var cardEv = $('<div>').addClass('q-card-evento')
+						.html('<b>' + ic + ' ' + epEscapar(evItem.titulo) + '</b><div style="font-size:10.5px;color:#92400E;margin-top:2px;">' +
+							(evItem.hora && evItem.hora !== '00:00' ? '<i class="far fa-clock"></i> ' + evItem.hora + ' &bull; ' : '') +
+							'Impacto <b>' + epEscapar(evItem.impacto) + '</b></div>');
+					cuerpoDia.append(cardEv);
+				}
+			}
+
+			// Envíos de publicidad de este día
+			var contEnvios = 0;
+			for (var progI = 0; progI < programadas.length; progI++) {
+				var progItem = programadas[progI];
+				if (progItem.ejecutar_en && progItem.ejecutar_en.indexOf(fechaIsoDia) === 0) {
+					contEnvios++;
+					var horaP = (progItem.ejecutar_en.indexOf(' ') > 0) ? progItem.ejecutar_en.split(' ')[1] : '';
+					var cardEnv = $('<div>').addClass('q-card-envio canal-' + progItem.canal);
+					var encabezadoP = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px;">' +
+						'<span style="font-weight:bold;color:#102F6F;font-size:11px;"><i class="far fa-clock"></i> ' + horaP + '</span>' +
+						'<span class="badge" style="background:' + epColorCanal(progItem.canal) + ';font-size:9.5px;">' +
+						epNombreCanal(progItem.canal) + '</span></div>';
+
+					var tituloP = '<div style="font-weight:bold;font-size:12px;color:#1E293B;margin-bottom:3px;">' +
+						epEscapar(progItem.nombre) + '</div>';
+
+					var segmentoP = '<div style="margin-bottom:3px;"><span class="label label-info" style="font-size:10px;background:#3B82F6;">' +
+						'🏷️ ' + epEscapar(progItem.segmentos || 'General') + '</span></div>';
+
+					var publicoP = '<div style="font-size:11px;color:#64748B;"><i class="fas fa-users"></i> ' +
+						epMiles(progItem.esperados) + ' personas</div>';
+
+					var botonCancelar = '';
+					if (progItem.estado === 'PROGRAMADA') {
+						botonCancelar = '<div style="margin-top:5px;text-align:right;">' +
+							'<button type="button" class="btn btn-default btn-xs btn-cancelar-q" data-id="' + progItem.idprogramacion + '" style="font-size:10px;padding:1px 5px;color:#C21C1F;">' +
+							'<i class="fas fa-times"></i> Cancelar</button></div>';
+					} else {
+						botonCancelar = '<div style="margin-top:4px;font-size:10px;color:#64748B;">Estado: <b>' +
+							epNombreEstadoProgramada(progItem.estado) + '</b></div>';
+					}
+
+					cardEnv.html(encabezadoP + tituloP + segmentoP + publicoP + botonCancelar);
+					cuerpoDia.append(cardEnv);
+				}
+			}
+
+			if (contEnvios === 0) {
+				var vacio = $('<div style="text-align:center;padding:12px 4px;color:#94A3B8;font-size:11px;border:1px dashed #CBD5E1;border-radius:6px;margin-top:auto;">')
+					.html('<div>Libre</div><button type="button" class="btn btn-default btn-xs btn-programar-en-dia" data-fecha="' + fechaIsoDia + '" style="margin-top:6px;font-size:10.5px;">+ Programar</button>');
+				cuerpoDia.append(vacio);
+			}
+
+			colDia.append(cuerpoDia);
+			filaSem.append(colDia);
+		}
+
+		panelSem.append(filaSem);
+		rejilla.append(panelSem);
+	}
+
+	// 2. Vista Lista Detallada
+	var cuerpoTabla = $('#tabla-cronograma-detallado tbody');
+	cuerpoTabla.empty();
+
+	if (programadas.length === 0) {
+		cuerpoTabla.html('<tr><td colspan="9" class="text-center text-muted" style="padding:20px;">No hay envíos programados en la quincena.</td></tr>');
+	} else {
+		for (var k = 0; k < programadas.length; k++) {
+			var pItem = programadas[k];
+			var fila = $('<tr>');
+			fila.append($('<td>').html('<b>' + epEscapar(pItem.ejecutar_en) + '</b>'));
+			fila.append($('<td>').html('<b>' + epEscapar(pItem.nombre) + '</b>'));
+			fila.append($('<td>').html('<span class="badge" style="background:' + epColorCanal(pItem.canal) + ';">' + epNombreCanal(pItem.canal) + '</span>'));
+			fila.append($('<td>').html('<span class="label label-info" style="font-size:11px;background:#102F6F;">' + epEscapar(pItem.segmentos || 'General') + '</span>'));
+			fila.append($('<td class="ep-num">').text(epMiles(pItem.esperados)));
+
+			// Coincidencia con evento
+			var fechaP = pItem.ejecutar_en ? pItem.ejecutar_en.split(' ')[0] : '';
+			var evCoincidente = '';
+			for (var evIdx = 0; evIdx < eventos.length; evIdx++) {
+				if (eventos[evIdx].fecha === fechaP) {
+					evCoincidente += (evCoincidente ? ', ' : '') + eventos[evIdx].titulo;
+				}
+			}
+			if (evCoincidente) {
+				fila.append($('<td>').html('<span class="label label-warning" style="color:#92400E;background:#FEF3C7;border:1px solid #FCD34D;">⭐ ' + epEscapar(evCoincidente) + '</span>'));
+			} else {
+				fila.append($('<td>').html('<span class="text-muted">-</span>'));
+			}
+
+			fila.append($('<td>').text(pItem.usuario || ''));
+			fila.append($('<td>').html('<span class="label ' + (pItem.estado === 'PROGRAMADA' ? 'label-success' : 'label-default') + '">' + epNombreEstadoProgramada(pItem.estado) + '</span>'));
+
+			var celdaAccion = $('<td style="text-align:center;">');
+			if (pItem.estado === 'PROGRAMADA') {
+				var btnCanc = $('<button type="button" class="btn btn-default btn-xs btn-cancelar-q" data-id="' + pItem.idprogramacion + '">Cancelar</button>');
+				celdaAccion.append(btnCanc);
+			}
+			fila.append(celdaAccion);
+
+			cuerpoTabla.append(fila);
+		}
+	}
+
+	// Manejo de cancelación desde cualquier botón del cronograma
+	$('.btn-cancelar-q').off('click').on('click', function () {
+		var idProg = $(this).data('id');
+		if (idProg) { epCancelarProgramada(idProg); }
 	});
 }
 

@@ -61,6 +61,8 @@ public class CampanaProgramadaDAO {
 		public String creadoEn = "";
 		/** Minutos que lleva pasada de su hora; negativo si todavia no llega. Lo calcula la base. */
 		public int minutosVencida;
+		/** Segmento o publico objetivo extraido del resumen de filtros (ej: FIEL, ORO, Todo el CRM). */
+		public String segmentos = "";
 	}
 
 	private CampanaProgramadaDAO() {
@@ -79,6 +81,28 @@ public class CampanaProgramadaDAO {
 		Connection cn = null;
 		try {
 			cn = new ConexionBaseDatos().obtenerConexionBDPrincipal();
+
+			// Si el nombre no vino explicitamente pero hay campana seleccionada, consultar su nombre
+			String nombreFinal = (nombre != null ? nombre.trim() : "");
+			if (nombreFinal.isEmpty() && idCampana > 0) {
+				try {
+					final PreparedStatement psNom = cn.prepareStatement(
+							"SELECT nombre FROM crm.campana WHERE idcampana = ?");
+					psNom.setLong(1, idCampana);
+					final ResultSet rsNom = psNom.executeQuery();
+					if (rsNom.next()) {
+						final String n = rsNom.getString("nombre");
+						if (n != null && !n.trim().isEmpty()) {
+							nombreFinal = n.trim();
+						}
+					}
+					rsNom.close();
+					psNom.close();
+				} catch (final Exception eNom) {
+					Logger.getLogger("log_file").warn("CampanaProgramadaDAO.crear (nombre campana): " + eNom.toString());
+				}
+			}
+
 			final PreparedStatement ps = cn.prepareStatement(
 					"INSERT INTO crm.campana_programada (idcampana, nombre, canal, idoferta, esperados,"
 					+ " tope, resumen_filtros, parametros, ejecutar_en, estado, usuario, creado_en)"
@@ -89,7 +113,7 @@ public class CampanaProgramadaDAO {
 			} else {
 				ps.setNull(1, java.sql.Types.BIGINT);
 			}
-			ps.setString(2, recortar(nombre, 150));
+			ps.setString(2, recortar(nombreFinal, 150));
 			ps.setString(3, canal);
 			ps.setInt(4, idOferta);
 			ps.setInt(5, esperados);
@@ -218,6 +242,37 @@ public class CampanaProgramadaDAO {
 	}
 
 	/**
+	 * Listado cronologico para el planificador y cronograma quincenal:
+	 * Muestra las programadas a futuro (hasta diasAdelante) y las de hoy/ayer para contexto,
+	 * ordenadas cronologicamente por fecha y hora ascendente.
+	 */
+	public static ArrayList<Programacion> listarCronograma(final int diasAdelante) {
+		final ArrayList<Programacion> lista = new ArrayList<Programacion>();
+		Connection cn = null;
+		try {
+			cn = new ConexionBaseDatos().obtenerConexionBDPrincipal();
+			final PreparedStatement ps = cn.prepareStatement(
+					SELECT_SIN_PARAMETROS
+					+ " WHERE (estado IN ('PROGRAMADA','EJECUTANDO') AND ejecutar_en <= DATE_ADD(NOW(), INTERVAL ? DAY))"
+					+ "    OR (ejecutar_en >= DATE_SUB(CURDATE(), INTERVAL 1 DAY) AND ejecutar_en <= DATE_ADD(NOW(), INTERVAL ? DAY))"
+					+ " ORDER BY ejecutar_en ASC, idprogramacion ASC");
+			ps.setInt(1, diasAdelante);
+			ps.setInt(2, diasAdelante);
+			final ResultSet rs = ps.executeQuery();
+			while (rs.next()) {
+				lista.add(leer(rs, false));
+			}
+			rs.close();
+			ps.close();
+		} catch (final Exception e) {
+			Logger.getLogger("log_file").error("CampanaProgramadaDAO.listarCronograma: " + e.toString());
+		} finally {
+			cerrar(cn);
+		}
+		return (lista);
+	}
+
+	/**
 	 * PROGRAMADA -> EJECUTANDO. Devuelve true solo si ESTA llamada la tomo.
 	 */
 	public static boolean reclamar(final long id) {
@@ -291,6 +346,45 @@ public class CampanaProgramadaDAO {
 			+ " TIMESTAMPDIFF(MINUTE, ejecutar_en, NOW()) minutos_vencida"
 			+ " FROM crm.campana_programada";
 
+	/**
+	 * Extrae los segmentos o descripcion amigable del publico objetivo desde el resumen de filtros.
+	 */
+	public static String extraerSegmentos(final String resumen) {
+		if (resumen == null || resumen.trim().isEmpty()) {
+			return ("General");
+		}
+		final String r = resumen.trim();
+		if (r.equalsIgnoreCase("todo el CRM") || r.contains("universo=true")) {
+			return ("Todo el CRM");
+		}
+		final int pos = r.indexOf("segmentos=");
+		if (pos >= 0) {
+			int fin = r.indexOf(" |", pos);
+			if (fin == -1) {
+				fin = r.length();
+			}
+			final String seg = r.substring(pos + 10, fin).trim();
+			if (!seg.isEmpty()) {
+				return (seg);
+			}
+		}
+		if (r.contains("familiafavorita=")) {
+			int fPos = r.indexOf("familiafavorita=");
+			int fin = r.indexOf(" |", fPos);
+			if (fin == -1) {
+				fin = r.length();
+			}
+			return ("Gusto: " + r.substring(fPos + 16, fin).trim());
+		}
+		if (r.contains("tiendamostrador=") || r.contains("diastienda=")) {
+			return ("Punto de Venta");
+		}
+		if (r.contains("soloclub=true")) {
+			return ("Club Fidelización");
+		}
+		return ("Segmentado");
+	}
+
 	private static Programacion leer(final ResultSet rs, final boolean conParametros) throws java.sql.SQLException {
 		final Programacion p = new Programacion();
 		p.idProgramacion = rs.getLong("idprogramacion");
@@ -301,6 +395,7 @@ public class CampanaProgramadaDAO {
 		p.esperados = rs.getInt("esperados");
 		p.tope = rs.getInt("tope");
 		p.resumenFiltros = rs.getString("resumen");
+		p.segmentos = extraerSegmentos(p.resumenFiltros);
 		p.parametros = conParametros ? rs.getString("parametros") : "";
 		p.ejecutarEn = rs.getString("ejecutar_en");
 		p.estado = rs.getString("estado");

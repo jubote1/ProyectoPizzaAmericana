@@ -4,6 +4,7 @@
 		<title>ENVIO DE PUBLICIDAD</title>
 		<meta charset="utf-8" />
 		<link href="css/bootstrap.min.css" rel="stylesheet" type="text/css" />
+		<link href="css/all.min.css" rel="stylesheet" type="text/css" />
 		<script type="text/javascript" src="js/jquery-1.11.0.min.js"></script>
 		<script type="text/javascript" src="js/bootstrap.min.js"></script>
 		<style type="text/css">
@@ -46,9 +47,76 @@
 			.nav-tabs { list-style:none; padding-left:0; border-bottom:1px solid #DEE2E6; }
 			.nav-tabs > li { display:inline-block; margin-right:4px; margin-bottom:-1px; }
 			.nav-tabs > li > a { display:block; padding:9px 18px; border:1px solid transparent;
-				border-radius:5px 5px 0 0; text-decoration:none; font-weight:600; }
+				border-radius:5px 5px 0 0; text-decoration:none; font-weight:600; color:#495057; }
 			.nav-tabs > li.active > a { background-color:#FFFFFF; color:#102F6F;
 				border-color:#DEE2E6 #DEE2E6 #FFFFFF; }
+
+			/* Estilos Cronograma Quincenal y Selector Interactivo */
+			.q-card-dia-sel {
+				min-width: 95px; max-width: 110px; flex: 0 0 auto;
+				border: 1px solid #D1D5DB; border-radius: 6px; padding: 6px 7px;
+				background: #FFFFFF; cursor: pointer; transition: all .2s;
+				text-align: center; font-size: 11px;
+			}
+			.q-card-dia-sel:hover { border-color: #102F6F; background: #F0F5FA; }
+			.q-card-dia-sel.activo {
+				border: 2px solid #102F6F; background: #EBF3FA; box-shadow: 0 2px 5px rgba(16,47,111,.15);
+			}
+			.q-card-dia-sel.hoy { border-top: 3px solid #FDC806; font-weight: bold; }
+			.q-card-dia-sel .q-nom-dia { font-weight: bold; color: #102F6F; text-transform: uppercase; font-size: 10px; }
+			.q-card-dia-sel .q-num-dia { font-size: 14px; font-weight: bold; margin: 2px 0; color: #1E293B; }
+			.q-card-dia-sel .q-badge-envio {
+				font-size: 9.5px; background: #E0E7FF; color: #3730A3; border-radius: 3px;
+				padding: 1px 3px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block;
+			}
+			.q-card-dia-sel .q-badge-evento {
+				font-size: 9.5px; background: #FEF3C7; color: #92400E; border-radius: 3px;
+				padding: 1px 3px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block;
+			}
+
+			/* Rejilla de 7 columnas para vista de semana en Cronograma Quincenal */
+			.q-semana-fila {
+				display: grid;
+				grid-template-columns: repeat(7, 1fr);
+				gap: 10px;
+			}
+			@media (max-width: 991px) {
+				.q-semana-fila { grid-template-columns: repeat(2, 1fr); }
+			}
+			.q-col-dia {
+				background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 8px;
+				min-height: 220px; display: flex; flex-direction: column; overflow: hidden;
+				box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+			}
+			.q-col-dia.hoy {
+				border: 2px solid #FDC806; box-shadow: 0 2px 8px rgba(253,200,6,.2);
+			}
+			.q-dia-header {
+				padding: 8px 10px; background: #F8FAFC; border-bottom: 1px solid #E2E8F0;
+				display: flex; justify-content: space-between; align-items: center;
+			}
+			.q-col-dia.hoy .q-dia-header {
+				background: #FFFBEB; border-bottom-color: #FDE68A;
+			}
+			.q-dia-cuerpo {
+				padding: 8px; flex: 1; display: flex; flex-direction: column; gap: 6px;
+				background: #FAFCFE;
+			}
+			.q-card-envio {
+				background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 6px;
+				padding: 8px 9px; box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+				transition: transform .15s, box-shadow .15s;
+			}
+			.q-card-envio:hover {
+				transform: translateY(-1px); box-shadow: 0 3px 6px rgba(0,0,0,0.08);
+			}
+			.q-card-envio.canal-C { border-left: 4px solid #102F6F; }
+			.q-card-envio.canal-W { border-left: 4px solid #16A34A; }
+			.q-card-envio.canal-D { border-left: 4px solid #64748B; }
+			.q-card-evento {
+				background: #FFFBEB; border: 1px solid #FDE68A; border-left: 4px solid #D97706;
+				border-radius: 6px; padding: 6px 8px; font-size: 11.5px;
+			}
 		</style>
 	</head>
 	<body>
@@ -107,8 +175,9 @@
 			<h1 style="font-size:23px;margin-top:0;">ENV&Iacute;O DE PUBLICIDAD</h1>
 
 			<ul class="nav nav-tabs">
-				<li class="active"><a href="#tab-campana" data-toggle="tab">Campa&ntilde;a</a></li>
-				<li><a href="#tab-historial" data-toggle="tab">Campa&ntilde;as anteriores</a></li>
+				<li class="active"><a href="#tab-campana" data-toggle="tab"><i class="fas fa-paper-plane mr-1"></i> Campa&ntilde;a</a></li>
+				<li><a href="#tab-cronograma" data-toggle="tab" id="ep-nav-cronograma"><i class="fas fa-calendar-alt text-warning mr-1"></i> Cronograma Quincenal</a></li>
+				<li><a href="#tab-historial" data-toggle="tab"><i class="fas fa-history mr-1"></i> Campa&ntilde;as anteriores</a></li>
 			</ul>
 
 			<div class="tab-content">
@@ -435,24 +504,51 @@
 									</div>
 								</div>
 
-								<!-- Programar para despues. Sale solo a esa hora, aunque se cierre la
-								     pantalla: lo dispara el reloj del servidor. -->
+								<!-- Programar para despues con Selector Quincenal interactivo -->
 								<div class="ep-campo" style="border-top:1px solid #E2E6EC;
 									padding-top:10px;margin-top:10px;">
-									<label style="font-weight:normal;font-size:13.5px;cursor:pointer;margin:0;">
+									<label style="font-weight:bold;font-size:13.5px;cursor:pointer;margin:0;color:#102F6F;">
 										<input type="checkbox" id="ep-programar">
-										Programarlo para una fecha y hora futura
+										<i class="far fa-calendar-alt text-warning"></i> Programarlo para una fecha y hora futura
 									</label>
-									<div id="ep-programar-campos" style="display:none;margin-top:8px;">
-										<input type="datetime-local" id="ep-cuando" class="form-control"
-											style="font-size:15px;">
-										<div class="ep-nota">
-											Sale solo a esa hora, aunque cierre esta pantalla. El p&uacute;blico se arma
-											<b>a esa hora</b> con los datos de ese momento: la cifra de arriba es la que
-											usted aprob&oacute; y puede variar un poco; si creci&oacute; de m&aacute;s, no se
-											env&iacute;a nada. Si el servidor est&aacute; apagado a esa hora, sale al volver
-											mientras no hayan pasado m&aacute;s de dos horas. La ve y la puede cancelar en
-											la pesta&ntilde;a <b>Campa&ntilde;as anteriores</b>.
+									<div id="ep-programar-campos" style="display:none;margin-top:10px;background:#F8FAFD;border:1px solid #D6E4F0;border-radius:6px;padding:12px;">
+										<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+											<span style="font-size:11px;font-weight:bold;color:#102F6F;text-transform:uppercase;">
+												<i class="fas fa-calendar-day"></i> Quincena (15 D&iacute;as)
+											</span>
+											<a href="#tab-cronograma" class="ep-ir-a-cronograma" style="font-size:11px;color:#102F6F;font-weight:600;text-decoration:underline;">
+												Ver cronograma completo &rarr;
+											</a>
+										</div>
+										<p style="font-size:11px;color:#6C7482;margin-bottom:8px;">
+											Haga clic en un d&iacute;a para seleccionarlo. Los chips muestran env&iacute;os y eventos ya agendados:
+										</p>
+										
+										<!-- Tira horizontal scrollable de 15 días -->
+										<div id="ep-selector-quincena" style="display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;margin-bottom:10px;">
+											<!-- Rellenado dinámicamente con JS -->
+										</div>
+
+										<div id="ep-dia-seleccionado-info" style="margin-bottom:10px;font-size:11.5px;padding:8px 10px;border-radius:4px;background:#FFF;border:1px solid #CBD5E1;display:none;">
+											<!-- Detalle del día -->
+										</div>
+
+										<!-- Campo de fecha / hora y atajos -->
+										<label class="ep-rotulo" for="ep-cuando">Fecha y hora exacta de salida:</label>
+										<div class="input-group">
+											<input type="datetime-local" id="ep-cuando" class="form-control" style="font-size:14px;font-weight:bold;">
+											<span class="input-group-btn">
+												<button type="button" class="btn btn-default btn-sm" id="ep-btn-hora-almuerzo" title="11:30 AM (Almuerzo)" style="font-size:11.5px;padding:6px 9px;">
+													☀️ 11:30
+												</button>
+												<button type="button" class="btn btn-default btn-sm" id="ep-btn-hora-cena" title="05:30 PM (Cena)" style="font-size:11.5px;padding:6px 9px;">
+													🌙 17:30
+												</button>
+											</span>
+										</div>
+
+										<div class="ep-nota" style="margin-top:8px;">
+											El p&uacute;blico se arma <b>a esa hora</b> con los datos de ese momento. La puede revisar y cancelar en la pesta&ntilde;a <b>Cronograma Quincenal</b>.
 										</div>
 									</div>
 								</div>
@@ -474,6 +570,104 @@
 					</div>
 				</div>
 
+				<!-- ==================== CRONOGRAMA QUINCENAL ==================== -->
+				<div class="tab-pane" id="tab-cronograma">
+					<div class="ep-panel" style="margin-bottom:14px;">
+						<!-- Encabezado con título, acciones y selector de vista -->
+						<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;margin-bottom:15px;gap:10px;">
+							<div>
+								<h2 style="font-size:18px;font-weight:bold;color:#102F6F;margin:0 0 4px 0;">
+									<i class="fas fa-calendar-alt text-warning"></i> CRONOGRAMA QUINCENAL DE PUBLICIDAD (15 D&Iacute;AS VISTA)
+								</h2>
+								<div style="font-size:12px;color:#6C7482;">
+									Planifique los lunes sus env&iacute;os de publicidad coordinados con los eventos comerciales y festivos del negocio.
+								</div>
+							</div>
+							<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+								<div class="btn-group" role="group">
+									<button type="button" class="btn btn-sm btn-primary active" id="btn-vista-calendario-q">
+										<i class="fas fa-th-large"></i> Cuadr&iacute;cula 15 D&iacute;as
+									</button>
+									<button type="button" class="btn btn-sm btn-default" id="btn-vista-lista-q">
+										<i class="fas fa-list"></i> Lista Detallada
+									</button>
+								</div>
+								<button type="button" class="btn btn-sm btn-default" id="btn-refrescar-cronograma" title="Refrescar envíos y eventos">
+									<i class="fas fa-sync-alt"></i> Actualizar
+								</button>
+								<a href="CalendarioEventos.html" class="btn btn-sm btn-info" target="_blank" style="background:#102F6F;border-color:#102F6F;">
+									<i class="fas fa-calendar-plus"></i> Planificador de Eventos
+								</a>
+								<button type="button" class="btn btn-sm btn-success" id="btn-ir-programar-nuevo">
+									<i class="fas fa-plus-circle"></i> + Programar Env&iacute;o
+								</button>
+							</div>
+						</div>
+
+						<!-- KPIs rápidos de la Quincena -->
+						<div class="row" style="margin-bottom:15px;">
+							<div class="col-xs-6 col-sm-3">
+								<div style="background:#F8FAFD;border:1px solid #D6E4F0;border-radius:6px;padding:10px;text-align:center;">
+									<div style="font-size:24px;font-weight:bold;color:#102F6F;" id="kpi-q-total">0</div>
+									<div style="font-size:11px;color:#6C7482;text-transform:uppercase;font-weight:600;">Envíos Programados</div>
+								</div>
+							</div>
+							<div class="col-xs-6 col-sm-3">
+								<div style="background:#F8FAFD;border:1px solid #D6E4F0;border-radius:6px;padding:10px;text-align:center;">
+									<div style="font-size:24px;font-weight:bold;color:#14714E;" id="kpi-q-personas">0</div>
+									<div style="font-size:11px;color:#6C7482;text-transform:uppercase;font-weight:600;">Público Estimado</div>
+								</div>
+							</div>
+							<div class="col-xs-6 col-sm-3">
+								<div style="background:#F8FAFD;border:1px solid #D6E4F0;border-radius:6px;padding:10px;text-align:center;">
+									<div style="font-size:24px;font-weight:bold;color:#102F6F;" id="kpi-q-canales">0 / 0</div>
+									<div style="font-size:11px;color:#6C7482;text-transform:uppercase;font-weight:600;">Brevo Correo / WhatsApp</div>
+								</div>
+							</div>
+							<div class="col-xs-6 col-sm-3">
+								<div style="background:#F8FAFD;border:1px solid #D6E4F0;border-radius:6px;padding:10px;text-align:center;">
+									<div style="font-size:24px;font-weight:bold;color:#D97706;" id="kpi-q-eventos">0</div>
+									<div style="font-size:11px;color:#6C7482;text-transform:uppercase;font-weight:600;">Fechas / Eventos Clave</div>
+								</div>
+							</div>
+						</div>
+
+						<!-- Vista 1: Cuadrícula de 14-15 Días -->
+						<div id="contenedor-vista-calendario-q">
+							<div style="margin-bottom:10px;font-size:11.5px;color:#6C7482;">
+								<span class="badge" style="background:#102F6F;">Azul</span> Correo Brevo &nbsp;|&nbsp;
+								<span class="badge" style="background:#16A34A;">Verde</span> WhatsApp Brevo &nbsp;|&nbsp;
+								<span class="badge" style="background:#64748B;">Gris</span> Correo Directo &nbsp;|&nbsp;
+								<span class="badge" style="background:#D97706;">Dorado</span> Eventos del Negocio
+							</div>
+							
+							<div id="rejilla-quincena" style="display:flex;flex-direction:column;gap:12px;">
+								<!-- Semanas generadas por JS -->
+							</div>
+						</div>
+
+						<!-- Vista 2: Lista Detallada Cronológica -->
+						<div id="contenedor-vista-lista-q" style="display:none;">
+							<table id="tabla-cronograma-detallado" class="table table-bordered table-hover table-striped" style="margin-bottom:0;">
+								<thead>
+									<tr style="background:#102F6F;color:#FFF;">
+										<th>Sale el</th>
+										<th>Campa&ntilde;a</th>
+										<th>Canal</th>
+										<th>Segmento Objetivo</th>
+										<th class="ep-num">Esperados</th>
+										<th>Evento Coincidente</th>
+										<th>Program&oacute;</th>
+										<th>Estado</th>
+										<th style="text-align:center;">Acci&oacute;n</th>
+									</tr>
+								</thead>
+								<tbody></tbody>
+							</table>
+						</div>
+					</div>
+				</div>
+
 				<!-- ==================== HISTORIAL ==================== -->
 				<div class="tab-pane" id="tab-historial">
 					<div class="ep-panel" style="margin-bottom:14px;">
@@ -488,6 +682,7 @@
 									<th>#</th>
 									<th>Campa&ntilde;a</th>
 									<th>Canal</th>
+									<th>Segmento</th>
 									<th>Sale el</th>
 									<th>Estado</th>
 									<th class="ep-num">Esperados</th>

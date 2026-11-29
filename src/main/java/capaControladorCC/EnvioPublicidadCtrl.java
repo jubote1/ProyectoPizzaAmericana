@@ -12,6 +12,8 @@ import capaDAOCC.CodigoPromoDAO;
 import capaDAOCC.CampanaDAO;
 import capaDAOCC.DefinicionSegmentoDAO;
 import capaDAOCC.SegmentacionPersonaDAO;
+import capaDAOCC.CalendarioEventoDAO;
+import capaModeloCC.CalendarioEvento;
 import utilidadesCC.ControladorEnvioCorreo;
 import utilidadesCC.EnviadorPublicidadDirecta;
 import capaModeloCC.Correo;
@@ -1033,6 +1035,7 @@ public class EnvioPublicidadCtrl {
 			o.put("esperados", p.esperados);
 			o.put("tope", p.tope);
 			o.put("resumen", p.resumenFiltros);
+			o.put("segmentos", p.segmentos);
 			o.put("ejecutar_en", p.ejecutarEn);
 			o.put("estado", p.estado);
 			o.put("idenvio", p.idEnvio);
@@ -1042,6 +1045,57 @@ public class EnvioPublicidadCtrl {
 			lista.add(o);
 		}
 		r.put("programadas", lista);
+		return (r.toJSONString());
+	}
+
+	/**
+	 * Cronograma quincenal: consolida envios programados para los proximos 20 dias
+	 * y los eventos especiales / hitos comerciales del negocio.
+	 */
+	@SuppressWarnings("unchecked")
+	public static String cronogramaQuincenal() {
+		final JSONObject r = new JSONObject();
+		final JSONArray prog = new JSONArray();
+		for (final capaDAOCC.CampanaProgramadaDAO.Programacion p : capaDAOCC.CampanaProgramadaDAO.listarCronograma(20)) {
+			final JSONObject o = new JSONObject();
+			o.put("idprogramacion", p.idProgramacion);
+			o.put("idcampana", p.idCampana);
+			o.put("nombre", p.nombre);
+			o.put("canal", p.canal);
+			o.put("idoferta", p.idOferta);
+			o.put("esperados", p.esperados);
+			o.put("tope", p.tope);
+			o.put("resumen", p.resumenFiltros);
+			o.put("segmentos", p.segmentos);
+			o.put("ejecutar_en", p.ejecutarEn);
+			o.put("estado", p.estado);
+			o.put("idenvio", p.idEnvio);
+			o.put("resultado", p.resultado);
+			o.put("usuario", p.usuario);
+			o.put("creada_en", p.creadoEn);
+			prog.add(o);
+		}
+		r.put("programadas", prog);
+
+		final JSONArray eventos = new JSONArray();
+		try {
+			for (final CalendarioEvento ev : CalendarioEventoDAO.proximos(20)) {
+				final JSONObject o = new JSONObject();
+				o.put("idevento", ev.getIdevento());
+				o.put("titulo", ev.getTitulo());
+				o.put("descripcion", ev.getDescripcion());
+				o.put("categoria", ev.getCategoria());
+				o.put("impacto", ev.getImpactoEsperado());
+				o.put("fecha", ev.getFecha());
+				o.put("hora", ev.getHora());
+				o.put("tiendas", ev.getTiendasAfectadas());
+				eventos.add(o);
+			}
+		} catch (final Exception e) {
+			Logger.getLogger("log_file").error("EnvioPublicidadCtrl.cronogramaQuincenal (eventos): " + e.toString());
+		}
+		r.put("eventos", eventos);
+		r.put("hoy", new java.text.SimpleDateFormat("yyyy-MM-dd").format(new java.util.Date()));
 		return (r.toJSONString());
 	}
 

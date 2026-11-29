@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <title>CALENDARIO Y PLANIFICADOR DE FECHAS ESPECIALES - PIZZA AMERICANA</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+    <link href="css/bootstrap.min.css" rel="stylesheet" type="text/css" />
+    <link href="css/marca.css" rel="stylesheet" type="text/css" />
+    <link rel="stylesheet" href="https://use.fontawesome.com/releases/v5.15.4/css/all.css" crossorigin="anonymous">
+
+    <script type="text/javascript" src="js/jquery-1.11.0.min.js"></script>
+    <script type="text/javascript" src="js/bootstrap.min.js"></script>
+
+    <style>
+        body {
+            background-color: #f4f6f9;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: #2d3748;
+        }
+        .header-cal {
+            background: linear-gradient(135deg, #0e2963 0%, #102f6f 60%, #c41224 100%);
+            color: #ffffff;
+            padding: 18px 25px;
+            border-radius: 8px;
+            margin-top: 15px;
+            margin-bottom: 18px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        }
+        .header-cal h2 { margin: 0 0 4px 0; font-weight: 800; letter-spacing: 0.4px; color: #ffffff; font-size: 22px; }
+        .header-cal .logo-25 { height: 85px; }
+
+        .kpi-card {
+            background: #ffffff;
+            border-radius: 8px;
+            padding: 12px 14px;
+            text-align: center;
+            border: 1px solid #e2e8f0;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.04);
+            margin-bottom: 15px;
+        }
+        .kpi-card .valor { font-size: 24px; font-weight: 800; color: #0e2963; line-height: 1.1; }
+        .kpi-card .rotulo { font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; color: #718096; font-weight: 700; margin-top: 3px; }
+
+        /* Barra de Navegacion del Mes */
+        .barra-mes {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 12px 16px;
+            margin-bottom: 15px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+        }
+        .titulo-mes { font-size: 20px; font-weight: 800; color: #0e2963; text-transform: capitalize; margin: 0 12px; }
+
+        /* Cuadrícula del Calendario */
+        table.calendario { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 6px; }
+        table.calendario th {
+            font-size: 12px; text-transform: uppercase; letter-spacing: 0.8px;
+            color: #718096; text-align: center; padding-bottom: 4px; font-weight: 700;
+        }
+        td.dia {
+            vertical-align: top;
+            height: 120px;
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            padding: 6px 7px;
+            transition: all .15s ease-in-out;
+            position: relative;
+        }
+        td.dia:hover { box-shadow: 0 3px 12px rgba(14,41,99,0.18); border-color: #cbd5e0; }
+        td.dia.vacio { background: #f8fafc; border-color: #edf2f7; }
+        td.dia.hoy { border: 2px solid #e42528; background: #fffdfd; }
+        td.dia.domingo .num-dia { color: #c41224; }
+
+        .num-dia-box {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 4px;
+        }
+        .num-dia { font-weight: 800; font-size: 13.5px; color: #2d3748; }
+        .btn-add-evento {
+            color: #a0aec0;
+            cursor: pointer;
+            font-size: 12px;
+            visibility: hidden;
+            transition: color .15s;
+        }
+        td.dia:hover .btn-add-evento { visibility: visible; }
+        .btn-add-evento:hover { color: #0e2963; }
+
+        /* Event Chips */
+        .chip-ev {
+            display: block;
+            cursor: pointer;
+            margin-top: 3px;
+            padding: 3px 6px;
+            border-radius: 4px;
+            font-size: 11px;
+            line-height: 1.25;
+            border-left: 4px solid #a0aec0;
+            background: #f7fafc;
+            color: #2d3748;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            transition: transform .1s, filter .1s;
+        }
+        .chip-ev:hover { filter: brightness(0.96); transform: scale(1.02); }
+        .chip-ev .hora { font-weight: 800; margin-right: 2px; }
+
+        /* Colores por Categoría */
+        .chip-ev.cat-FUTBOL { border-left-color: #1976d2; background: #e3f2fd; color: #0d47a1; }
+        .chip-ev.cat-FESTIVO { border-left-color: #f57f17; background: #fff8e1; color: #b7791f; }
+        .chip-ev.cat-PROMO_INTERNA { border-left-color: #e42528; background: #fdecec; color: #9b2c2c; }
+        .chip-ev.cat-CIUDAD_CONCIERTO { border-left-color: #7b1fa2; background: #f3e5f5; color: #4a148c; }
+        .chip-ev.cat-COMERCIAL { border-left-color: #2e7d32; background: #e8f5e9; color: #1b5e20; }
+        .chip-ev.cat-OTRO { border-left-color: #546e7a; background: #eceff1; color: #263238; }
+
+        /* Impacto badges */
+        .badge-impacto-ALTO { background: #e42528; color: #fff; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 8px; }
+        .badge-impacto-MEDIO { background: #f57f17; color: #fff; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 8px; }
+        .badge-impacto-NORMAL { background: #4a5568; color: #fff; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 8px; }
+
+        /* Tarjeta de Próximos 15 Días */
+        .panel-proximos {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 16px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+            margin-bottom: 20px;
+        }
+        .proximo-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 12px;
+            border-bottom: 1px solid #edf2f7;
+            transition: background .12s;
+        }
+        .proximo-item:last-child { border-bottom: none; }
+        .proximo-item:hover { background: #f8fafc; }
+        .proximo-fecha { font-weight: 800; color: #0e2963; min-width: 95px; font-size: 13px; }
+        .proximo-desc { flex-grow: 1; padding: 0 14px; }
+        .proximo-titulo { font-weight: 700; font-size: 13.5px; color: #2d3748; }
+        .proximo-sub { font-size: 11.5px; color: #718096; }
+    </style>
+</head>
+<body>
+
+    <div id="cargarMenu"></div>
+    <script type="text/javascript">
+        var loc = window.location;
+        var pathName = loc.pathname.substring(0, loc.pathname.lastIndexOf('/') + 1);
+        server = loc.href.substring(0, loc.href.length - ((loc.pathname + loc.search + loc.hash).length - pathName.length));
+        var respuesta = '';
+        var usuario = "";
+        $.ajax({
+            url: server + 'ValidarUsuarioAplicacion',
+            dataType: 'json',
+            type: 'post',
+            async: false,
+            success: function (data) {
+                respuesta = data[0].respuesta;
+                usuario = data[0].nombreusuario;
+            }
+        });
+        switch (respuesta) {
+            case 'OK':
+                $('#cargarMenu').load("Menu.html", function () { $('#cargarMenu').find('#usuariologin').html(usuario); });
+                break;
+            case 'OKA':
+                $('#cargarMenu').load("MenuAdm.html", function () { $('#cargarMenu').find('#usuariologin').html(usuario); });
+                break;
+            case 'OKP':
+                $('#cargarMenu').load("MenuPQRS.html", function () { $('#cargarMenu').find('#usuariologin').html(usuario); });
+                break;
+            default:
+                location.href = server + "Index.html";
+                break;
+        }
+    </script>
+
+    <div class="container-fluid" style="padding: 0 25px 40px 25px;">
+
+        <!-- Header Ejecutivo -->
+        <div class="header-cal">
+            <div class="row align-items-center">
+                <div class="col-md-2 text-center">
+                    <img src="images/logo-25-anos.png" alt="25 Años Pizza Americana" class="logo-25">
+                </div>
+                <div class="col-md-7">
+                    <h2><i class="fas fa-calendar-alt mr-2"></i> Calendario y Planificador de Fechas Especiales</h2>
+                    <p style="margin: 0; color: #e2e8f0; font-size: 13px;">
+                        Partidos de fútbol, festivos, velitas, conciertos, quincenas y promociones de Pizza Americana.
+                        Planifique todo el año y agregue eventos inmediatos para coordinar la operación y la publicidad.
+                    </p>
+                </div>
+                <div class="col-md-3 text-right">
+                    <button class="btn btn-warning font-weight-bold shadow-sm" id="btn-nuevo-evento" style="background:#fdc806; border-color:#e0a800; color:#0e2963;">
+                        <i class="fas fa-plus-circle mr-1"></i> Programar Evento
+                    </button>
+                    <div style="margin-top: 8px; font-size: 12px; color: #fdc806;">
+                        <i class="fas fa-user-circle mr-1"></i> <span id="label-usuario">Conectando...</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- KPIs Resumen del Mes -->
+        <div class="row">
+            <div class="col-md-3">
+                <div class="kpi-card">
+                    <div class="valor" id="kpi-total-mes">0</div>
+                    <div class="rotulo"><i class="fas fa-calendar-day mr-1"></i> Eventos del Mes</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="kpi-card">
+                    <div class="valor text-primary" id="kpi-futbol-mes">0</div>
+                    <div class="rotulo"><i class="fas fa-futbol mr-1 text-primary"></i> Partidos de Fútbol</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="kpi-card">
+                    <div class="valor text-warning" id="kpi-festivos-mes">0</div>
+                    <div class="rotulo"><i class="fas fa-star mr-1 text-warning"></i> Festivos y Velitas</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="kpi-card">
+                    <div class="valor text-danger" id="kpi-alto-impacto">0</div>
+                    <div class="rotulo"><i class="fas fa-fire mr-1 text-danger"></i> Alta Demanda / Impacto</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Barra de Navegación y Filtros de Mes -->
+        <div class="barra-mes">
+            <div class="row align-items-center">
+                <div class="col-md-5 d-flex align-items-center">
+                    <button class="btn btn-sm btn-outline-primary" id="btn-mes-ant" title="Mes anterior"><i class="fas fa-chevron-left"></i></button>
+                    <h4 class="titulo-mes" id="titulo-mes">Cargando mes...</h4>
+                    <button class="btn btn-sm btn-outline-primary" id="btn-mes-sig" title="Mes siguiente"><i class="fas fa-chevron-right"></i></button>
+                    <button class="btn btn-sm btn-link font-weight-bold ml-2" id="btn-hoy">Ir a Hoy</button>
+                </div>
+                <div class="col-md-7">
+                    <div class="row">
+                        <div class="col-md-5">
+                            <select id="filtro-categoria" class="form-control form-control-sm">
+                                <option value="TODAS">-- Todas las categorías --</option>
+                                <option value="FUTBOL">⚽ Fútbol / Partidos</option>
+                                <option value="FESTIVO">🕯️ Festivos / Fechas Especiales</option>
+                                <option value="PROMO_INTERNA">🍕 Promos / Campañas Pizza Americana</option>
+                                <option value="CIUDAD_CONCIERTO">🎪 Conciertos / Ciudad</option>
+                                <option value="COMERCIAL">💼 Quincenas / Pagos</option>
+                                <option value="OTRO">📌 Otros Eventos</option>
+                            </select>
+                        </div>
+                        <div class="col-md-7">
+                            <div class="input-group input-group-sm">
+                                <input type="text" id="filtro-texto" class="form-control" placeholder="Buscar partido, evento o festivo...">
+                                <span class="input-group-btn">
+                                    <button class="btn btn-default" id="btn-limpiar-filtro" type="button"><i class="fas fa-times"></i></button>
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Grid del Calendario -->
+        <div class="table-responsive" style="background:#ffffff; border-radius:8px; padding:10px; border:1px solid #e2e8f0; box-shadow:0 1px 3px rgba(0,0,0,0.03); margin-bottom: 25px;">
+            <table class="calendario" id="tabla-calendario">
+                <thead>
+                    <tr>
+                        <th>Lunes</th>
+                        <th>Martes</th>
+                        <th>Miércoles</th>
+                        <th>Jueves</th>
+                        <th>Viernes</th>
+                        <th>Sábado</th>
+                        <th style="color:#c41224;">Domingo</th>
+                    </tr>
+                </thead>
+                <tbody id="grid-dias">
+                    <!-- Los dias y chips se generan dinámicamente con JS -->
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Sección Ejecutiva: Próximos 15 Días -->
+        <div class="panel-proximos">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5 style="margin:0; font-weight:800; color:#0e2963;">
+                    <i class="fas fa-clipboard-list text-warning mr-2"></i> Próximos Eventos e Hitos (Siguientes 15 Días)
+                </h5>
+                <span class="badge badge-info" id="badge-total-proximos" style="font-size:12px;">0 eventos</span>
+            </div>
+            <p class="text-muted" style="font-size:12.5px; margin-bottom:12px;">
+                Esta visión le permite a Dirección General, Líderes de Zona y Contact Center coordinar turnos, compras e inventarios, 
+                así como programar la publicidad del CRM sin solapamientos.
+            </p>
+            <div id="lista-proximos-15">
+                <!-- Se llena con JS -->
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Modal Registrar / Editar Evento -->
+    <div class="modal fade" id="modalEvento" tabindex="-1" role="dialog" aria-labelledby="modalEventoLabel" aria-hidden="true">
+        <div class="modal-dialog modal-lg" role="document">
+            <div class="modal-content">
+                <div class="modal-header" style="background:#0e2963; color:#fff;">
+                    <h5 class="modal-title font-weight-bold" id="modalEventoLabel">
+                        <i class="fas fa-calendar-plus text-warning mr-1"></i> Programar Fecha Especial o Evento
+                    </h5>
+                    <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+                <div class="modal-body" style="padding: 20px 25px;">
+                    <form id="formEvento">
+                        <input type="hidden" id="ev-idevento" value="0">
+
+                        <div class="row">
+                            <div class="col-md-6 form-group">
+                                <label class="font-weight-bold"><i class="fas fa-calendar-day mr-1 text-primary"></i> Fecha del Evento <span class="text-danger">*</span></label>
+                                <input type="date" id="ev-fecha" class="form-control font-weight-bold" required>
+                            </div>
+                            <div class="col-md-6 form-group">
+                                <label class="font-weight-bold"><i class="fas fa-clock mr-1 text-primary"></i> Hora del Evento / Partido</label>
+                                <div class="input-group">
+                                    <input type="time" id="ev-hora" class="form-control" value="00:00">
+                                    <div class="input-group-append">
+                                        <span class="input-group-text">
+                                            <input type="checkbox" id="ev-todo-el-dia" checked class="mr-1"> Todo el día
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="row">
+                            <div class="col-md-7 form-group">
+                                <label class="font-weight-bold"><i class="fas fa-tag mr-1 text-primary"></i> Título del Evento o Partido <span class="text-danger">*</span></label>
+                                <input type="text" id="ev-titulo" class="form-control font-weight-bold" placeholder="Ej: Partido Nacional vs Santa Fe, Día de Velitas, Quincena..." required maxlength="150">
+                            </div>
+                            <div class="col-md-5 form-group">
+                                <label class="font-weight-bold"><i class="fas fa-layer-group mr-1 text-primary"></i> Categoría</label>
+                                <select id="ev-categoria" class="form-control font-weight-bold">
+                                    <option value="FUTBOL">⚽ Fútbol / Deportes</option>
+                                    <option value="FESTIVO">🕯️ Festivo / Celebración Clave</option>
+                                    <option value="PROMO_INTERNA">🍕 Campaña Pizza Americana</option>
+                                    <option value="CIUDAD_CONCIERTO">🎪 Concierto / Ciudad</option>
+                                    <option value="COMERCIAL">💼 Quincena / Pagos / Liquidez</option>
+                                    <option value="OTRO">📌 Otro Evento</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="row">
+                            <div class="col-md-6 form-group">
+                                <label class="font-weight-bold"><i class="fas fa-chart-line mr-1 text-primary"></i> Impacto Operativo Esperado</label>
+                                <select id="ev-impacto" class="form-control">
+                                    <option value="ALTO">🔥 ALTO (Aumento masivo de pedidos / domicilios)</option>
+                                    <option value="MEDIO">⚡ MEDIO (Demanda superior al promedio)</option>
+                                    <option value="NORMAL">ℹ️ NORMAL (Informativo para la operación)</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6 form-group">
+                                <label class="font-weight-bold"><i class="fas fa-store mr-1 text-primary"></i> Tiendas Afectadas</label>
+                                <input type="text" id="ev-tiendas" class="form-control" value="TODAS" placeholder="TODAS, o nombres de tiendas ej: Manrique, Estadio, Calasanz...">
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label class="font-weight-bold"><i class="fas fa-align-left mr-1 text-primary"></i> Descripción y Recomendaciones Operativas</label>
+                            <textarea id="ev-descripcion" class="form-control" rows="3" placeholder="Detalles de horarios de mayor demanda, recomendaciones para domiciliarios, pizzeros o tipo de promo recomendada para mercadeo."></textarea>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer d-flex justify-content-between" style="background:#f8fafc;">
+                    <button type="button" class="btn btn-outline-danger" id="btn-eliminar-evento" style="display:none;">
+                        <i class="fas fa-trash-alt mr-1"></i> Eliminar Evento
+                    </button>
+                    <div>
+                        <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancelar</button>
+                        <button type="button" class="btn btn-primary font-weight-bold" id="btn-guardar-evento" style="background:#102f6f; border-color:#0e2963;">
+                            <i class="fas fa-save mr-1"></i> Guardar en Calendario
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="text/javascript" src="js/calendarioeventos.js"></script>
+</body>
+</html>

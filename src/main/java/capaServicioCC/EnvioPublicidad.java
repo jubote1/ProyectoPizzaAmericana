@@ -104,6 +104,9 @@ public class EnvioPublicidad extends HttpServlet {
 		} else if ("programadas".equals(accion)) {
 			out.write(EnvioPublicidadCtrl.programadas());
 
+		} else if ("cronograma_quincenal".equals(accion)) {
+			out.write(EnvioPublicidadCtrl.cronogramaQuincenal());
+
 		} else if ("cancelarprogramada".equals(accion)) {
 			if (!esPost) {
 				response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
