@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Manual Operativo: Planificador de Eventos y Cronograma Quincenal de Publicidad - Pizza Americana</title>
+<style>
+  @page {
+    size: letter;
+    margin: 15mm 15mm 15mm 15mm;
+    @bottom-right {
+      content: counter(page);
+    }
+  }
+  * {
+    box-sizing: border-box;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: #1e293b;
+    line-height: 1.5;
+    font-size: 9.5pt;
+    background: #ffffff;
+    margin: 0;
+    padding: 0;
+  }
+
+  /* Header Box */
+  .header-box {
+    background: linear-gradient(135deg, #102F6F 0%, #1a3d8b 100%);
+    color: #ffffff;
+    padding: 20px 24px;
+    border-radius: 8px;
+    margin-bottom: 20px;
+    border-left: 8px solid #FDC806;
+  }
+  .header-box h1 {
+    margin: 0 0 6px 0;
+    font-size: 17pt;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+    color: #ffffff;
+  }
+  .header-box p {
+    margin: 3px 0;
+    font-size: 9pt;
+    color: #cbd5e1;
+  }
+  .header-badges {
+    margin-top: 10px;
+    display: flex;
+    gap: 8px;
+  }
+  .badge {
+    display: inline-block;
+    padding: 3px 8px;
+    border-radius: 4px;
+    font-size: 7.5pt;
+    font-weight: 700;
+    text-transform: uppercase;
+  }
+  .badge-gold { background: #FDC806; color: #102F6F; }
+  .badge-red { background: #fee2e2; color: #991b1b; }
+  .badge-green { background: #dcfce7; color: #166534; }
+  .badge-blue { background: #dbeafe; color: #1e40af; }
+  .badge-purple { background: #ede9fe; color: #5b21b6; }
+
+  /* Sections */
+  h2 {
+    color: #102F6F;
+    font-size: 12.5pt;
+    font-weight: 700;
+    border-bottom: 2px solid #e2e8f0;
+    padding-bottom: 4px;
+    margin: 18px 0 10px 0;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+  h3 {
+    color: #1e3a8a;
+    font-size: 10.5pt;
+    font-weight: 700;
+    margin: 14px 0 6px 0;
+  }
+
+  p {
+    margin: 0 0 8px 0;
+  }
+
+  /* Callout Boxes */
+  .callout {
+    padding: 10px 14px;
+    border-radius: 6px;
+    margin: 10px 0;
+    font-size: 9pt;
+  }
+  .callout-info {
+    background-color: #f0f7ff;
+    border-left: 4px solid #3b82f6;
+    color: #1e40af;
+  }
+  .callout-warning {
+    background-color: #fffbeb;
+    border-left: 4px solid #f59e0b;
+    color: #92400e;
+  }
+  .callout-success {
+    background-color: #f0fdf4;
+    border-left: 4px solid #16a34a;
+    color: #166534;
+  }
+
+  /* Tables */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 10px 0 14px 0;
+    font-size: 8.5pt;
+  }
+  th {
+    background-color: #102F6F;
+    color: #ffffff;
+    font-weight: 700;
+    text-align: left;
+    padding: 6px 8px;
+    border: 1px solid #102F6F;
+  }
+  td {
+    padding: 6px 8px;
+    border: 1px solid #e2e8f0;
+    vertical-align: top;
+  }
+  tr:nth-child(even) td {
+    background-color: #f8fafc;
+  }
+
+  /* Step Boxes */
+  .step-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-left: 4px solid #102F6F;
+    border-radius: 6px;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+  }
+  .step-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 4px;
+  }
+  .step-title {
+    font-weight: 700;
+    color: #102F6F;
+    font-size: 9.5pt;
+  }
+  .step-num {
+    background: #102F6F;
+    color: #ffffff;
+    font-weight: 800;
+    font-size: 8pt;
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+
+  /* Grid preview box */
+  .grid-preview {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 6px;
+    margin: 10px 0;
+  }
+  .grid-day {
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+    padding: 6px;
+    background: #f8fafc;
+    text-align: center;
+    font-size: 7.5pt;
+  }
+  .grid-day.hoy {
+    border: 2px solid #FDC806;
+    background: #fffbeb;
+  }
+  .grid-day-title {
+    font-weight: bold;
+    color: #102F6F;
+    margin-bottom: 3px;
+  }
+  .pill-evento {
+    background: #fef3c7;
+    color: #92400e;
+    padding: 1px 3px;
+    border-radius: 2px;
+    font-weight: 600;
+    margin-top: 2px;
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pill-envio {
+    background: #e0e7ff;
+    color: #3730a3;
+    padding: 1px 3px;
+    border-radius: 2px;
+    font-weight: 600;
+    margin-top: 2px;
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .footer-note {
+    font-size: 8pt;
+    color: #64748b;
+    border-top: 1px solid #e2e8f0;
+    padding-top: 8px;
+    margin-top: 18px;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+
+<div class="header-box">
+  <h1>MANUAL OPERATIVO Y TÉCNICO</h1>
+  <p><strong>PLANIFICADOR DE EVENTOS Y CRONOGRAMA QUINCENAL DE PUBLICIDAD (15 DÍAS VISTA)</strong></p>
+  <p>Sistema Central CRM Pizza Americana &middot; Noviembre 2026 &middot; Versión 1.0 Oficial</p>
+  <div class="header-badges">
+    <span class="badge badge-gold">Módulo CRM y Operaciones</span>
+    <span class="badge badge-blue">Rama: JuanDavidClaude</span>
+    <span class="badge badge-green">Commit: 6417810</span>
+    <span class="badge badge-purple">Roles: 1, 2, 3, 5 y 6</span>
+  </div>
+</div>
+
+<h2>1. PROPÓSITO Y VISIÓN GENERAL</h2>
+<p>
+  El objetivo principal de esta implementación es <strong>profesionalizar la programación de publicidad</strong> y <strong>sincronizar a toda la empresa</strong> (Mercadeo, Dirección General, Líderes de Zona y Contact Center).
+</p>
+<p>
+  A partir de ahora, el responsable de publicidad puede sentarse <strong>todos los lunes a programar las 2 semanas siguientes (15 días)</strong> viendo en tiempo real qué fechas especiales del negocio impactarán las ventas (partidos de fútbol, festivos, quincenas, velitas, novenas) y qué envíos ya están agendados para no saturar al cliente con mensajes repetidos.
+</p>
+
+<div class="callout callout-info">
+  <strong>Beneficio Clave:</strong> Eliminamos la programación a ciegas día por día. Ahora cada envío tiene un propósito estratégico coordinado con el calendario real de la operación y el segmento objetivo preciso (FIEL, ORO, PLATINO, etc.).
+</div>
+
+<h2>2. RUTINA OPERATIVA DE LOS LUNES: PROGRAMACIÓN QUINCENAL</h2>
+<p>Cada lunes a primera hora, el responsable de publicidad ejecutará los siguientes 5 pasos dentro de <code>EnvioPublicidad.html</code>:</p>
+
+<div class="step-card">
+  <div class="step-header">
+    <span class="step-title">Paso 1: Ingresar a la pestaña "Cronograma Quincenal"</span>
+    <span class="step-num">PASO 1</span>
+  </div>
+  <p>
+    En la parte superior de <strong>Envío de Publicidad</strong>, haga clic en la pestaña <strong>📅 Cronograma Quincenal</strong>. Evalúe los KPIs de cabecera: cantidad de envíos ya agendados, público total estimado, balance de canales (Brevo Correo vs. WhatsApp) y eventos comerciales de la quincena.
+  </p>
+</div>
+
+<div class="step-card">
+  <div class="step-header">
+    <span class="step-title">Paso 2: Evaluar la Cuadrícula Semanal y Días Libres</span>
+    <span class="step-num">PASO 2</span>
+  </div>
+  <p>
+    La pantalla organiza las próximas 2 semanas de Lunes a Domingo. Identifique los eventos dorados (ej. ⚽ <em>Nacional vs. Santa Fe</em> el jueves, 🕯️ <em>Velitas</em> lunes y martes). Localice los días con indicador <code>🟢 Libre</code> o con baja saturación publicitaria.
+  </p>
+</div>
+
+<div class="step-card">
+  <div class="step-header">
+    <span class="step-title">Paso 3: Configurar Campaña y Segmento Objetivo</span>
+    <span class="step-num">PASO 3</span>
+  </div>
+  <p>
+    Pase a la pestaña <strong>Campaña</strong> (o pulse <code>+ Programar</code> en cualquier día libre). Seleccione la campaña (ej. <em>25 Años</em>, <em>15 Minutos Gratis</em>, <em>Combo Futbolero</em>), el canal (Correo o WhatsApp) y filtre el segmento objetivo (ej. <em>FIEL</em>, <em>ORO</em>). Oprima <strong>Contar</strong> para verificar el número de personas a las que llegará.
+  </p>
+</div>
+
+<div class="step-card">
+  <div class="step-header">
+    <span class="step-title">Paso 4: Seleccionar el Día en la Tira de 15 Días y Fijar la Hora</span>
+    <span class="step-num">PASO 4</span>
+  </div>
+  <p>
+    Marque la casilla <strong>☑ Programarlo para una fecha y hora futura</strong>. Aparecerá el selector de quincena con chips en tiempo real de lo que ya está agendado ese día. Haga clic sobre el día deseado y elija el atajo rápido de hora:
+  </p>
+  <ul>
+    <li><code>☀️ 11:30 AM</code>: Horario óptimo previo al pico de almuerzo.</li>
+    <li><code>🌙 05:30 PM</code>: Horario óptimo previo al pico de cena y noche.</li>
+  </ul>
+</div>
+
+<div class="step-card">
+  <div class="step-header">
+    <span class="step-title">Paso 5: Confirmar y Aprobar la Programación</span>
+    <span class="step-num">PASO 5</span>
+  </div>
+  <p>
+    Pulse <strong>Programar para el [Fecha y Hora]</strong>. El sistema guarda la tanda en estado <code>PROGRAMADA</code>. El reloj automático del servidor armará el público exacto a esa hora con los clientes autorizados más recientes. Repita para los demás días de la quincena.
+  </p>
+</div>
+
+<h2>3. VISTA PREVIA: CÓMO SE VISUALIZA LA QUINCENA</h2>
+<p>A continuación se muestra un esquema representativo de la cuadrícula quincenal interactiva:</p>
+
+<div class="grid-preview">
+  <div class="grid-day hoy">
+    <div class="grid-day-title">HOY LUN 30</div>
+    <span class="pill-envio">✉️ 25 Años [FIEL]</span>
+    <span class="pill-envio">📱 15 Min [ORO]</span>
+  </div>
+  <div class="grid-day">
+    <div class="grid-day-title">MAR 01 DIC</div>
+    <span style="color:#16a34a;font-weight:bold;">🟢 Libre</span>
+  </div>
+  <div class="grid-day">
+    <div class="grid-day-title">MIÉ 02 DIC</div>
+    <span class="pill-envio">✉️ Promo Mitad Sem</span>
+  </div>
+  <div class="grid-day">
+    <div class="grid-day-title">JUE 03 DIC</div>
+    <span class="pill-evento">⚽ Nac vs Santa Fe</span>
+    <span class="pill-envio">📱 Combo Futbolero</span>
+  </div>
+  <div class="grid-day">
+    <div class="grid-day-title">VIE 04 DIC</div>
+    <span class="pill-envio">✉️ Viernes Familiar</span>
+  </div>
+  <div class="grid-day">
+    <div class="grid-day-title">SÁB 05 DIC</div>
+    <span style="color:#16a34a;font-weight:bold;">🟢 Libre</span>
+  </div>
+  <div class="grid-day">
+    <div class="grid-day-title">DOM 06 DIC</div>
+    <span class="pill-envio">📱 Domingo Pizza</span>
+  </div>
+</div>
+
+<h2>4. PLANIFICADOR DE EVENTOS Y FECHAS ESPECIALES (CalendarioEventos.html)</h2>
+<p>
+  Diseñado para que <strong>Líderes de Zona</strong>, <strong>Contact Center / PQRS</strong> y <strong>Dirección General</strong> alimenten y consulten las fechas que alteran la operación:
+</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Categoría</th>
+      <th>Ejemplos Típicos</th>
+      <th>Nivel de Impacto</th>
+      <th>Acción Operativa Recomendada</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>⚽ Fútbol</strong></td>
+      <td>Nacional vs. Santa Fe, Clásico Medellín, Selección Colombia</td>
+      <td><span class="badge badge-red">ALTO</span></td>
+      <td>Refuerzo de masa y domiciliarios; campaña WhatsApp 2 horas antes.</td>
+    </tr>
+    <tr>
+      <td><strong>🕯️ Festivos</strong></td>
+      <td>Día de las Velitas (7 y 8 Dic), Navidad, Año Nuevo</td>
+      <td><span class="badge badge-red">ALTO</span></td>
+      <td>Apertura de turnos especiales; campaña familiar de correo con oferta.</td>
+    </tr>
+    <tr>
+      <td><strong>💰 Comerciales</strong></td>
+      <td>Pago de Prima y Quincena (15 Dic), Black Friday</td>
+      <td><span class="badge badge-gold">ALTO</span></td>
+      <td>Campaña masiva de fidelización y combos especiales de mayor ticket.</td>
+    </tr>
+    <tr>
+      <td><strong>🎤 Ciudad / Conciertos</strong></td>
+      <td>Conciertos Estadio Atanasio Girardot, Feria de Flores</td>
+      <td><span class="badge badge-blue">MEDIO</span></td>
+      <td>Afectación focalizada en tiendas Estadio, Laureles y Poblado.</td>
+    </tr>
+    <tr>
+      <td><strong>🍕 Promos Internas</strong></td>
+      <td>Aniversario Pizza Americana, 2x1 especial</td>
+      <td><span class="badge badge-green">MEDIO</span></td>
+      <td>Coordinación con inventario para evitar quiebres de stock.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout callout-warning">
+  <strong>¿Cómo Registrar un Evento?</strong> Entre a <em>Planificador de Eventos</em>, pulse <code>+ Nuevo Evento / Fecha Especial</code>, elija la categoría, nivel de impacto, fecha/hora y tiendas afectadas (o TODAS), y guarde. Se sincroniza de inmediato con el módulo de publicidad.
+</div>
+
+<h2>5. ROLES, PANTALLAS Y PERMISOS EN BASE DE DATOS</h2>
+<table>
+  <thead>
+    <tr>
+      <th>Rol en el Sistema</th>
+      <th>Pantalla Asignada</th>
+      <th>Ruta de Menú</th>
+      <th>Permisos</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Mercadeo / CRM (Rol 1 y 6)</strong></td>
+      <td><code>EnvioPublicidad.html</code> & <code>CalendarioEventos.html</code></td>
+      <td>CRM &rarr; Envío de Publicidad &rarr; Cronograma Quincenal</td>
+      <td>Programación quincenal, segmentación, cancelaciones y eventos.</td>
+    </tr>
+    <tr>
+      <td><strong>Líderes de Zona (Rol 2)</strong></td>
+      <td><code>CalendarioEventos.html</code></td>
+      <td>Menú Principal &rarr; Planificador de Eventos</td>
+      <td>Visualización de demanda y registro de eventos locales por tienda.</td>
+    </tr>
+    <tr>
+      <td><strong>Líder Contact Center / PQRS (Rol 3)</strong></td>
+      <td><code>CalendarioEventos.html</code></td>
+      <td>Menú PQRS &rarr; Planificador de Eventos</td>
+      <td>Monitoreo para dimensionamiento de asesores en líneas telefónicas.</td>
+    </tr>
+    <tr>
+      <td><strong>Dirección General / Gerencia (Rol 5)</strong></td>
+      <td><code>CalendarioEventos.html</code> & <code>EnvioPublicidad.html</code></td>
+      <td>Menú Administración &rarr; Planificador de Eventos</td>
+      <td>Supervisión estratégica de campañas y calendario de hitos del año.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>6. REGLAS DE ORO CONTRA LA SATURACIÓN DE CLIENTES</h2>
+<ol>
+  <li><strong>Regla de los 15 Días:</strong> Mantener siempre activo el filtro <em>"No escribirle si ya recibió hace menos de 15 días"</em>. Esto garantiza que un cliente fiel no reciba 3 mensajes en la misma semana.</li>
+  <li><strong>Tope de Envíos:</strong> Use el campo <em>"¿A cuántos le envío hoy?"</em> para dosificar tandas grandes de 1.000 en 1.000 entre varios días en lugar de disparar 15.000 de golpe.</li>
+  <li><strong>WhatsApp para Inmediatez, Correo para Cobertura:</strong> WhatsApp se lee en los primeros 15 minutos (ideal para eventos de hoy o fin de semana); el correo tiene una lectura más pausada en 24 a 48 horas.</li>
+</ol>
+
+<h2>7. GUÍA TÉCNICA PARA DESPLIEGUE</h2>
+<ul>
+  <li><strong>Base de Datos:</strong> Tabla <code>pizzaamericana.calendario_evento</code> y pantalla ID 105 creadas mediante <code>sql/2026_11_29_01_calendario_eventos_y_fechas_especiales.sql</code>.</li>
+  <li><strong>Repositorio Git:</strong> Rama <code>JuanDavidClaude</code> actualizada con commit <code>6417810</code>.</li>
+  <li><strong>Compilación:</strong> En Eclipse, dar clic derecho en <code>ProyectoPizzaAmericana</code> &rarr; <em>Refresh</em> &rarr; compilar y desplegar en Tomcat como de costumbre.</li>
+</ul>
+
+<div class="footer-note">
+  Documento oficial de transferencia técnica y operativa &middot; Pizza Americana Central &copy; 2026 &middot; Desarrollado por Antigravity (Google DeepMind)
+</div>
+
+</body>
+</html>
