@@ -260,7 +260,7 @@ public class CodigoPromoDAO {
 		return "este canal";
 	}
 
-	static String motivoDeRechazo(final Connection cn, final Codigo c, final int idTienda, final double total,
+	public static String motivoDeRechazo(final Connection cn, final Codigo c, final int idTienda, final double total,
 			final boolean esDomicilio, final String canal) throws SQLException {
 		if (!"S".equals(c.habilitado)) {
 			return "La oferta esta deshabilitada.";
@@ -325,7 +325,7 @@ public class CodigoPromoDAO {
 	}
 
 	/** El descuento en pesos que le corresponde a este pedido, ya con tope y sin pasar del total. */
-	static double calcularDescuento(final Codigo c, final double total) {
+	public static double calcularDescuento(final Codigo c, final double total) {
 		double d;
 		if (!c.abierto && "S".equals(c.redParcial) && c.saldo > 0) {
 			d = Math.min(c.saldo, total);

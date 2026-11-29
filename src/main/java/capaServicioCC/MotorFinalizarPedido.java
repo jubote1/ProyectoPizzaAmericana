@@ -394,6 +394,21 @@ public class MotorFinalizarPedido extends HttpServlet {
 				return;
 			}
 
+			// 2.04 Si el pedido aplicó código promocional de cupón, asentar uso de oferta en oferta_cliente
+			if (solicitud.descuentos != null && solicitud.descuentos.codigoPromocional != null
+					&& !solicitud.descuentos.codigoPromocional.trim().isEmpty() && res.descuento > 0) {
+				try (Connection conRed = new ConexionBaseDatos().obtenerConexionBDPrincipal()) {
+					capaDAOCC.CodigoPromoDAO.Codigo c = capaDAOCC.CodigoPromoDAO.buscar(conRed,
+							solicitud.descuentos.codigoPromocional.trim());
+					if (c != null && !c.abierto && c.idOfertaCliente > 0) {
+						new capaControladorCC.PromocionesCtrl().actualizarUsoOferta(c.idOfertaCliente, usuario, 0,
+								res.descuento);
+					}
+				} catch (Throwable tPromo) {
+					System.err.println("Advertencia actualizando uso oferta: " + tPromo.getMessage());
+				}
+			}
+
 			// 2.05 Si es pedido con precio empleado, autorizar en general.pedido_precio_empleado
 			if (contienePrecioEmpleado && idEmpleadoPrecioEmpleado > 0 && !codigoPrecioEmpleado.isEmpty()) {
 				ConexionBaseDatos cnxGen = new ConexionBaseDatos();

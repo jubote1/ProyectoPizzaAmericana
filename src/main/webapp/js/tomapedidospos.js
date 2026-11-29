@@ -54,6 +54,9 @@ var descuentoAplicado = {
     justificacion: ""
 };
 
+// Pedidos ya registrados hoy para este cliente / teléfono (control de duplicidad)
+var pedidosClienteHoy = [];
+
 var clienteActual = {
     idcliente: 0,
     memcode: 0,
@@ -559,6 +562,7 @@ function ejecutarBusquedaCliente() {
                 actualizarEstadoUbicacionUI();
                 actualizarResumenClienteComanda();
                 consultarFidelizacionCliente("");
+                consultarPedidosDuplicadosHoy(tel, 0, "CONSULTA");
             }
         },
         error: function () {
@@ -623,8 +627,9 @@ function seleccionarClienteDeTabla(cli) {
     $("#cliObservacion").val(clienteActual.observacion);
     $("#telcelular").val(clienteActual.telefono);
 
-    // Consultar alertas de seguridad y estado en el plan de fidelización
+    // Consultar alertas de seguridad, pedidos duplicados hoy y estado en el plan de fidelización
     consultarAlertaCliente(clienteActual.telefono);
+    consultarPedidosDuplicadosHoy(clienteActual.telefono, clienteActual.idcliente, "CONSULTA");
     consultarFidelizacionCliente(clienteActual.email);
 
     // Política de Tratamiento de Datos (Habeas Data)
@@ -1687,8 +1692,13 @@ function renderizarModalProducto(prod) {
 
                     $btn.on("click", function () {
                         if (esRadio) {
-                            $opGrid.find(".opcion-btn").removeClass("selected");
-                            $(this).addClass("selected");
+                            if ($(this).hasClass("selected") && preg.minimo === 0) {
+                                // Si la pregunta es opcional (minimo === 0), permite deseleccionar con otro clic
+                                $(this).removeClass("selected");
+                            } else {
+                                $opGrid.find(".opcion-btn").removeClass("selected");
+                                $(this).addClass("selected");
+                            }
                         } else {
                             var totalSel = $opGrid.find(".opcion-btn.selected").length;
                             if ($(this).hasClass("selected")) {
@@ -1703,8 +1713,13 @@ function renderizarModalProducto(prod) {
                         }
                     });
 
-                    // Preseleccionar primera opción si es radio obligatorio
-                    if (esRadio && preg.obligaEleccion === 1 && j === 0) {
+                    // Preseleccionar opción SOLO si es una pregunta donde la elección es obligatoria (minimo > 0)
+                    // y NUNCA preseleccionar opciones opcionales (minimo === 0) ni que cobren valor extra
+                    var minReq = preg.minimo;
+                    if (minReq === 0 && (prod.tipo === "G" || (prod.descripcion && prod.descripcion.toUpperCase().indexOf("GASEOSA") >= 0)) && preg.maximo === 1) {
+                        minReq = 1;
+                    }
+                    if (esRadio && minReq > 0 && j === 0 && op.precio === 0) {
                         $btn.addClass("selected");
                     }
 
@@ -1922,8 +1937,12 @@ function guardarProductoDesdeModal() {
             } else {
                 // Pregunta regular o adiciones no divisibles
                 var $selReg = $pBox.find(".opciones-grid .opcion-btn.selected");
-                if (preg.obligaEleccion === 1 && preg.minimo > 0 && $selReg.length < preg.minimo) {
-                    errorValidacion = "Debes seleccionar al menos " + preg.minimo + " opcion(es) para: " + tituloPreg;
+                var minReqValidar = preg.minimo;
+                if (minReqValidar === 0 && (prod.tipo === "G" || (prod.descripcion && prod.descripcion.toUpperCase().indexOf("GASEOSA") >= 0)) && preg.maximo === 1) {
+                    minReqValidar = 1;
+                }
+                if (preg.obligaEleccion === 1 && minReqValidar > 0 && $selReg.length < minReqValidar) {
+                    errorValidacion = "Debes seleccionar al menos " + minReqValidar + " opcion(es) para: " + tituloPreg;
                     return false;
                 }
                 $selReg.each(function () {
@@ -2087,14 +2106,18 @@ function aplicarCodigoCupon() {
                 }
                 descuentoAplicado.tipo = "CUPON";
                 descuentoAplicado.codigoPromocional = cupon;
+                descuentoAplicado.descuentoPorcentaje = parseFloat(data.descuentoporcentaje) || 0;
+                descuentoAplicado.descuentoFijoValor = parseFloat(data.descuentovalor) || 0;
+                descuentoAplicado.topeDescuento = parseFloat(data.topedescuento) || 0;
+                descuentoAplicado.montoMinimo = parseFloat(data.montominimo) || 0;
                 descuentoAplicado.descuentoManual = 0.0;
-                descuentoAplicado.motivoDescuento = "CUPÓN: " + cupon + (data.observacion ? (" - " + data.observacion) : "");
+                descuentoAplicado.motivoDescuento = "CUPÓN: " + cupon + (data.observacion ? (" - " + data.observacion) : (data.nombreoferta ? (" - " + data.nombreoferta) : ""));
                 descuentoAplicado.justificacion = "";
 
                 cotizarEnVivo();
                 alert("¡Código promocional '" + cupon + "' validado y aplicado con éxito!");
             } else {
-                var motivoError = (data && data.mensaje) ? data.mensaje : "Código promocional no existe o expiró.";
+                var motivoError = (data && data.motivo) ? data.motivo : ((data && data.mensaje) ? data.mensaje : "Código promocional no existe o expiró.");
                 alert("No es posible aplicar el código: " + motivoError);
             }
         },
@@ -2275,6 +2298,10 @@ function removerDescuentoActivo() {
     descuentoAplicado.tipo = "";
     descuentoAplicado.codigoPromocional = "";
     descuentoAplicado.descuentoManual = 0.0;
+    descuentoAplicado.descuentoPorcentaje = 0;
+    descuentoAplicado.descuentoFijoValor = 0;
+    descuentoAplicado.topeDescuento = 0;
+    descuentoAplicado.montoMinimo = 0;
     descuentoAplicado.motivoDescuento = "";
     descuentoAplicado.justificacion = "";
     $("#txtCodigoCupon").val("");
@@ -2427,10 +2454,37 @@ function cotizarEnVivo() {
     var esProg = $("#chkPedidoProgramado").is(":checked");
     var horaProg = esProg ? ($("#selectHoraProgramada").val() || "") : "";
 
+    // Cálculo dinámico de descuento de cupón en frontend si tenemos sus parámetros
+    var descCuponCalculado = 0.0;
+    if (descuentoAplicado.tipo === "CUPON" && descuentoAplicado.codigoPromocional) {
+        var subtotalActual = 0;
+        if (resultadoMotor && resultadoMotor.lineas) {
+            $.each(resultadoMotor.lineas, function (i, l) {
+                if (l.origen !== "DOMICILIO") {
+                    subtotalActual += l.valorTotal;
+                }
+            });
+        }
+        var minReq = descuentoAplicado.montoMinimo || 0;
+        if (subtotalActual >= minReq) {
+            if (descuentoAplicado.descuentoPorcentaje > 0) {
+                descCuponCalculado = subtotalActual * (descuentoAplicado.descuentoPorcentaje / 100.0);
+            } else if (descuentoAplicado.descuentoFijoValor > 0) {
+                descCuponCalculado = descuentoAplicado.descuentoFijoValor;
+            }
+            if (descuentoAplicado.topeDescuento > 0 && descCuponCalculado > descuentoAplicado.topeDescuento) {
+                descCuponCalculado = descuentoAplicado.topeDescuento;
+            }
+            if (descCuponCalculado > subtotalActual) {
+                descCuponCalculado = subtotalActual;
+            }
+        }
+    }
+
     var solicitud = {
         contexto: {
             idtienda: idTienda,
-            canal: "T", // T = Contact Center
+            canal: "C", // C = Contact Center
             idtipopedido: idTipoPedido,
             programado: esProg,
             horaProgramado: horaProg,
@@ -2450,6 +2504,7 @@ function cotizarEnVivo() {
         },
         descuentos: {
             codigoPromocional: descuentoAplicado.codigoPromocional || "",
+            descuentoCupon: descCuponCalculado,
             redimirPuntos: false,
             descuentoManual: descuentoAplicado.descuentoManual || 0.0,
             motivoDescuento: descuentoAplicado.motivoDescuento || ""
@@ -2715,6 +2770,15 @@ function renderizarComanda(res) {
         $("#contenedorDescuentoActivo").hide();
     }
 
+    // Advertencias específicas de cupones o motor
+    if (res.advertencias && res.advertencias.length > 0) {
+        $.each(res.advertencias, function (idx, adv) {
+            if (adv.codigo === "CUPON_RECHAZADO") {
+                alert("⚠️ AVISO DEL CUPÓN:\n" + adv.mensaje);
+            }
+        });
+    }
+
     // Actualizar valor pago por defecto si está vacío
     var valPagoStr = ($("#txtValorPago").val() || "").toString().replace(/\D/g, "");
     if (!valPagoStr || parseFloat(valPagoStr) === 0) {
@@ -2823,6 +2887,22 @@ function abrirModalConfirmacionPedido() {
         ).show();
     } else {
         $("#bannerAlertaContingenciaTienda").hide();
+    }
+
+    // Alerta de Pedidos Duplicados Hoy en Modal de Confirmación
+    if (pedidosClienteHoy && pedidosClienteHoy.length > 0) {
+        var htmlDupl = "<div class='d-flex align-items-center mb-1'>" +
+            "<i class='fas fa-exclamation-triangle mr-2 text-danger' style='font-size: 1.2rem;'></i>" +
+            "<div>" +
+            "<strong class='text-danger'>¡ADVERTENCIA! EL CLIENTE YA REGISTRA " + pedidosClienteHoy.length + " PEDIDO(S) HOY:</strong>" +
+            "</div></div><div class='pl-3'>";
+        $.each(pedidosClienteHoy, function(i, p) {
+            htmlDupl += "<div class='small text-dark font-weight-bold'>&bull; Pedido #" + p.idpedido + " (" + (p.hora || "") + ") &middot; $" + formatearPesos(p.total) + " &middot; " + (p.tienda || "") + " [" + (p.estado || "") + "]</div>";
+        });
+        htmlDupl += "</div><div class='mt-1 small text-danger font-italic'>Por favor confirme que no sea un pedido duplicado antes de despachar.</div>";
+        $("#bannerAlertaPedidoDuplicadoModal").html(htmlDupl).show();
+    } else {
+        $("#bannerAlertaPedidoDuplicadoModal").hide().empty();
     }
 
     var nomCompleto = clienteActual.nombres + (clienteActual.apellidos ? " " + clienteActual.apellidos : "");
@@ -3013,6 +3093,22 @@ function ejecutarDespachoTiendaDefinitivo() {
     var valPagoStr = ($("#txtValorPago").val() || "").toString().replace(/\D/g, "");
     var valPago = parseFloat(valPagoStr) || resultadoMotor.total;
 
+    // Regla de Seguridad: Confirmación ante Pedidos Duplicados Hoy al despachar
+    if (pedidosClienteHoy && pedidosClienteHoy.length > 0) {
+        var resumenPeds = pedidosClienteHoy.map(function(p) {
+            return "• Pedido #" + p.idpedido + " (" + (p.hora || "") + ") - $" + formatearPesos(p.total) + " - Tienda: " + (p.tienda || "") + " [" + (p.estado || "") + "]";
+        }).join("\n");
+        var respConfirmacion = confirm(
+            "⚠️ ¡ADVERTENCIA: CLIENTE CON PEDIDOS REGISTRADOS HOY!\n\n" +
+            "Este cliente/teléfono YA TIENE " + pedidosClienteHoy.length + " pedido(s) tomado(s) hoy:\n\n" +
+            resumenPeds + "\n\n" +
+            "¿Está seguro de enviar este NUEVO pedido a la tienda?"
+        );
+        if (!respConfirmacion) {
+            return;
+        }
+    }
+
     $("#btnDespacharPedidoDefinitivo").prop("disabled", true).html("<i class='fas fa-spinner fa-spin mr-2'></i>Despachando a Tienda...");
 
     var payload = {
@@ -3062,7 +3158,7 @@ function ejecutarDespachoTiendaDefinitivo() {
         solicitud: {
             contexto: {
                 idtienda: idTienda,
-                canal: "T",
+                canal: "C", // C = Contact Center
                 idtipopedido: idTipoPedido,
                 programado: esProg,
                 horaProgramado: horaProg,
@@ -3197,6 +3293,13 @@ function limpiarPantallaTrasDespacho() {
     $("#bannerAlertaCliente").hide();
     $("#contenidoAlertaCliente").empty();
     $("#franjaFidelizacion").hide().empty();
+    pedidosClienteHoy = [];
+    ultimoTelConsultadoDuplicado = "";
+    ultimoIdCliConsultadoDuplicado = -1;
+    ultimoTimestampDuplicado = 0;
+    $("#bannerPedidoDuplicadoHoy").hide();
+    $("#contenidoPedidoDuplicadoHoy").empty();
+    $("#bannerAlertaPedidoDuplicadoModal").hide().empty();
 
     // 2b. La tienda vuelve a "sin marcar": la fija la busqueda del cliente o quien toma el pedido
     $("#tiendaSelect").val("");
@@ -3725,6 +3828,95 @@ function construirHtmlAlertaCliente(marcas, texto, negativa) {
     }
     html += '</div>';
     return html;
+}
+
+/* =========================================================================
+   CONTROL DE PEDIDOS DUPLICADOS HOY (Alerta al consultar y antes de enviar)
+   ========================================================================= */
+var ultimoTelConsultadoDuplicado = "";
+var ultimoIdCliConsultadoDuplicado = -1;
+var ultimoTimestampDuplicado = 0;
+
+function consultarPedidosDuplicadosHoy(telefono, idCliente, origen, callback) {
+    if (!telefono || telefono.length < 7) {
+        pedidosClienteHoy = [];
+        $("#bannerPedidoDuplicadoHoy").slideUp(150);
+        $("#contenidoPedidoDuplicadoHoy").empty();
+        if (typeof callback === "function") callback(0, []);
+        return;
+    }
+
+    var idCli = parseInt(idCliente) || 0;
+    var ahora = Date.now();
+    // Cache de 3 segundos para evitar doble llamada inmediata entre búsqueda y selección
+    if (telefono === ultimoTelConsultadoDuplicado && idCli === ultimoIdCliConsultadoDuplicado && (ahora - ultimoTimestampDuplicado < 3000) && origen !== "DESPACHO") {
+        if (typeof callback === "function") callback(pedidosClienteHoy.length, pedidosClienteHoy);
+        return;
+    }
+
+    ultimoTelConsultadoDuplicado = telefono;
+    ultimoIdCliConsultadoDuplicado = idCli;
+    ultimoTimestampDuplicado = ahora;
+
+    var url = "ValidarTelefono?telefono=" + encodeURIComponent(telefono);
+    if (idCli > 0) {
+        url += "&idcliente=" + encodeURIComponent(idCli);
+    }
+
+    $.getJSON(url, function (data) {
+        var cant = (data && data.cantidad) ? parseInt(data.cantidad) : 0;
+        pedidosClienteHoy = (data && data.pedidos) ? data.pedidos : [];
+
+        if (cant > 0) {
+            // Renderizar banner persistente en la sección del cliente
+            var html = '<div class="d-flex align-items-center flex-wrap" style="gap:6px;">' +
+                '<strong class="mr-1 text-dark"><i class="fas fa-exclamation-triangle text-danger mr-1"></i>¡ALERTA! EL CLIENTE YA REGISTRA ' + cant + ' PEDIDO(S) HOY:</strong>';
+            $.each(pedidosClienteHoy, function (i, p) {
+                var tiendaNom = p.tienda || "Central";
+                var estadoNom = p.estado || "En curso";
+                var totalFormateado = "$" + formatearPesos(p.total);
+                html += '<span class="badge badge-warning text-dark border border-secondary py-1 px-2" style="font-size:0.8rem;">' +
+                    '#' + p.idpedido + ' (' + (p.hora || '') + ') &middot; ' + totalFormateado + ' &middot; ' + tiendaNom + ' [' + estadoNom + ']' +
+                    '</span>';
+            });
+            html += '</div>';
+            $("#contenidoPedidoDuplicadoHoy").html(html);
+            $("#bannerPedidoDuplicadoHoy").slideDown(150);
+
+            // Si es origen "CONSULTA", lanzar la alerta modal al operador
+            if (origen === "CONSULTA") {
+                mostrarAlertaPedidosDuplicadosModal(cant, pedidosClienteHoy);
+            }
+        } else {
+            $("#bannerPedidoDuplicadoHoy").slideUp(150);
+            $("#contenidoPedidoDuplicadoHoy").empty();
+        }
+
+        if (typeof callback === "function") callback(cant, pedidosClienteHoy);
+    }).fail(function () {
+        if (typeof callback === "function") callback(0, []);
+    });
+}
+
+function mostrarAlertaPedidosDuplicadosModal(cant, lista) {
+    $("#txtMsgAlertaDuplicado").html(
+        "⚠️ <b>¡OJO! CON ESTE NÚMERO TELEFÓNICO / CLIENTE:</b><br>" +
+        "Con este cliente/teléfono ya hay <b>" + cant + " pedido(s) registrado(s) para hoy</b>. Por favor verifique muy bien la situación para evitar duplicidad de pedidos:"
+    );
+
+    var $tbody = $("#tbodyPedidosDuplicadosHoy");
+    $tbody.empty();
+    $.each(lista, function(i, p) {
+        var $tr = $("<tr></tr>");
+        $tr.append("<td class='font-weight-bold text-danger'>#" + p.idpedido + "</td>");
+        $tr.append("<td>" + (p.hora || '-') + "</td>");
+        $tr.append("<td class='font-weight-bold'>$" + formatearPesos(p.total) + "</td>");
+        $tr.append("<td><span class='badge badge-info'>" + (p.tienda || 'Central') + "</span></td>");
+        $tr.append("<td><span class='badge badge-secondary'>" + (p.estado || 'En curso') + "</span></td>");
+        $tbody.append($tr);
+    });
+
+    $("#modalAlertaPedidoDuplicado").modal("show");
 }
 
 /* =========================================================================

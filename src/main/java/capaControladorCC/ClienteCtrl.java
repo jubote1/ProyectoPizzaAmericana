@@ -1,5 +1,9 @@
 package capaControladorCC;
 import java.io.IOException;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.StringTokenizer;
 
@@ -177,9 +181,60 @@ public class ClienteCtrl {
  * @return
  */
 	public String validarTelefono(String tel){
+		return validarTelefono(tel, 0);
+	}
+
+	public String validarTelefono(String tel, int idCliente){
+		conexionCC.ConexionBaseDatos con = new conexionCC.ConexionBaseDatos();
+		try (Connection con1 = con.obtenerConexionBDPrincipal()) {
+			return validarTelefono(con1, tel, idCliente);
+		} catch (Exception e) {
+			org.apache.log4j.Logger.getLogger("log_file").error("Error en validarTelefono: " + e.getMessage());
+			JSONObject resp = new JSONObject();
+			resp.put("cantidad", 0);
+			resp.put("pedidos", new JSONArray());
+			return resp.toJSONString();
+		}
+	}
+
+	public String validarTelefono(Connection con1, String tel, int idCliente){
 		JSONObject respuesta = new JSONObject();
-		int cantidadPed = PedidoDAO.validarTelefonoPedido(tel);
-		respuesta.put("cantidad", cantidadPed);
+		JSONArray arrPedidos = new JSONArray();
+		String limpioTel = (tel != null) ? tel.trim() : "";
+		try {
+			String sql = "SELECT a.idpedido, TIME(a.fechainsercion) as hora, a.total_neto, coalesce(t.nombre, 'Sin Tienda') as tienda, "
+					+ "a.idestadopedido, coalesce(ep.descripcion, 'En proceso') as estado, b.nombre, b.telefono, b.telefono_celular "
+					+ "FROM pizzaamericana.pedido a "
+					+ "JOIN pizzaamericana.cliente b ON a.idcliente = b.idcliente "
+					+ "LEFT JOIN pizzaamericana.tienda t ON t.idtienda = a.idtienda "
+					+ "LEFT JOIN pizzaamericana.estado_pedido ep ON ep.idestadopedido = a.idestadopedido "
+					+ "WHERE a.fechapedido = CURDATE() "
+					+ "AND a.idestadopedido <> 4 "
+					+ "AND ((b.telefono = ? AND b.telefono <> '') OR (b.telefono_celular = ? AND b.telefono_celular <> '') "
+					+ (idCliente > 0 ? " OR a.idcliente = " + idCliente : "") + ") "
+					+ "ORDER BY a.idpedido DESC";
+			try (PreparedStatement ps = con1.prepareStatement(sql)) {
+				ps.setString(1, limpioTel);
+				ps.setString(2, limpioTel);
+				try (ResultSet rs = ps.executeQuery()) {
+					while (rs.next()) {
+						JSONObject p = new JSONObject();
+						p.put("idpedido", rs.getInt("idpedido"));
+						p.put("hora", rs.getString("hora") != null ? rs.getString("hora") : "");
+						p.put("total", rs.getDouble("total_neto"));
+						p.put("tienda", rs.getString("tienda"));
+						p.put("idestado", rs.getInt("idestadopedido"));
+						p.put("estado", rs.getString("estado"));
+						p.put("cliente", rs.getString("nombre"));
+						arrPedidos.add(p);
+					}
+				}
+			}
+		} catch (Exception e) {
+			org.apache.log4j.Logger.getLogger("log_file").error("Error en validarTelefono: " + e.getMessage());
+		}
+		respuesta.put("cantidad", arrPedidos.size());
+		respuesta.put("pedidos", arrPedidos);
 		return (respuesta.toJSONString());
 	}
 	

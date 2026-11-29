@@ -114,6 +114,49 @@ public class MotorCotizar extends HttpServlet {
 		try {
 			CatalogoPos cat = obtenerCatalogo();
 			MotorPedidoV1 motor = new MotorPedidoV1(cat);
+
+			// Si el cliente solicita redimir un código promocional, validarlo y calcular su descuento en servidor
+			if (solicitud.descuentos != null && solicitud.descuentos.codigoPromocional != null
+					&& !solicitud.descuentos.codigoPromocional.trim().isEmpty()
+					&& solicitud.descuentos.descuentoCupon <= 0) {
+				try (Connection con = new ConexionBaseDatos().obtenerConexionBDPrincipal()) {
+					capaDAOCC.CodigoPromoDAO.Codigo c = capaDAOCC.CodigoPromoDAO.buscar(con, solicitud.descuentos.codigoPromocional.trim());
+					if (c != null) {
+						// Pre-cotizar para calcular el subtotal de productos elegibles
+						MotorResultado pre = motor.cotizar(solicitud);
+						double subtotalProductos = 0.0;
+						for (MotorResultado.Linea ml : pre.lineas) {
+							if (!"DOMICILIO".equalsIgnoreCase(ml.origen)) {
+								subtotalProductos += ml.valorTotal;
+							}
+						}
+						int idTienda = (solicitud.contexto != null) ? solicitud.contexto.idtienda : 0;
+						boolean esDom = (solicitud.contexto != null) ? solicitud.contexto.esDomicilio : true;
+						String canal = (solicitud.contexto != null && solicitud.contexto.canal != null) ? solicitud.contexto.canal : "C";
+						String rechazo = capaDAOCC.CodigoPromoDAO.motivoDeRechazo(con, c, idTienda, subtotalProductos, esDom, canal);
+						if (rechazo != null) {
+							MotorResultado resultado = motor.cotizar(solicitud);
+							resultado.advertencias.add(new MotorResultado.Advertencia("CUPON_RECHAZADO", rechazo, 0));
+							response.setStatus(HttpServletResponse.SC_OK);
+							out.write(GSON.toJson(resultado));
+							return;
+						} else {
+							double d = capaDAOCC.CodigoPromoDAO.calcularDescuento(c, subtotalProductos);
+							solicitud.descuentos.descuentoCupon = d;
+						}
+					} else {
+						MotorResultado resultado = motor.cotizar(solicitud);
+						resultado.advertencias.add(new MotorResultado.Advertencia("CUPON_NO_ENCONTRADO",
+								"El código promocional no fue encontrado.", 0));
+						response.setStatus(HttpServletResponse.SC_OK);
+						out.write(GSON.toJson(resultado));
+						return;
+					}
+				} catch (Exception ex) {
+					// Si falla la consulta de cupón, no interrumpir la cotización
+				}
+			}
+
 			MotorResultado resultado = motor.cotizar(solicitud);
 			response.setStatus(HttpServletResponse.SC_OK);
 			out.write(GSON.toJson(resultado));

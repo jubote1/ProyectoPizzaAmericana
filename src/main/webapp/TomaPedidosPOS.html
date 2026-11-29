@@ -6,6 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
     <link href="css/bootstrap.min.css" rel="stylesheet" type="text/css" />
     <link href="css/all.min.css" rel="stylesheet" type="text/css" />
+    <link href="css/jquery-confirm.min.css" rel="stylesheet" type="text/css" />
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <link href="css/tomapedidospos.css?v=20261126_cards_v2" rel="stylesheet" type="text/css" />
 </head>
@@ -81,6 +82,14 @@
                 <div class="d-flex align-items-center justify-content-between">
                     <div id="contenidoAlertaCliente" class="d-flex align-items-center flex-wrap" style="gap: 8px;"></div>
                     <button type="button" class="close text-danger" style="font-size: 1.2rem; line-height: 1;" onclick="$('#bannerAlertaCliente').slideUp(150);" title="Cerrar aviso">&times;</button>
+                </div>
+            </div>
+
+            <!-- Banner Alerta de Pedido Duplicado Registrado Hoy -->
+            <div id="bannerPedidoDuplicadoHoy" class="alert alert-warning py-2 px-3 mb-2 rounded shadow-sm border border-warning" style="display:none; font-size: 0.85rem; background-color: #fff3cd; color: #856404;">
+                <div class="d-flex align-items-center justify-content-between">
+                    <div id="contenidoPedidoDuplicadoHoy" class="d-flex align-items-center flex-wrap" style="gap: 8px;"></div>
+                    <button type="button" class="close text-dark" style="font-size: 1.2rem; line-height: 1;" onclick="$('#bannerPedidoDuplicadoHoy').slideUp(150);" title="Cerrar aviso">&times;</button>
                 </div>
             </div>
 
@@ -934,6 +943,8 @@
                                 <div class="card-body py-2 px-3" style="font-size: 0.86rem;">
                                     <div id="bannerAlertaContingenciaTienda" class="alert alert-warning py-1 px-2 mb-2 font-weight-bold small" style="display:none; border-left: 4px solid #d97706;">
                                     </div>
+                                    <div id="bannerAlertaPedidoDuplicadoModal" class="alert alert-danger py-2 px-3 mb-2 font-weight-bold small shadow-sm" style="display:none; border-left: 5px solid #dc3545; background-color: #f8d7da; color: #721c24;">
+                                    </div>
                                     <div class="row mb-1">
                                         <div class="col-7"><b>Cliente:</b> <span id="txtModalClienteNombre">-</span></div>
                                         <div class="col-5 text-right"><b>Teléfono:</b> <span id="txtModalClienteTel" class="text-primary font-weight-bold">-</span></div>
@@ -1351,6 +1362,50 @@
                     </button>
                     <button type="button" class="btn btn-secondary font-weight-bold px-4 btn-sm" data-dismiss="modal">
                         <i class="fas fa-times mr-1"></i> Cerrar
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Alerta de Pedidos Duplicados Hoy -->
+    <div class="modal fade" id="modalAlertaPedidoDuplicado" tabindex="-1" role="dialog" aria-hidden="true" style="z-index: 1060;">
+        <div class="modal-dialog modal-dialog-centered" role="document" style="max-width: 600px;">
+            <div class="modal-content shadow-lg border-danger">
+                <div class="modal-header bg-danger text-white py-2">
+                    <h5 class="modal-title font-weight-bold" style="font-size: 1.05rem;">
+                        <i class="fas fa-exclamation-triangle mr-2 text-warning"></i>¡OJO! PEDIDO(S) YA REGISTRADO(S) HOY
+                    </h5>
+                    <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+                <div class="modal-body p-3">
+                    <p class="mb-2 font-weight-bold text-dark" id="txtMsgAlertaDuplicado">
+                        Con este número telefónico / cliente ya hay pedidos registrados para hoy. Por favor verifique muy bien la situación para evitar duplicidad de pedidos:
+                    </p>
+                    <div class="table-responsive border rounded mb-2">
+                        <table class="table table-sm table-striped table-hover mb-0 text-center" style="font-size: 0.82rem;">
+                            <thead class="thead-dark">
+                                <tr>
+                                    <th># Pedido</th>
+                                    <th>Hora</th>
+                                    <th>Total</th>
+                                    <th>Tienda</th>
+                                    <th>Estado</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbodyPedidosDuplicadosHoy">
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="alert alert-warning py-1 px-2 mb-0 small text-muted">
+                        <i class="fas fa-info-circle mr-1"></i>Si el cliente desea realizar un nuevo pedido adicional, puede continuar. Si es una llamada de seguimiento o consulta, no duplique el pedido.
+                    </div>
+                </div>
+                <div class="modal-footer bg-light py-2">
+                    <button type="button" class="btn btn-danger font-weight-bold px-4" data-dismiss="modal">
+                        <i class="fas fa-check mr-1"></i> Enterado / Continuar
                     </button>
                 </div>
             </div>
@@ -1863,7 +1918,8 @@
          de toma de pedidos no dependa de que haya internet. -->
     <script type="text/javascript" src="js/jquery-1.11.0.min.js"></script>
     <script type="text/javascript" src="js/bootstrap.min.js"></script>
+    <script type="text/javascript" src="js/jquery-confirm.min.js"></script>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <script type="text/javascript" src="js/tomapedidospos.js?v=20261127_modificadores_tienda_v1"></script>
+    <script type="text/javascript" src="js/tomapedidospos.js?v=20261129_02"></script>
 </body>
 </html>

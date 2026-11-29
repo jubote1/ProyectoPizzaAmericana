@@ -584,6 +584,9 @@ public class PromocionesCtrl {
 			ofertaJSON.put("tipooferta", "A");
 			ofertaJSON.put("redparcial", "N");
 			ofertaJSON.put("saldo", 0);
+			ofertaJSON.put("descuentoporcentaje", ofertaAbierta.getDescuentoFijoPorcentaje());
+			ofertaJSON.put("descuentovalor", ofertaAbierta.getDescuentoFijoValor());
+			ofertaJSON.put("nombreoferta", ofertaAbierta.getNombreOferta());
 		}else
 		{
 			OfertaCliente ofertaCliente = OfertaClienteDAO.retornarOfertaCodigoPromocional(codigoPromocional);
@@ -681,6 +684,12 @@ public class PromocionesCtrl {
 				ofertaJSON.put("codigopromocional", ofertaCliente.getCodigoPromocion());
 				ofertaJSON.put("fechacaducidad", ofertaCliente.getFechaCaducidad());
 				ofertaJSON.put("tipooferta", "C");
+				Oferta ofDetalle = OfertaDAO.retornarOferta(ofertaCliente.getIdOferta());
+				if (ofDetalle != null) {
+					ofertaJSON.put("descuentoporcentaje", ofDetalle.getDescuentoFijoPorcentaje());
+					ofertaJSON.put("descuentovalor", ofDetalle.getDescuentoFijoValor());
+					ofertaJSON.put("nombreoferta", ofDetalle.getNombreOferta());
+				}
 			}
 		}
 		return(ofertaJSON.toJSONString());

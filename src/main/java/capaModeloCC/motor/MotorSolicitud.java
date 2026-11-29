@@ -105,5 +105,6 @@ public class MotorSolicitud {
 		public boolean redimirPuntos;
 		public double descuentoManual = 0.0;
 		public String motivoDescuento = "";
+		public double descuentoCupon = 0.0;
 	}
 }

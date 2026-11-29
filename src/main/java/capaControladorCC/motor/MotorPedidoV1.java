@@ -168,9 +168,15 @@ public class MotorPedidoV1 implements MotorPedido {
 
 		// Advertencias de solicitud de descuento explicita y descuento manual
 		if (s.descuentos != null) {
-			if (s.descuentos.codigoPromocional != null && !s.descuentos.codigoPromocional.trim().isEmpty()) {
-				r.advertencias.add(new MotorResultado.Advertencia("CODIGO_PROMO_RECIBIDO",
-						"Codigo promocional recibido: " + s.descuentos.codigoPromocional.trim(), 0));
+			if (s.descuentos.descuentoCupon > 0) {
+				totalDescuento += s.descuentos.descuentoCupon;
+				String mot = (s.descuentos.codigoPromocional != null && !s.descuentos.codigoPromocional.trim().isEmpty())
+						? "Cupón " + s.descuentos.codigoPromocional.trim() + " aplicado: $" + (int) s.descuentos.descuentoCupon
+						: "Descuento por cupón: $" + (int) s.descuentos.descuentoCupon;
+				r.advertencias.add(new MotorResultado.Advertencia("CUPON_APLICADO", mot, 0));
+			} else if (s.descuentos.codigoPromocional != null && !s.descuentos.codigoPromocional.trim().isEmpty()) {
+				r.advertencias.add(new MotorResultado.Advertencia("CUPON_APLICADO",
+						"Codigo promocional: " + s.descuentos.codigoPromocional.trim(), 0));
 			}
 			if (s.descuentos.redimirPuntos) {
 				r.advertencias.add(new MotorResultado.Advertencia("REDENCION_PUNTOS_ACTIVA",
@@ -233,7 +239,7 @@ public class MotorPedidoV1 implements MotorPedido {
 				}
 			}
 		}
-		r.descuento = totalDescuento;
+		r.descuento = Math.min(totalDescuento, r.subtotal);
 	}
 
 	private double totalHijas(MotorResultado r, int refMaster) {
