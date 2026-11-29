@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="es">
+	<head>
+		<title>Novedades de Plataforma</title>
+		<meta charset="utf-8" />
+		<link href="css/bootstrap.min.css" rel="stylesheet" type="text/css" />
+		<link href="css/marca.css" rel="stylesheet" type="text/css" />
+		<link href="css/jquery-ui.min.css" rel="stylesheet" type="text/css" />
+		<link rel="stylesheet" type="text/css" href="//cdn.datatables.net/1.10.13/css/jquery.dataTables.css">
+		<script type="text/javascript" src="js/jquery-1.11.0.min.js"></script>
+		<script type="text/javascript" src="js/bootstrap.min.js"></script>
+		<script type="text/javascript" charset="utf8" src="//cdn.datatables.net/1.10.13/js/jquery.dataTables.js"></script>
+		<style>
+			/* El caso grave tiene que saltar a la vista sin leer la fila entera: es el unico
+			   que significa plata. Los demas son informativos. */
+			tr.caso-cancelado td { background-color: #F8D7DA !important; }
+			tr.caso-entregado td { background-color: #E8F5E9 !important; }
+			.tarjeta-resumen { border: 1px solid #ddd; border-radius: 4px; padding: 12px 16px;
+				text-align: center; margin-bottom: 10px; }
+			.tarjeta-resumen .numero { font-size: 26px; font-weight: bold; display: block; }
+			.tarjeta-resumen .rotulo { font-size: 12px; color: #666; }
+			.grave .numero { color: #B70000; }
+			#avisoTiendas { display: none; }
+			.nota-consulta { font-size: 12px; color: #666; margin-top: 6px; }
+		</style>
+	</head>
+	<body>
+
+		<div id="cargarMenu"></div>
+		<script type="text/javascript">
+			var loc = window.location;
+			var pathName = loc.pathname.substring(0, loc.pathname.lastIndexOf('/') + 1);
+			server = loc.href.substring(0, loc.href.length - ((loc.pathname + loc.search + loc.hash).length - pathName.length));
+			var respuesta = '';
+			var usuario = "";
+			$.ajax({
+				url: server + 'ValidarUsuarioAplicacion',
+				dataType: 'json',
+				type: 'post',
+				async: false,
+				success: function(data){
+					respuesta = data[0].respuesta;
+					usuario = data[0].nombreusuario;
+				}
+			});
+			switch(respuesta)
+			{
+				case 'OK':
+					$('#cargarMenu').load("Menu.html", function () { $('#cargarMenu').find('#usuariologin').html(usuario); });
+					break;
+				case 'OKA':
+					$('#cargarMenu').load("MenuAdm.html", function () { $('#cargarMenu').find('#usuariologin').html(usuario); });
+					break;
+				default:
+					location.href = server + "Index.html";
+					break;
+			}
+		</script>
+
+		<div class="container-fluid">
+			<h1>Novedades de Plataforma</h1>
+			<p>Pedidos de DiDi y Rappi que la tienda tuvo que avanzar a mano, y lo que dice la
+			   plataforma de cada uno.</p>
+
+			<div class="row">
+				<div class="col-md-2">
+					<label for="fechaDesde">Desde</label>
+					<input type="text" id="fechaDesde" class="form-control" readonly>
+				</div>
+				<div class="col-md-2">
+					<label for="fechaHasta">Hasta</label>
+					<input type="text" id="fechaHasta" class="form-control" readonly>
+				</div>
+				<div class="col-md-3">
+					<label for="selectTiendas">Tienda</label>
+					<select id="selectTiendas" class="form-control"></select>
+				</div>
+				<div class="col-md-2">
+					<label for="selectPlataforma">Plataforma</label>
+					<select id="selectPlataforma" class="form-control">
+						<option value="">Las dos</option>
+						<option value="DID">DiDi</option>
+						<option value="RAP">Rappi</option>
+					</select>
+				</div>
+				<div class="col-md-3">
+					<label>&nbsp;</label><br>
+					<input type="button" class="btn btn-primary" value="Consultar" onclick="buscarNovedades(false)">
+					<input type="button" class="btn btn-default" id="btnApi" value="Preguntarle a la plataforma"
+						onclick="buscarNovedades(true)">
+					<div class="nota-consulta">Preguntarle a la plataforma es una llamada por pedido:
+						con pocos dias es inmediato, con un mes se demora.</div>
+				</div>
+			</div>
+
+			<div class="alert alert-warning" id="avisoTiendas" style="margin-top:12px;"></div>
+
+			<div class="row" id="resumen" style="margin-top:16px;"></div>
+
+			<table class="table table-bordered table-condensed" id="tablaNovedades">
+				<thead>
+					<tr>
+						<th>Fecha</th>
+						<th>Tienda</th>
+						<th>Pedido</th>
+						<th>Plataforma</th>
+						<th>Novedad</th>
+						<th>En la tienda</th>
+						<th>Eventos que nos mandaron</th>
+						<th>Que dice la plataforma</th>
+						<th>Cierre alla</th>
+						<th>Total</th>
+						<th>Por conciliar</th>
+						<th>Orden en la plataforma</th>
+					</tr>
+				</thead>
+				<tbody></tbody>
+			</table>
+		</div>
+	</body>
+	<script src="js/jquery-ui.min.js"></script>
+	<script type="text/javascript" src="js/datepicker.js"></script>
+	<script src="js/novedadesplataforma.js" type="text/javascript"></script>
+</html>
