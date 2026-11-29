@@ -99,4 +99,22 @@ public class EstadoOrdenPlataforma {
 	public void setError(String error) {
 		this.error = error;
 	}
+
+	/**
+	 * Cuando la plataforma dio el pedido por cerrado, ya en texto legible.
+	 *
+	 * Existe ademas de completeTime porque las dos plataformas lo entregan distinto: DiDi
+	 * manda un numero (unix) y Rappi manda la fecha ya escrita ("2026-11-28T23:09:05"). En
+	 * vez de obligar a Rappi a convertir a unix y volver a formatear, cada una llena el campo
+	 * que le sirve y el informe muestra el que tenga.
+	 */
+	private String fechaCierreTexto = "";
+
+	public String getFechaCierreTexto() {
+		return fechaCierreTexto;
+	}
+
+	public void setFechaCierreTexto(String fechaCierreTexto) {
+		this.fechaCierreTexto = fechaCierreTexto;
+	}
 }
