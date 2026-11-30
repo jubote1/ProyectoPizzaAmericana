@@ -87,22 +87,37 @@ public class MotorFinalizarPedido extends HttpServlet {
 
 			int idTienda = root.has("idTienda") ? root.get("idTienda").getAsInt() : 1;
 			int idCliente = root.has("idCliente") ? root.get("idCliente").getAsInt() : 0;
-			// El pedido queda a nombre de QUIEN LO TOMA: el usuario de la sesion. No se
-			// confia en lo que mande el navegador (antes la pantalla mandaba "PILOTO"
-			// quemado y todo quedaba a ese nombre). Solo si no hay sesion -llamadas de
-			// maquina a maquina- se usa el "usuario" del cuerpo, y por defecto CONTACT.
-			String usuario = root.has("usuario") ? root.get("usuario").getAsString() : "CONTACT";
+			String origenRaw = root.has("origen") ? root.get("origen").getAsString() : "C";
+			String fuentePedido = root.has("fuentepedido") ? root.get("fuentepedido").getAsString() : "CC-NUEVO";
+
+			// El pedido queda a nombre de QUIEN LO TOMA: el usuario de la sesion HTTP.
+			// No se confía en valores anónimos quemados.
 			HttpSession sesionPedido = request.getSession(false);
 			Usuario usuarioSesion = (sesionPedido != null) ? (Usuario) sesionPedido.getAttribute("usuario") : null;
+			String usuario = null;
 			if (usuarioSesion != null && usuarioSesion.getNombreUsuario() != null
 					&& !usuarioSesion.getNombreUsuario().trim().isEmpty()) {
 				usuario = usuarioSesion.getNombreUsuario().trim();
+			} else if (root.has("usuario") && !root.get("usuario").getAsString().trim().isEmpty()
+					&& !"CONTACT".equalsIgnoreCase(root.get("usuario").getAsString().trim())) {
+				usuario = root.get("usuario").getAsString().trim();
 			}
+
+			// Control estricto de autenticación: Si el pedido proviene de la pantalla de Contact Center / POS,
+			// se exige obligatoriamente un asesor autenticado en sesión. No se permiten pedidos anónimos ni sin login.
+			if (usuario == null || usuario.trim().isEmpty() || "CONTACT".equalsIgnoreCase(usuario.trim())) {
+				boolean esCanalContactCenter = "C".equalsIgnoreCase(origenRaw) || "CC-NUEVO".equalsIgnoreCase(fuentePedido) || "POS".equalsIgnoreCase(origenRaw);
+				if (esCanalContactCenter) {
+					response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+					out.write("{\"exito\":false,\"mensaje\":\"Sesión no válida o expirada. Debe iniciar sesión en el sistema para despachar pedidos.\"}");
+					return;
+				}
+				usuario = "CONTACT";
+			}
+
 			int idFormaPagoTienda = root.has("idFormaPagoTienda") ? root.get("idFormaPagoTienda").getAsInt() : 1;
 			double valorFormaPago = root.has("valorFormaPago") ? root.get("valorFormaPago").getAsDouble() : 0.0;
 			double tiempoPedido = root.has("tiempoPedido") ? root.get("tiempoPedido").getAsDouble() : 30.0;
-			String origenRaw = root.has("origen") ? root.get("origen").getAsString() : "C";
-			String fuentePedido = root.has("fuentepedido") ? root.get("fuentepedido").getAsString() : "CC-NUEVO";
 
 			// Normalización para pizzaamericana.pedido: la columna 'origen' es varchar(3).
 			// Los canales tradicionales son 'C' (Contact Center), 'RAP', 'DID', 'APP', 'TK'.

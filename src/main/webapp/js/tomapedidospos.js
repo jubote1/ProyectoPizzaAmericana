@@ -11,6 +11,7 @@ var clienteUbicado = false;
 var leafletMap = null;
 var leafletMarker = null;
 var coberturaTemporal = null;
+var usuarioActualSesion = ""; // Usuario autenticado en sesión HTTP
 var esAdministrador = false; // Rol verificado con ValidarUsuarioAplicacion (solo líderes y admin aplican descuentos manuales)
 var tiempoEstimadoTienda = 30; // Tiempo promesa configurado en la tienda seleccionada
 var idPedidoCentralActivo = 0; // Control de ID de pedido si se asigna previo al despacho definitivo
@@ -82,10 +83,6 @@ var clienteActual = {
 };
 
 $(document).ready(function () {
-    $("#cargarMenu").load("Menu.html", function () {
-        // Cargar menu superior si esta disponible
-    });
-
     verificarRolUsuario();
     cargarTiendas();
     cargarMenuPOS();
@@ -2194,22 +2191,47 @@ function verificarRolUsuario() {
         url: "ValidarUsuarioAplicacion",
         dataType: "json",
         type: "POST",
+        async: false,
         success: function (data) {
             if (data && data.length > 0) {
                 var resp = data[0].respuesta;
+                usuarioActualSesion = (data[0].nombreusuario || "").trim();
+
                 if (resp === "OKA") {
                     esAdministrador = true;
                     $("#btnAbrirModalDescuentoManual").show();
-                } else {
+                    $("#cargarMenu").load("MenuAdm.html", function () {
+                        if (usuarioActualSesion) {
+                            $("#usuariologin").text(usuarioActualSesion);
+                        }
+                    });
+                } else if (resp === "OK") {
                     esAdministrador = false;
                     $("#btnAbrirModalDescuentoManual").hide();
+                    $("#cargarMenu").load("Menu.html", function () {
+                        if (usuarioActualSesion) {
+                            $("#usuariologin").text(usuarioActualSesion);
+                        }
+                    });
+                } else {
+                    // Sesión no válida, expirada o ventana de incógnito sin login (NOK)
+                    alert("⚠️ No tiene una sesión de usuario activa en el sistema.\n\nPor favor inicie sesión para tomar pedidos.");
+                    window.location.href = "Index.html";
+                    return;
                 }
+
+                if (usuarioActualSesion) {
+                    $("#txtNombreUsuarioSesion").text(usuarioActualSesion);
+                    $("#boxUsuarioSesion").css("display", "flex");
+                }
+            } else {
+                alert("⚠️ No fue posible verificar la sesión. Inicie sesión para continuar.");
+                window.location.href = "Index.html";
             }
         },
         error: function () {
-            // Por defecto en caso de error, no permitir descuentos manuales a nivel de asesor
-            esAdministrador = false;
-            $("#btnAbrirModalDescuentoManual").hide();
+            alert("⚠️ Error de conexión al validar la sesión del usuario. Redirigiendo a inicio de sesión.");
+            window.location.href = "Index.html";
         }
     });
 }
@@ -3114,6 +3136,12 @@ function abrirModalConfirmacionPedido() {
 }
 
 function ejecutarDespachoTiendaDefinitivo() {
+    if (!usuarioActualSesion) {
+        alert("⚠️ No tiene una sesión de usuario activa en el sistema. Debe iniciar sesión para poder despachar pedidos.");
+        window.location.href = "Index.html";
+        return;
+    }
+
     var idTienda = idTiendaSeleccionada();
     if (!idTienda) {
         alert("Seleccione la tienda a la que va el pedido.");
@@ -3169,8 +3197,7 @@ function ejecutarDespachoTiendaDefinitivo() {
     var payload = {
         idTienda: idTienda,
         idCliente: clienteActual.idcliente,
-        // El usuario del pedido NO viaja desde aqui: el servidor lo toma de la
-        // sesion de quien esta logueado (antes iba "PILOTO" quemado).
+        usuario: usuarioActualSesion,
         idFormaPagoTienda: idFormaPago,
         valorFormaPago: (idFormaPago === 1) ? valPago : resultadoMotor.total,
         tiempoPedido: tiempoPed,
@@ -3264,6 +3291,13 @@ function ejecutarDespachoTiendaDefinitivo() {
         },
         error: function (xhr) {
             $("#btnDespacharPedidoDefinitivo").prop("disabled", false).html("<i class='fas fa-paper-plane mr-2'></i>Confirmar y Despachar a Tienda");
+            if (xhr.status === 401) {
+                var errObj = {};
+                try { errObj = JSON.parse(xhr.responseText); } catch (e) {}
+                alert("⚠️ " + (errObj.mensaje || "Sesión no válida o expirada. Debe iniciar sesión en el sistema para despachar pedidos."));
+                window.location.href = "Index.html";
+                return;
+            }
             alert("Error en el servidor al enviar pedido: " + (xhr.responseText || "Error de red"));
             consultarPedidosNoEnviadosHoy();
         }
