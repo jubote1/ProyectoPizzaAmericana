@@ -123,6 +123,35 @@ public class UbicacionCtrl {
 	    try {
 	        inicializarApiKey();
 	        
+	        double latExplicita = coberturaRequest.getLatitud();
+	        double lngExplicita = coberturaRequest.getLongitud();
+	        boolean tieneCoordenadasExplicitas = (Math.abs(latExplicita) > 0.001 && Math.abs(lngExplicita) > 0.001);
+
+	        if (tieneCoordenadasExplicitas) {
+	            // Reubicación manual / ajuste fino con el marcador del mapa o coordenadas explícitas:
+	            // Validar directamente contra polígonos de tiendas sin sobreescribir con la BD ni re-geocodificar por texto.
+	            Resultado resultadoCoords = consultarZonas(
+	                    lngExplicita,
+	                    latExplicita,
+	                    tipo_cliente,
+	                    lead,
+	                    direccion,
+	                    queryUrl,
+	                    null,
+	                    canal
+	            );
+
+	            resultadoCoords.setLatitud(latExplicita);
+	            resultadoCoords.setLongitud(lngExplicita);
+	            resultadoCoords.setDireccion(direccion != null ? direccion : "");
+	            resultadoCoords.setDireccionCorregida(direccion != null ? direccion : "");
+	            resultadoCoords.setBarrio((barrio != null && !barrio.isEmpty()) ? barrio : "");
+	            resultadoCoords.setMunicipioOriginal((municipio != null && !municipio.isEmpty()) ? municipio : "Medellín");
+	            resultadoCoords.setMunicipioCorregido((municipio != null && !municipio.isEmpty()) ? municipio : "Medellín");
+
+	            return resultadoCoords;
+	        }
+	        
 	     // Camino rapido: si las coordenadas vienen respaldadas por una direccionProveedor
 	     // que coincide con la direccion del cliente, se consulta cobertura sin geocodificar.
 	        
@@ -146,16 +175,22 @@ public class UbicacionCtrl {
 	        if (cliente != null) {
 	            
 	            idcliente = cliente.getIdcliente();
-
-	            coberturaRequest.setDireccionProveedor(cliente.getDireccionProveedor());
-	            coberturaRequest.setLatitud((double) cliente.getLatitud());
-	            coberturaRequest.setLongitud((double) cliente.getLontitud());
-	            coberturaRequest.setIdTienda(cliente.getIdtienda());
-	            direccion = cliente.getDireccion();
-	            coberturaRequest.setDireccion(direccion);
 	            referencia = cliente.getObservacion();
 	            barrioBD = cliente.getZonaDireccion();
 	            municipioBD = cliente.getMunicipio();
+
+	            boolean mismaDireccion = (direccion == null || direccion.trim().isEmpty() || direccionesCoinciden(direccion, cliente.getDireccion()));
+
+	            if (mismaDireccion) {
+	                coberturaRequest.setDireccionProveedor(cliente.getDireccionProveedor());
+	                coberturaRequest.setLatitud((double) cliente.getLatitud());
+	                coberturaRequest.setLongitud((double) cliente.getLontitud());
+	                coberturaRequest.setIdTienda(cliente.getIdtienda());
+	                if (direccion == null || direccion.trim().isEmpty()) {
+	                    direccion = cliente.getDireccion();
+	                    coberturaRequest.setDireccion(direccion);
+	                }
+	            }
 
 	            AlertaCobertura.actualizarCliente(idcliente, nombreCliente(cliente), cliente.getTelefono(), direccion);
 	     

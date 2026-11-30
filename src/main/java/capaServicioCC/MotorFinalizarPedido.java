@@ -304,11 +304,24 @@ public class MotorFinalizarPedido extends HttpServlet {
 						}
 						if (cli.getIdcliente() > 0) {
 							try (PreparedStatement psUpdCli = con.prepareStatement(
-									"update pizzaamericana.cliente set politica_datos = ?, telefono_celular = ?, email = ? where idcliente = ?")) {
+									"update pizzaamericana.cliente set politica_datos = ?, telefono_celular = ?, email = ?, "
+									+ "direccion = COALESCE(NULLIF(?, ''), direccion), "
+									+ "latitud = CASE WHEN ? != 0 THEN ? ELSE latitud END, "
+									+ "longitud = CASE WHEN ? != 0 THEN ? ELSE longitud END, "
+									+ "zona = COALESCE(NULLIF(?, ''), zona), "
+									+ "observacion = COALESCE(NULLIF(?, ''), observacion) "
+									+ "where idcliente = ?")) {
 								psUpdCli.setString(1, cli.getPoliticaDatos() != null ? cli.getPoliticaDatos() : "S");
 								psUpdCli.setString(2, cli.getTelefonoCelular() != null ? cli.getTelefonoCelular() : "");
 								psUpdCli.setString(3, cli.getEmail() != null ? cli.getEmail() : "");
-								psUpdCli.setInt(4, cli.getIdcliente());
+								psUpdCli.setString(4, cli.getDireccion() != null ? cli.getDireccion() : "");
+								psUpdCli.setFloat(5, cli.getLatitud());
+								psUpdCli.setFloat(6, cli.getLatitud());
+								psUpdCli.setFloat(7, cli.getLontitud());
+								psUpdCli.setFloat(8, cli.getLontitud());
+								psUpdCli.setString(9, cli.getZonaDireccion() != null ? cli.getZonaDireccion() : "");
+								psUpdCli.setString(10, cli.getObservacion() != null ? cli.getObservacion() : "");
+								psUpdCli.setInt(11, cli.getIdcliente());
 								psUpdCli.executeUpdate();
 							} catch (Exception exUpdCli) {
 								// Ignorado si falla el update puntual

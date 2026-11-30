@@ -803,6 +803,20 @@ function inicializarMapaLeaflet() {
         attribution: '&copy; OpenStreetMap'
     }).addTo(leafletMap);
 
+    // Permitir clic en el mapa para mover el pin directamente a la posición deseada
+    leafletMap.on('click', function (e) {
+        var clickLat = e.latlng.lat;
+        var clickLng = e.latlng.lng;
+        if (leafletMarker) {
+            leafletMarker.setLatLng([clickLat, clickLng]);
+        }
+        $("#txtCoordsEnVivo").text("Ajustado a Lat: " + clickLat.toFixed(6) + ", Lng: " + clickLng.toFixed(6));
+        var dirActual = $("#mapaBusqDireccion").val().trim();
+        var munActual = $("#mapaBusqMunicipio").val();
+        var barActual = $("#mapaBusqBarrio").val().trim();
+        ejecutarGeocodificacionMapa(dirActual, munActual, barActual, clickLat, clickLng);
+    });
+
     $('#modalMapaCliente').on('shown.bs.modal', function () {
         if (leafletMap) {
             leafletMap.invalidateSize();
@@ -871,21 +885,37 @@ function ejecutarGeocodificacionMapa(dir, mun, barrio, lat, lng) {
                 });
             }
 
-            leafletMap.setView([cLat, cLng], 16);
+            if (lat && lng) {
+                leafletMap.panTo([cLat, cLng]);
+            } else {
+                leafletMap.setView([cLat, cLng], 16);
+            }
             setTimeout(function () {
                 if (leafletMap) leafletMap.invalidateSize();
             }, 250);
 
-            $("#panelResultadoCobertura").removeClass("alert-warning alert-info").addClass("alert-success").show();
-            var tiendaNom = resp.infoAdicional || "Manrique";
-            $("#txtResTiendaCobertura").html("<i class='fas fa-store mr-1 text-success'></i>Tienda Asignada: <b>" + tiendaNom + "</b>");
-            var estadoT = resp.estadoTienda || "DISPONIBLE";
-            $("#badgeEstadoTienda").text(estadoT).removeClass("badge-danger").addClass("badge-success");
-            $("#txtResCoordenadas").text("Lat: " + cLat.toFixed(6) + ", Lng: " + cLng.toFixed(6));
-            $("#txtResDireccionEstandarizada").text("Dirección estandarizada: " + (resp.direccionCorregida || resp.direccion || dir));
-            $("#txtResMensajeServidor").text(resp.resultado || "");
+            var tieneCoberturaTienda = resp.idTienda && resp.idTienda > 0;
+            if (tieneCoberturaTienda) {
+                $("#panelResultadoCobertura").removeClass("alert-warning alert-info").addClass("alert-success").show();
+                var tiendaNom = resp.infoAdicional || "Tienda Asignada";
+                $("#txtResTiendaCobertura").html("<i class='fas fa-store mr-1 text-success'></i>Tienda Asignada: <b>" + tiendaNom + "</b>");
+                var estadoT = resp.estadoTienda || "DISPONIBLE";
+                $("#badgeEstadoTienda").text(estadoT).removeClass("badge-danger").addClass("badge-success");
+                $("#txtResCoordenadas").text("Lat: " + cLat.toFixed(6) + ", Lng: " + cLng.toFixed(6));
+                $("#txtResDireccionEstandarizada").text("Dirección estandarizada: " + (resp.direccionCorregida || resp.direccion || dir));
+                $("#txtResMensajeServidor").text(resp.resultado || "");
 
-            $("#btnConfirmarUbicacionMapa").prop("disabled", false);
+                $("#btnConfirmarUbicacionMapa").prop("disabled", false);
+            } else {
+                $("#panelResultadoCobertura").removeClass("alert-success alert-info").addClass("alert-warning").show();
+                $("#txtResTiendaCobertura").html("<i class='fas fa-exclamation-triangle text-danger mr-1'></i>Punto Fuera de Cobertura de Tiendas");
+                $("#badgeEstadoTienda").text("SIN COBERTURA").removeClass("badge-success").addClass("badge-danger");
+                $("#txtResCoordenadas").text("Lat: " + cLat.toFixed(6) + ", Lng: " + cLng.toFixed(6));
+                $("#txtResDireccionEstandarizada").text("El punto seleccionado no se encuentra dentro del área de cobertura.");
+                $("#txtResMensajeServidor").text(resp.resultado || "Sin cobertura de entrega");
+
+                $("#btnConfirmarUbicacionMapa").prop("disabled", true);
+            }
         },
         error: function (xhr) {
             $("#mapaLoaderOverlay").hide();
@@ -911,6 +941,29 @@ function confirmarUbicacionDesdeMapa() {
     $("#cliDireccion").val(clienteActual.direccion);
     $("#cliMunicipio").val(clienteActual.municipio);
     $("#cliZona").val(clienteActual.zona);
+
+    // Persistir la nueva dirección y coordenadas en la base de datos si el cliente ya existe
+    if (clienteActual.idcliente && clienteActual.idcliente > 0) {
+        $.ajax({
+            url: "ActualizarClienteDireccion",
+            type: "GET",
+            data: {
+                idcliente: clienteActual.idcliente,
+                direccion: clienteActual.direccion,
+                municipio: clienteActual.municipio,
+                zona: clienteActual.zona || "",
+                latitud: clienteActual.latitud,
+                longitud: clienteActual.longitud,
+                observacion: $("#cliObservacion").val() || clienteActual.observacion || ""
+            },
+            success: function (res) {
+                console.log("[Mapa] Dirección y coordenadas persistidas en BD para cliente " + clienteActual.idcliente, res);
+            },
+            error: function (err) {
+                console.warn("[Mapa] No se pudo persistir dirección en BD:", err);
+            }
+        });
+    }
 
     // Sincronización Automática de Tienda de Cobertura desde Mapa (Propuesta A)
     if (coberturaTemporal.infoAdicional || coberturaTemporal.idTienda) {
