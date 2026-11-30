@@ -1692,8 +1692,9 @@ function renderizarModalProducto(prod) {
 
                     $btn.on("click", function () {
                         if (esRadio) {
-                            if ($(this).hasClass("selected") && preg.minimo === 0) {
-                                // Si la pregunta es opcional (minimo === 0), permite deseleccionar con otro clic
+                            var esPreguntaOpcional = (preg.obligaEleccion === 0 && preg.minimo === 0);
+                            if ($(this).hasClass("selected") && esPreguntaOpcional) {
+                                // Si la pregunta es opcional (obligaEleccion === 0 y minimo === 0), permite deseleccionar con otro clic
                                 $(this).removeClass("selected");
                             } else {
                                 $opGrid.find(".opcion-btn").removeClass("selected");
@@ -1713,9 +1714,9 @@ function renderizarModalProducto(prod) {
                         }
                     });
 
-                    // Preseleccionar opción SOLO si es una pregunta donde la elección es obligatoria (minimo > 0)
+                    // Preseleccionar opción SOLO si es una pregunta donde la elección es obligatoria (obligaEleccion === 1 o minimo > 0)
                     // y NUNCA preseleccionar opciones opcionales (minimo === 0) ni que cobren valor extra
-                    var minReq = preg.minimo;
+                    var minReq = (preg.obligaEleccion === 1) ? Math.max(1, preg.minimo) : preg.minimo;
                     if (minReq === 0 && (prod.tipo === "G" || (prod.descripcion && prod.descripcion.toUpperCase().indexOf("GASEOSA") >= 0)) && preg.maximo === 1) {
                         minReq = 1;
                     }
@@ -1826,6 +1827,7 @@ function renderizarModalProducto(prod) {
 function guardarProductoDesdeModal() {
     if (!productoEnEdicion) return;
 
+    var prod = productoEnEdicion;
     var selecciones = [];
     var errorValidacion = null;
 
@@ -1937,11 +1939,11 @@ function guardarProductoDesdeModal() {
             } else {
                 // Pregunta regular o adiciones no divisibles
                 var $selReg = $pBox.find(".opciones-grid .opcion-btn.selected");
-                var minReqValidar = preg.minimo;
+                var minReqValidar = (preg.obligaEleccion === 1) ? Math.max(1, preg.minimo) : preg.minimo;
                 if (minReqValidar === 0 && (prod.tipo === "G" || (prod.descripcion && prod.descripcion.toUpperCase().indexOf("GASEOSA") >= 0)) && preg.maximo === 1) {
                     minReqValidar = 1;
                 }
-                if (preg.obligaEleccion === 1 && minReqValidar > 0 && $selReg.length < minReqValidar) {
+                if (minReqValidar > 0 && $selReg.length < minReqValidar) {
                     errorValidacion = "Debes seleccionar al menos " + minReqValidar + " opcion(es) para: " + tituloPreg;
                     return false;
                 }
