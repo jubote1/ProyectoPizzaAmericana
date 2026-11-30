@@ -50,17 +50,11 @@ public class ValidarTelefono extends HttpServlet {
 		response.addHeader("Access-Control-Allow-Origin", "*");
 		try{
 			String tel = request.getParameter("telefono");
-			String strIdCli = request.getParameter("idcliente");
-			int idCliente = 0;
-			try {
-				if (strIdCli != null && !strIdCli.trim().isEmpty()) {
-					idCliente = Integer.parseInt(strIdCli.trim());
-				}
-			} catch (Exception e) {}
+			System.out.println(tel);
 			response.addHeader("Access-Control-Allow-Origin", "*");
 			response.setContentType("application/json");
 			ClienteCtrl ClienCtrl = new ClienteCtrl();
-			String respuesta = ClienCtrl.validarTelefono(tel, idCliente);
+			String respuesta = ClienCtrl.validarTelefono(tel);
 			PrintWriter out = response.getWriter();
 			out.write(respuesta);
 			

@@ -3860,7 +3860,7 @@ function consultarPedidosDuplicadosHoy(telefono, idCliente, origen, callback) {
     ultimoIdCliConsultadoDuplicado = idCli;
     ultimoTimestampDuplicado = ahora;
 
-    var url = "ValidarTelefono?telefono=" + encodeURIComponent(telefono);
+    var url = "api/motor/pedidos-duplicados?telefono=" + encodeURIComponent(telefono);
     if (idCli > 0) {
         url += "&idcliente=" + encodeURIComponent(idCli);
     }
