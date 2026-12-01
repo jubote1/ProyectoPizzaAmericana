@@ -777,8 +777,32 @@ function abrirModalMapa() {
     $("#modalMapaCliente").modal("show");
     inicializarMapaLeaflet();
 
+    var initLat = (clienteActual.latitud && Math.abs(clienteActual.latitud) > 0.001) ? clienteActual.latitud : 6.25184;
+    var initLng = (clienteActual.longitud && Math.abs(clienteActual.longitud) > 0.001) ? clienteActual.longitud : -75.56359;
+    colocarMarcadorMapa(initLat, initLng);
+    if (leafletMap) {
+        leafletMap.setView([initLat, initLng], (clienteActual.latitud && Math.abs(clienteActual.latitud) > 0.001) ? 16 : 13);
+    }
+
     if (dir && dir.length >= 4) {
         ejecutarGeocodificacionMapa(dir, mun, barrio);
+    }
+}
+
+function colocarMarcadorMapa(lat, lng) {
+    if (!leafletMap) return;
+    if (leafletMarker) {
+        leafletMarker.setLatLng([lat, lng]);
+    } else {
+        leafletMarker = L.marker([lat, lng], { draggable: true }).addTo(leafletMap);
+        leafletMarker.on("dragend", function () {
+            var newPos = leafletMarker.getLatLng();
+            $("#txtCoordsEnVivo").text("Ajustado a Lat: " + newPos.lat.toFixed(6) + ", Lng: " + newPos.lng.toFixed(6));
+            var dirActual = $("#mapaBusqDireccion").val().trim();
+            var munActual = $("#mapaBusqMunicipio").val();
+            var barActual = $("#mapaBusqBarrio").val().trim();
+            ejecutarGeocodificacionMapa(dirActual, munActual, barActual, newPos.lat, newPos.lng);
+        });
     }
 }
 
@@ -800,13 +824,13 @@ function inicializarMapaLeaflet() {
         attribution: '&copy; OpenStreetMap'
     }).addTo(leafletMap);
 
+    colocarMarcadorMapa(centerLat, centerLng);
+
     // Permitir clic en el mapa para mover el pin directamente a la posición deseada
     leafletMap.on('click', function (e) {
         var clickLat = e.latlng.lat;
         var clickLng = e.latlng.lng;
-        if (leafletMarker) {
-            leafletMarker.setLatLng([clickLat, clickLng]);
-        }
+        colocarMarcadorMapa(clickLat, clickLng);
         $("#txtCoordsEnVivo").text("Ajustado a Lat: " + clickLat.toFixed(6) + ", Lng: " + clickLng.toFixed(6));
         var dirActual = $("#mapaBusqDireccion").val().trim();
         var munActual = $("#mapaBusqMunicipio").val();
@@ -856,11 +880,15 @@ function ejecutarGeocodificacionMapa(dir, mun, barrio, lat, lng) {
             $("#mapaLoaderOverlay").hide();
 
             if (!resp || !resp.latitud || Math.abs(resp.latitud) < 0.001) {
+                inicializarMapaLeaflet();
+                var fallbackLat = (clienteActual.latitud && Math.abs(clienteActual.latitud) > 0.001) ? clienteActual.latitud : 6.25184;
+                var fallbackLng = (clienteActual.longitud && Math.abs(clienteActual.longitud) > 0.001) ? clienteActual.longitud : -75.56359;
+                colocarMarcadorMapa(fallbackLat, fallbackLng);
                 $("#panelResultadoCobertura").removeClass("alert-success alert-info").addClass("alert-warning").show();
                 $("#txtResTiendaCobertura").html("<i class='fas fa-exclamation-triangle text-danger mr-1'></i>Dirección Fuera de Cobertura o No Encontrada");
                 $("#badgeEstadoTienda").text("SIN COBERTURA").removeClass("badge-success").addClass("badge-danger");
                 $("#txtResCoordenadas").text("Lat: 0.000000, Lng: 0.000000");
-                $("#txtResDireccionEstandarizada").text("Verifique la nomenclatura o arrastre el marcador rojo en el mapa.");
+                $("#txtResDireccionEstandarizada").text("Verifique la nomenclatura o arrastre el marcador en el mapa.");
                 $("#txtResMensajeServidor").text(resp ? (resp.resultado || "") : "");
                 return;
             }
@@ -870,17 +898,7 @@ function ejecutarGeocodificacionMapa(dir, mun, barrio, lat, lng) {
             var cLng = resp.longitud;
 
             inicializarMapaLeaflet();
-
-            if (leafletMarker) {
-                leafletMarker.setLatLng([cLat, cLng]);
-            } else {
-                leafletMarker = L.marker([cLat, cLng], { draggable: true }).addTo(leafletMap);
-                leafletMarker.on("dragend", function () {
-                    var newPos = leafletMarker.getLatLng();
-                    $("#txtCoordsEnVivo").text("Ajustado a Lat: " + newPos.lat.toFixed(6) + ", Lng: " + newPos.lng.toFixed(6));
-                    ejecutarGeocodificacionMapa(dir, mun, barrio, newPos.lat, newPos.lng);
-                });
-            }
+            colocarMarcadorMapa(cLat, cLng);
 
             if (lat && lng) {
                 leafletMap.panTo([cLat, cLng]);

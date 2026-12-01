@@ -123,8 +123,10 @@ public class UbicacionCtrl {
 	    try {
 	        inicializarApiKey();
 	        
-	        double latExplicita = coberturaRequest.getLatitud();
-	        double lngExplicita = coberturaRequest.getLongitud();
+	        Double latObj = coberturaRequest.getLatitud();
+	        Double lngObj = coberturaRequest.getLongitud();
+	        double latExplicita = (latObj != null) ? latObj.doubleValue() : 0.0;
+	        double lngExplicita = (lngObj != null) ? lngObj.doubleValue() : 0.0;
 	        boolean tieneCoordenadasExplicitas = (Math.abs(latExplicita) > 0.001 && Math.abs(lngExplicita) > 0.001);
 
 	        if (tieneCoordenadasExplicitas) {
