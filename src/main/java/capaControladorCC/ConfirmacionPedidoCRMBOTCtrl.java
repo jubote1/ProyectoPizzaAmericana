@@ -66,6 +66,9 @@ public class ConfirmacionPedidoCRMBOTCtrl {
 
 	private static final DecimalFormat FORMATO_MONEDA = construirFormatoMoneda();
 
+	/** Lo que ve el cliente cuando algo del pedido no se reconocio y el total no es confiable. */
+	static final String MENSAJE_REQUIERE_ASESOR = "Necesitamos confirmar el valor de tu pedido. Un asesor te va a ayudar.";
+
 	private static DecimalFormat construirFormatoMoneda() {
 		DecimalFormatSymbols simbolos = new DecimalFormatSymbols(Locale.US);
 		simbolos.setGroupingSeparator('.');
@@ -148,7 +151,15 @@ public class ConfirmacionPedidoCRMBOTCtrl {
 			}
 
 			// Guardar el resumen en el log de BD para auditoría
-			LogPedidoVirtualKunoDAO.actualizarLogCRMBOTInfLog(idLog, (String) respuesta.get("mensaje"));
+			String resumenLog = (String) respuesta.get("mensaje");
+			if (Boolean.TRUE.equals(respuesta.get("requiereAsesor"))) {
+				// El cliente no ve el motivo, pero en el log queda para saber que homologar.
+				resumenLog = resumenLog + " Motivo: " + respuesta.get("observaciones");
+				if (resumenLog.length() > 1000) {
+					resumenLog = resumenLog.substring(0, 1000);
+				}
+			}
+			LogPedidoVirtualKunoDAO.actualizarLogCRMBOTInfLog(idLog, resumenLog);
 
 			// Actualizar el lead en Kommo CRM con el texto de confirmación
 			actualizarConfirmacionLeadCRMBOT(lead, respuesta);
@@ -481,6 +492,10 @@ public class ConfirmacionPedidoCRMBOTCtrl {
 					detalles_2, acompanamiento2, "", false);
 		}
 
+		if (nombreDelCombo.trim().isEmpty() && !(procesarSegundo && !nombreDelCombo_2.trim().isEmpty())) {
+			observaciones.add("El pedido no tiene ningún producto.");
+		}
+
 		// ------------------------------------------------------------------
 		// 6. Totales
 		// ------------------------------------------------------------------
@@ -512,7 +527,11 @@ public class ConfirmacionPedidoCRMBOTCtrl {
 		jsonObser.addAll(observaciones);
 		resultado.put("observaciones", jsonObser);
 
-		resultado.put("mensaje", construirMensajeConfirmacion(resultado));
+		// Si algo no se reconocio, el total puede estar incompleto: no se muestra un resumen
+		// como definitivo. Antes el cliente llego a recibir "TOTAL: $5.000" sin productos.
+		boolean requiereAsesor = !observaciones.isEmpty();
+		resultado.put("requiereAsesor", Boolean.valueOf(requiereAsesor));
+		resultado.put("mensaje", requiereAsesor ? MENSAJE_REQUIERE_ASESOR : construirMensajeConfirmacion(resultado));
 
 		return resultado;
 	}
@@ -634,23 +653,19 @@ public class ConfirmacionPedidoCRMBOTCtrl {
 		}
 
 		// ------------------------------------------------------------------
-		// Modificadores CON en BD (por producto_asocia_adicion sin quemar nombres)
+		// Modificadores CON: la MISMA homologacion que usa la creacion del pedido. Antes se
+		// buscaban por nombre y "Peperoni" no encontraba "Con Pepperoni MD": no se sumaba.
 		// ------------------------------------------------------------------
 		if (esPromocion && idEspecialidad == 0) {
-
-			Producto modCon1 = buscarModificadorConEnBD(idProducto, sabor1);
-			if (modCon1 != null) {
-				strCON = strCON + " CON " + sabor1;
-				if (modCon1.getPreciogeneral() > 0) {
-					agregarItem(items, "Adicional " + sabor1, cantidad, modCon1.getPreciogeneral(), false, false);
-				}
-			}
-
-			Producto modCon2 = buscarModificadorConEnBD(idProducto, sabor2);
-			if (modCon2 != null) {
-				strCON = strCON + " CON " + sabor2;
-				if (modCon2.getPreciogeneral() > 0) {
-					agregarItem(items, "Adicional " + sabor2, cantidad, modCon2.getPreciogeneral(), false, false);
+			for (String saborCon : new String[] { sabor1, sabor2 }) {
+				int idProductoCon = parCtrl
+						.homologarProductoTiendaVirtual(ReglasPedidoBOT.skuModificadorCon(saborCon, nombreDelCombo));
+				if (idProductoCon != 0) {
+					strCON = strCON + " CON " + saborCon;
+					double valorCon = ProductoDAO.retornarProducto(idProductoCon).getPreciogeneral();
+					if (valorCon > 0) {
+						agregarItem(items, "Adicional " + saborCon, cantidad, valorCon, false, false);
+					}
 				}
 			}
 		}
@@ -727,29 +742,24 @@ public class ConfirmacionPedidoCRMBOTCtrl {
 		agregarItem(items, descripcion.toString(), cantidad, valorUnitario, false, false, aclaracionPizza);
 
 		// ------------------------------------------------------------------
-		// Adiciones (soporta adición simple o separada por comas)
+		// Adicion: igual que la creacion, el texto completo es una sola adicion y los
+		// rellenos del BOT (".", "ninguna") no son nada. La que no se reconoce no se muestra:
+		// en $0 el cliente la leia como "Incluido".
 		// ------------------------------------------------------------------
-		if (adicion != null && !adicion.trim().isEmpty()) {
-			String[] listaAdiciones = adicion.split(",");
-			for (String adiIndividual : listaAdiciones) {
-				adiIndividual = adiIndividual.trim();
-				if (!adiIndividual.isEmpty()) {
-					int idProductoAdicion = parCtrl.homologarProductoTiendaVirtual(adiIndividual);
-					double valorUnitarioAdicion = 0;
-					if (idProductoAdicion > 0) {
-						valorUnitarioAdicion = ProductoDAO.retornarProducto(idProductoAdicion).getPreciogeneral();
-					} else {
-						observaciones.add("No fue posible homologar la adición " + adiIndividual + ".");
-					}
-					agregarItem(items, "Adición " + adiIndividual, 1, valorUnitarioAdicion, false, false);
-				}
+		if (ReglasPedidoBOT.esPedidoDeVerdad(adicion)) {
+			int idProductoAdicion = parCtrl.homologarProductoTiendaVirtual(adicion);
+			if (idProductoAdicion > 0) {
+				agregarItem(items, "Adición " + adicion, 1,
+						ProductoDAO.retornarProducto(idProductoAdicion).getPreciogeneral(), false, false);
+			} else {
+				observaciones.add("No fue posible homologar la adición " + adicion + ".");
 			}
 		}
 
 		// ------------------------------------------------------------------
 		// Bebida
 		// ------------------------------------------------------------------
-		if (bebida != null && !bebida.trim().isEmpty()) {
+		if (ReglasPedidoBOT.esPedidoDeVerdad(bebida)) {
 			int idSaborTipoLiquido;
 
 			if (esPromocion) {
@@ -772,6 +782,8 @@ public class ConfirmacionPedidoCRMBOTCtrl {
 				} else {
 					agregarItem(items, nombreVisible(prodGas, "Bebida " + bebida), cantidad, prodGas.getPrecioOferta(), false, false);
 				}
+			} else {
+				observaciones.add("No fue posible homologar la bebida " + bebida + ".");
 			}
 		}
 
@@ -781,14 +793,13 @@ public class ConfirmacionPedidoCRMBOTCtrl {
 		agregarProductosIncluidos(items, idProducto, cantidad);
 
 		// ------------------------------------------------------------------
-		// Acompañante (consulta directa en BD sin listas quemadas)
+		// Acompañante: la MISMA regla de la creacion del pedido. Antes siempre se probaba
+		// primero "Producto Adicional X" y los deditos salian como Promo(0) "Incluido".
 		// ------------------------------------------------------------------
-		if (acompanamiento != null && !acompanamiento.trim().isEmpty()) {
+		if (ReglasPedidoBOT.esPedidoDeVerdad(acompanamiento)) {
 
-			int idProductoAcompa = parCtrl.homologarProductoTiendaVirtual("Producto Adicional " + acompanamiento);
-			if (idProductoAcompa == 0) {
-				idProductoAcompa = parCtrl.homologarProductoTiendaVirtual(acompanamiento);
-			}
+			int idProductoAcompa = parCtrl.homologarProductoTiendaVirtual(
+					ReglasPedidoBOT.skuAcompanante(esPromocion, nombreDelCombo, acompanamiento));
 
 			if (idProductoAcompa != 0) {
 				Producto prodAcompa = ProductoDAO.retornarProducto(idProductoAcompa);
@@ -815,39 +826,6 @@ public class ConfirmacionPedidoCRMBOTCtrl {
 		}
 	}
 
-	/**
-	 * Busca en la base de datos el modificador CON para el sabor y la pizza base,
-	 * consultando la tabla producto por producto_asocia_adicion y tipo = 'MODIFICADOR CON'.
-	 * Evita cualquier código quemado de tamaños o nombres de combos.
-	 */
-	private Producto buscarModificadorConEnBD(int idProductoBase, String sabor) {
-		if (idProductoBase <= 0 || sabor == null || sabor.trim().isEmpty()) {
-			return null;
-		}
-		conexionCC.ConexionBaseDatos con = new conexionCC.ConexionBaseDatos();
-		java.sql.Connection con1 = con.obtenerConexionBDPrincipal();
-		Producto prodMod = null;
-		try {
-			java.sql.Statement stm = con1.createStatement();
-			String sql = "select idproducto, nombre, descripcion, preciogeneral from producto "
-					+ "where tipo = 'MODIFICADOR CON' and producto_asocia_adicion = " + idProductoBase
-					+ " and (nombre like '%" + sabor.trim() + "%' or descripcion like '%" + sabor.trim() + "%') and habilitado = 'S' limit 1";
-			java.sql.ResultSet rs = stm.executeQuery(sql);
-			if (rs.next()) {
-				int idMod = rs.getInt("idproducto");
-				prodMod = ProductoDAO.retornarProducto(idMod);
-			}
-			rs.close();
-			stm.close();
-			con1.close();
-		} catch (Exception e) {
-			try {
-				con1.close();
-			} catch (Exception ignored) {
-			}
-		}
-		return prodMod;
-	}
 
 	/**
 	 * Agrega al detalle los productos que vienen incluidos ($0) de un producto padre.

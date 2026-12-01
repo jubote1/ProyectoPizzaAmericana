@@ -7632,7 +7632,7 @@ public class PedidoCtrl {
 			}
 		}
 		// Procesamos las adiciones
-		if (esAdicionDeVerdad(adicion)) {
+		if (ReglasPedidoBOT.esPedidoDeVerdad(adicion)) {
 			idProductoAdicion = parCtrl.homologarProductoTiendaVirtual(adicion);
 			strAdiciones = strAdiciones + " " + idProductoAdicion + "-" + adicion;
 			if (idProductoAdicion > 0) {
@@ -7659,26 +7659,8 @@ public class PedidoCtrl {
 		// Procesamos los modificadores CON solo se hará en promociones, dado que en
 		// precio menú no tenemos arma tu pizza
 		if (esPromocion && idEspecialidad == 0) {
-			String comTamano = "";
-			if (nombreDelCombo.equals(new String("Pizzeta (4 porciones)"))) {
-				comTamano = "PIZ";
-			} else if (nombreDelCombo.equals(new String("Mediana (6 porciones)"))) {
-				comTamano = "MED";
-			} else if (nombreDelCombo.equals(new String("Grande (8 porciones)"))) {
-				comTamano = "GRA";
-			} else if (nombreDelCombo.equals(new String("Extragrande (12 porciones)"))) {
-				comTamano = "EXT";
-			} else if (nombreDelCombo.equals(new String("COMBO DELI GRANDE"))) {
-				comTamano = "GRA";
-			} else if (nombreDelCombo.equals(new String("PROMO MEDIANA MAX"))) {
-				comTamano = "MED";
-			} else if (nombreDelCombo.equals(new String("COMBO PARA TODOS"))) {
-				comTamano = "EXT";
-			} else if (nombreDelCombo.equals(new String("Pizzeta promo poblado"))) {
-				comTamano = "PIZ";
-			}
 			// Realizamos la labor con el Sabor1
-			idProductoCon = parCtrl.homologarProductoTiendaVirtual("CON " + sabor1 + " " + comTamano);
+			idProductoCon = parCtrl.homologarProductoTiendaVirtual(ReglasPedidoBOT.skuModificadorCon(sabor1, nombreDelCombo));
 			if (idProductoCon != 0) {
 				strCON = strCON + " " + "CON " + sabor1;
 				valorUnitarioCon = ProductoDAO.retornarProducto(idProductoCon).getPreciogeneral();
@@ -7696,7 +7678,7 @@ public class PedidoCtrl {
 				modificadoresCon.add(adiTemp);
 			}
 			// Realizamos la labor cn el Sabor 2
-			idProductoCon = parCtrl.homologarProductoTiendaVirtual("CON " + sabor2 + " " + comTamano);
+			idProductoCon = parCtrl.homologarProductoTiendaVirtual(ReglasPedidoBOT.skuModificadorCon(sabor2, nombreDelCombo));
 			if (idProductoCon != 0) {
 				strCON = strCON + " " + "CON " + sabor2;
 				valorUnitarioCon = ProductoDAO.retornarProducto(idProductoCon).getPreciogeneral();
@@ -7808,15 +7790,8 @@ public class PedidoCtrl {
 		} else {
 			// No necesariamente si solo es promoción también se debe validar si es combo
 			// para todos
-			if (esPromocion && (nombreDelCombo.equals(new String("COMBO PARA TODOS"))
-					|| nombreDelCombo.equals(new String("INSUPERABLE EXTRA GRANDE"))
-					|| nombreDelCombo.equals(new String("INSUPERABLE GRANDE"))
-					|| nombreDelCombo.equals(new String("INSUPERABLE MEDIANA"))
-					|| nombreDelCombo.equals(new String("COMBO FUTBOLERO")))) {
-				idProductoAcompa = parCtrl.homologarProductoTiendaVirtual("Producto Adicional " + acompanamiento);
-			} else {
-				idProductoAcompa = parCtrl.homologarProductoTiendaVirtual(acompanamiento);
-			}
+			idProductoAcompa = parCtrl.homologarProductoTiendaVirtual(
+					ReglasPedidoBOT.skuAcompanante(esPromocion, nombreDelCombo, acompanamiento));
 			if (idProductoAcompa != 0) {
 				double valorUnitarioAco = ProductoDAO.retornarProducto(idProductoAcompa).getPreciogeneral();
 				idSaborTipoLiquido2 = parCtrl
@@ -7961,7 +7936,7 @@ public class PedidoCtrl {
 			}
 		}
 		// Procesamos las adiciones
-		if (esAdicionDeVerdad(adicion)) {
+		if (ReglasPedidoBOT.esPedidoDeVerdad(adicion)) {
 			idProductoAdicion = parCtrl.homologarProductoTiendaVirtual(adicion);
 			strAdiciones = strAdiciones + " " + idProductoAdicion + "-" + adicion;
 			if (idProductoAdicion > 0) {
@@ -7988,26 +7963,8 @@ public class PedidoCtrl {
 		// Procesamos los modificadores CON solo se hará en promociones, dado que en
 		// precio menú no tenemos arma tu pizza
 		if (esPromocion && idEspecialidad == 0) {
-			String comTamano = "";
-			if (nombreDelCombo.equals(new String("Pizzeta (4 porciones)"))) {
-				comTamano = "PIZ";
-			} else if (nombreDelCombo.equals(new String("Mediana (6 porciones)"))) {
-				comTamano = "MED";
-			} else if (nombreDelCombo.equals(new String("Grande (8 porciones)"))) {
-				comTamano = "GRA";
-			} else if (nombreDelCombo.equals(new String("Extragrande (12 porciones)"))) {
-				comTamano = "EXT";
-			} else if (nombreDelCombo.equals(new String("COMBO DELI GRANDE"))) {
-				comTamano = "GRA";
-			} else if (nombreDelCombo.equals(new String("PROMO MEDIANA MAX"))) {
-				comTamano = "MED";
-			} else if (nombreDelCombo.equals(new String("COMBO PARA TODOS"))) {
-				comTamano = "EXT";
-			} else if (nombreDelCombo.equals(new String("Pizzeta promo poblado"))) {
-				comTamano = "PIZ";
-			}
 			// Realizamos la labor con el Sabor1
-			idProductoCon = parCtrl.homologarProductoTiendaVirtual("CON " + sabor1 + " " + comTamano);
+			idProductoCon = parCtrl.homologarProductoTiendaVirtual(ReglasPedidoBOT.skuModificadorCon(sabor1, nombreDelCombo));
 			if (idProductoCon != 0) {
 				strCON = strCON + " " + "CON " + sabor1;
 				valorUnitarioCon = ProductoDAO.retornarProducto(idProductoCon).getPreciogeneral();
@@ -8025,7 +7982,7 @@ public class PedidoCtrl {
 				modificadoresCon.add(adiTemp);
 			}
 			// Realizamos la labor cn el Sabor 2
-			idProductoCon = parCtrl.homologarProductoTiendaVirtual("CON " + sabor2 + " " + comTamano);
+			idProductoCon = parCtrl.homologarProductoTiendaVirtual(ReglasPedidoBOT.skuModificadorCon(sabor2, nombreDelCombo));
 			if (idProductoCon != 0) {
 				strCON = strCON + " " + "CON " + sabor2;
 				valorUnitarioCon = ProductoDAO.retornarProducto(idProductoCon).getPreciogeneral();
@@ -8139,13 +8096,8 @@ public class PedidoCtrl {
 		}else
 		{
 			//No necesariamente si solo es promoción también se debe validar si es combo para todos
-			if(esPromocion && (nombreDelCombo.equals(new String("COMBO PARA TODOS")) || nombreDelCombo.equals(new String("INSUPERABLE EXTRA GRANDE")) || nombreDelCombo.equals(new String("INSUPERABLE GRANDE")) || nombreDelCombo.equals(new String("INSUPERABLE MEDIANA")) || nombreDelCombo.equals(new String("COMBO FUTBOLERO")) ))
-			{
-				idProductoAcompa = parCtrl.homologarProductoTiendaVirtual("Producto Adicional " + acompanamiento2);
-			}else
-			{
-				idProductoAcompa = parCtrl.homologarProductoTiendaVirtual(acompanamiento2);
-			}
+			idProductoAcompa = parCtrl.homologarProductoTiendaVirtual(
+					ReglasPedidoBOT.skuAcompanante(esPromocion, nombreDelCombo, acompanamiento2));
 			if(idProductoAcompa != 0)
 			{
 				double valorUnitarioAco = ProductoDAO.retornarProducto(idProductoAcompa).getPreciogeneral();
@@ -14255,33 +14207,4 @@ public class PedidoCtrl {
 		return(respuesta.toJSONString());
 	}
 
-
-	/**
-	 * Lo que el BOT escribe cuando el cliente NO pidio adicion.
-	 *
-	 * El flujo de Kommo no deja el campo vacio: manda un punto, un guion o un
-	 * "ninguna". Ese texto no homologa contra ningun producto y terminaba
-	 * entrando al pedido como un producto cero.
-	 */
-	private static final String[] ADICION_VACIA = { "", ".", "..", "-", "--", "0", "n/a", "na", "no", "ninguna",
-			"ninguno", "nada", "sin adicion", "sin adiciones" };
-
-	/**
-	 * Responde si el texto de adicion que mando el BOT es una adicion de verdad.
-	 *
-	 * @param adicion el texto crudo del lead
-	 * @return false si viene vacio o si es uno de los rellenos del BOT
-	 */
-	private static boolean esAdicionDeVerdad(String adicion) {
-		if (adicion == null) {
-			return (false);
-		}
-		String limpia = adicion.trim().toLowerCase();
-		for (int i = 0; i < ADICION_VACIA.length; i++) {
-			if (limpia.equals(ADICION_VACIA[i])) {
-				return (false);
-			}
-		}
-		return (true);
-	}
 }
