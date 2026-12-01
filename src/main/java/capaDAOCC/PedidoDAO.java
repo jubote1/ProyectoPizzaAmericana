@@ -3042,12 +3042,12 @@ public class PedidoDAO {
 	{
 		Logger logger = Logger.getLogger("log_file");
 		ArrayList <DetallePedido> consultaDetallePedidos = new ArrayList();
-		String consulta = "select a.iddetalle_pedido, a.idproducto, b.nombre, a.cantidad, a.idespecialidad1, a.idespecialidad2, concat(c.nombre , a.modespecialidad1) especialidad1, concat(d.nombre , a.modespecialidad2) especialidad2, a.modespecialidad1, a.modespecialidad2, "
-				+ "a.valorUnitario, a.valorTotal, a.adicion, a.observacion, e.descripcion liquido , f.descripcion excepcion, a.idexcepcion, a.idsabortipoliquido  from detalle_pedido a left outer join especialidad "
+		String consulta = "select a.iddetalle_pedido, a.idproducto, IFNULL(b.nombre, CONCAT('Producto POS #', a.idproducto)) nombre, a.cantidad, a.idespecialidad1, a.idespecialidad2, concat(c.nombre , IFNULL(a.modespecialidad1, '')) especialidad1, concat(d.nombre , IFNULL(a.modespecialidad2, '')) especialidad2, IFNULL(a.modespecialidad1, '') modespecialidad1, IFNULL(a.modespecialidad2, '') modespecialidad2, "
+				+ "a.valorUnitario, a.valorTotal, IFNULL(a.adicion, '') adicion, IFNULL(a.observacion, '') observacion, e.descripcion liquido , f.descripcion excepcion, a.idexcepcion, a.idsabortipoliquido  from detalle_pedido a left outer join especialidad "
 				+ "c on a.idespecialidad1 = c.idespecialidad left outer join especialidad d on a.idespecialidad2 = d.idespecialidad"
 				+ " left outer join sabor_x_tipo_liquido e on a.idsabortipoliquido = e.idsabor_x_tipo_liquido "
 				+ "left outer join excepcion_precio f on a.idexcepcion = f.idexcepcion"
-				+ ",producto b where a.idproducto = b.idproducto and idpedido = " + numeropedido;
+				+ " left outer join producto b on a.idproducto = b.idproducto where a.idpedido = " + numeropedido;
 		logger.info(consulta);
 		ConexionBaseDatos con = new ConexionBaseDatos();
 		Connection con1 = con.obtenerConexionBDPrincipal();
