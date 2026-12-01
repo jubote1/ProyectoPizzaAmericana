@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <title>DASHBOARD DE MONITOREO - PIZZA AMERICANA</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link href="css/bootstrap.min.css" rel="stylesheet" type="text/css" />
+    <link href="css/all.min.css" rel="stylesheet" type="text/css" />
+    <link href="css/dashboardmonitoreo.css?v=1" rel="stylesheet" type="text/css" />
+
+    <script type="text/javascript" src="js/jquery-1.11.0.min.js"></script>
+    <script type="text/javascript" src="js/bootstrap.min.js"></script>
+</head>
+<body>
+
+    <!-- Menú de la aplicación (se oculta automáticamente en pantalla completa) -->
+    <div id="cargarMenu"></div>
+    <script type="text/javascript">
+        var loc = window.location;
+        var pathName = loc.pathname.substring(0, loc.pathname.lastIndexOf('/') + 1);
+        server = loc.href.substring(0, loc.href.length - ((loc.pathname + loc.search + loc.hash).length - pathName.length));
+        var respuesta = '';
+        var usuario = "";
+        $.ajax({
+            url: server + 'ValidarUsuarioAplicacion',
+            dataType: 'json',
+            type: 'post',
+            async: false,
+            success: function (data) {
+                if (data && data.length > 0) {
+                    respuesta = data[0].respuesta;
+                    usuario = data[0].nombreusuario;
+                }
+            },
+            error: function() {
+                console.warn("Validación de usuario omitida o ejecutando en entorno de pruebas.");
+            }
+        });
+        switch (respuesta) {
+            case 'OK':
+                $('#cargarMenu').load("Menu.html", function () { $('#cargarMenu').find('#usuariologin').html(usuario); });
+                break;
+            case 'OKA':
+                $('#cargarMenu').load("MenuAdm.html", function () { $('#cargarMenu').find('#usuariologin').html(usuario); });
+                break;
+            case 'OKP':
+                $('#cargarMenu').load("MenuPQRS.html", function () { $('#cargarMenu').find('#usuariologin').html(usuario); });
+                break;
+            default:
+                // Permitir cargar si se prueba directamente o redirigir en producción
+                if (respuesta !== '') {
+                    location.href = server + "Index.html";
+                }
+                break;
+        }
+    </script>
+
+    <!-- Contenedor Principal del Dashboard -->
+    <div class="monitoreo-container">
+
+        <!-- Encabezado & Barra de Control -->
+        <div class="monitoreo-header">
+            <div class="brand-title">
+                <i class="fas fa-tv"></i>
+                <div>
+                    <h2>MONITOREO OPERATIVO CENTRAL</h2>
+                    <span>Pizza Americana &middot; Cadena de Tiendas en Tiempo Real</span>
+                </div>
+            </div>
+
+            <div class="monitoreo-controls">
+                <!-- Badge de En Vivo -->
+                <div class="live-badge">
+                    <span class="live-dot"></span>
+                    <span>EN VIVO</span>
+                </div>
+
+                <!-- Última actualización -->
+                <div class="text-muted small" style="min-width: 140px;">
+                    <i class="fas fa-clock mr-1"></i><span id="lblUltimaActualizacion">Cargando...</span>
+                </div>
+
+                <!-- Selector de Intervalo -->
+                <div class="input-group input-group-sm" style="width: 140px;">
+                    <div class="input-group-prepend">
+                        <span class="input-group-text"><i class="fas fa-history"></i></span>
+                    </div>
+                    <select id="selIntervalo" class="custom-select custom-select-sm">
+                        <option value="15" selected>15 seg</option>
+                        <option value="30">30 seg</option>
+                        <option value="60">1 min</option>
+                        <option value="0">Pausar</option>
+                    </select>
+                </div>
+
+                <!-- Botón de Actualizar Manual -->
+                <button id="btnRefrescar" class="btn btn-sm btn-outline-primary" title="Refrescar datos ahora">
+                    <i class="fas fa-sync-alt" id="icoSync"></i> Actualizar
+                </button>
+
+                <!-- Botón de Notificaciones PQRS -->
+                <button id="btnNotificacionesPqrs" class="btn btn-sm btn-outline-danger position-relative" data-toggle="modal" data-target="#modalPqrs" title="Ver PQRS pendientes">
+                    <i class="fas fa-comments"></i> PQRS
+                    <span class="badge badge-danger ml-1" id="badgePqrsCount" style="display:none;">0</span>
+                </button>
+
+                <!-- Botón Pantalla Completa -->
+                <button id="btnFullscreen" class="btn btn-sm btn-dark" title="Pantalla completa para sala de operaciones">
+                    <i class="fas fa-expand mr-1"></i> Pantalla Completa
+                </button>
+            </div>
+        </div>
+
+        <!-- Banner de Alerta Crítica Global -->
+        <div id="bannerAlertaCritica" class="alert alert-danger mb-3" style="display: none; border-radius: 8px; font-weight: 700;">
+            <div class="d-flex align-items-center justify-content-between flex-wrap" style="gap: 10px;">
+                <div>
+                    <i class="fas fa-exclamation-triangle fa-lg mr-2"></i>
+                    <span id="txtAlertaCritica">¡ALERTA EN TIENDAS! Hay tiendas con pedidos pendientes acumulados superando la capacidad de domiciliarios.</span>
+                </div>
+                <span class="badge badge-danger p-2">Atención Inmediata</span>
+            </div>
+        </div>
+
+        <!-- Resumen de KPIs de la Cadena -->
+        <div class="kpi-grid">
+            <div class="kpi-card blue">
+                <div class="kpi-icon">
+                    <i class="fas fa-fire"></i>
+                </div>
+                <div class="kpi-info">
+                    <h3 id="kpiTotalCocina">0</h3>
+                    <p>Total en Cocina</p>
+                    <div class="kpi-sub">Cadena completa</div>
+                </div>
+            </div>
+
+            <div class="kpi-card red">
+                <div class="kpi-icon">
+                    <i class="fas fa-clock"></i>
+                </div>
+                <div class="kpi-info">
+                    <h3 id="kpiPendientesSalir">0</h3>
+                    <p>Pendientes a Salir</p>
+                    <div class="kpi-sub" id="kpiSubPendientes">Listos para entrega</div>
+                </div>
+            </div>
+
+            <div class="kpi-card green">
+                <div class="kpi-icon">
+                    <i class="fas fa-motorcycle"></i>
+                </div>
+                <div class="kpi-info">
+                    <h3 id="kpiTotalDomiciliarios">0</h3>
+                    <p>Domiciliarios Activos</p>
+                    <div class="kpi-sub">En tiendas</div>
+                </div>
+            </div>
+
+            <div class="kpi-card orange">
+                <div class="kpi-icon">
+                    <i class="fas fa-route"></i>
+                </div>
+                <div class="kpi-info">
+                    <h3 id="kpiTotalEnRuta">0</h3>
+                    <p>Pedidos en Ruta</p>
+                    <div class="kpi-sub">En camino al cliente</div>
+                </div>
+            </div>
+
+            <div class="kpi-card purple">
+                <div class="kpi-icon">
+                    <i class="fas fa-credit-card"></i>
+                </div>
+                <div class="kpi-info">
+                    <h3 id="kpiTotalPagosVirtuales">0</h3>
+                    <p>Pagos Virtuales</p>
+                    <div class="kpi-sub">Pendientes de confirmación</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Barra Horizontal de Estado de Tiendas -->
+        <div class="tiendas-scroll-bar">
+            <div class="tiendas-header">
+                <h4><i class="fas fa-store-alt mr-2"></i> Conexión y Disponibilidad de Tiendas</h4>
+                <span class="small font-weight-bold" id="lblTiendasConectadas">0/0 en línea</span>
+            </div>
+            <div class="tiendas-flex" id="contenedorTiendasChips">
+                <div class="text-muted small py-2 px-3">Cargando tiendas...</div>
+            </div>
+        </div>
+
+        <!-- Grilla Operativa Principal (2 Columnas) -->
+        <div class="row">
+            <!-- Columna Izquierda: Prioridad de Pedidos -->
+            <div class="col-lg-5 col-xl-5 mb-4">
+                <div class="section-card">
+                    <div class="section-head">
+                        <h4><i class="fas fa-sort-amount-down mr-2"></i> Prioridad de Pedidos</h4>
+                        <span class="badge badge-primary" id="lblCountPrioridad">0 tiendas</span>
+                    </div>
+                    <div class="section-body" id="contenedorPrioridadPedidos">
+                        <div class="text-center text-muted py-4">
+                            <i class="fas fa-spinner fa-spin fa-2x mb-2 text-primary"></i>
+                            <p class="mb-0">Cargando pedidos prioritarios...</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Columna Derecha: Estado de Pedidos en Tienda -->
+            <div class="col-lg-7 col-xl-7 mb-4">
+                <div class="section-card">
+                    <div class="section-head">
+                        <h4><i class="fas fa-utensils mr-2"></i> Estado de Pedidos en Tienda</h4>
+                        <span class="badge badge-success" id="badgeEstadoTiendas">Operación Estable</span>
+                    </div>
+                    <div class="section-body">
+                        <div class="tienda-cocina-grid" id="contenedorEstadoCocina">
+                            <div class="text-center text-muted py-4 w-100" style="grid-column: 1 / -1;">
+                                <i class="fas fa-spinner fa-spin fa-2x mb-2 text-primary"></i>
+                                <p class="mb-0">Cargando estado de cocinas...</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Sección Inferior: Pagos Virtuales Pendientes -->
+        <div class="section-card mb-4">
+            <div class="section-head">
+                <h4><i class="fas fa-money-check-alt mr-2"></i> Pagos Virtuales Pendientes</h4>
+                <span class="badge badge-warning" id="badgePagosCount">0 pendientes</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover tbl-pagos mb-0" id="tblPagosVirtuales">
+                    <thead>
+                        <tr>
+                            <th style="width: 50px;">#</th>
+                            <th>Pedido</th>
+                            <th>Tienda</th>
+                            <th>Cliente</th>
+                            <th>Teléfono</th>
+                            <th>Celular</th>
+                            <th>Email</th>
+                            <th>Fecha</th>
+                            <th>Tiempo Transcurrido</th>
+                        </tr>
+                    </thead>
+                    <tbody id="bodyPagosVirtuales">
+                        <tr>
+                            <td colspan="9" class="text-center text-muted py-4">
+                                <i class="fas fa-spinner fa-spin mr-2"></i> Cargando pagos virtuales...
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Modal de Comentarios / Solicitudes PQRS -->
+    <div class="modal fade" id="modalPqrs" tabindex="-1" role="dialog" aria-labelledby="modalPqrsLabel" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable" role="document">
+            <div class="modal-content">
+                <div class="modal-header bg-danger text-white">
+                    <h5 class="modal-title" id="modalPqrsLabel">
+                        <i class="fas fa-exclamation-circle mr-2"></i> Solicitudes PQRS Pendientes
+                    </h5>
+                    <button type="button" class="close text-white" data-dismiss="modal" aria-label="Cerrar">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+                <div class="modal-body" id="modalPqrsContenido">
+                    <div class="text-center py-4 text-muted">
+                        <i class="fas fa-spinner fa-spin fa-2x mb-2 text-danger"></i>
+                        <p>Consultando PQRS pendientes...</p>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <a href="PQRS.html" class="btn btn-outline-danger" target="_blank">
+                        <i class="fas fa-external-link-alt mr-1"></i> Ir al Módulo PQRS
+                    </a>
+                    <button type="button" class="btn btn-secondary" data-dismiss="modal">Cerrar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Script de Control del Dashboard -->
+    <script type="text/javascript" src="js/dashboardmonitoreo.js?v=3"></script>
+</body>
+</html>
