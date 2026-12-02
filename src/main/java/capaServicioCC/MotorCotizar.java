@@ -107,8 +107,7 @@ public class MotorCotizar extends HttpServlet {
 			solicitud.contexto = new MotorSolicitud.Contexto();
 		}
 		if (solicitud.contexto.fechaHora == null || solicitud.contexto.fechaHora.trim().isEmpty()) {
-			solicitud.contexto.fechaHora = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss")
-					.format(new java.util.Date());
+			solicitud.contexto.fechaHora = CatalogoPos.fechaHoraAhoraColombia();
 		}
 
 		try {

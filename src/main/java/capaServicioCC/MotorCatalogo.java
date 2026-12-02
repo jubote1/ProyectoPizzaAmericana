@@ -5,7 +5,9 @@ import java.io.PrintWriter;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,6 +20,7 @@ import javax.servlet.http.HttpServletResponse;
 
 import com.google.gson.Gson;
 
+import capaControladorCC.motor.CatalogoPos;
 import conexionCC.ConexionBaseDatos;
 
 /**
@@ -57,20 +60,22 @@ public class MotorCatalogo extends HttpServlet {
 		}
 
 		try (Connection con = new ConexionBaseDatos().obtenerConexionBDPrincipal()) {
+			String canal = request.getParameter("canal");
+			if (canal == null || canal.trim().isEmpty()) {
+				canal = "CONTACT";
+			} else {
+				canal = canal.trim().toUpperCase();
+			}
 			if ("menu".equalsIgnoreCase(accion)) {
 				// El menu dejo de ser uno solo: cada canal tiene el suyo en
 				// pos_central.configuracion_menu. Esta pantalla la usa el Contact
 				// Center, asi que ese es el canal por defecto; el parametro queda
 				// para poder pedir el de las tiendas sin tocar codigo.
-				String canal = request.getParameter("canal");
-				if (canal == null || canal.trim().isEmpty()) {
-					canal = "CONTACT";
-				}
-				out.write(obtenerMenuCompleto(con, canal.trim().toUpperCase()));
+				out.write(obtenerMenuCompleto(con, canal));
 			} else if ("producto".equalsIgnoreCase(accion)) {
 				String idStr = request.getParameter("id");
 				int idProducto = (idStr != null && !idStr.trim().isEmpty()) ? Integer.parseInt(idStr.trim()) : 0;
-				out.write(obtenerDetalleProducto(con, idProducto));
+				out.write(obtenerDetalleProducto(con, idProducto, canal));
 			} else if ("modificadores".equalsIgnoreCase(accion)) {
 				String idStr = request.getParameter("id");
 				int idProducto = (idStr != null && !idStr.trim().isEmpty()) ? Integer.parseInt(idStr.trim()) : 0;
@@ -117,6 +122,13 @@ public class MotorCatalogo extends HttpServlet {
 				+ "  and (p.no_venta = 0 or p.no_venta = '0' or p.no_venta = 0x30) "
 				+ "order by cm.multimenu, cm.fila, cm.columna";
 
+		Map<Integer, CatalogoPos.Horario> horarios = CatalogoPos.cargarHorariosEfectivos(con, canal);
+		Calendar calCol = CatalogoPos.calendarioAhoraColombia();
+		int diaCol = calCol.get(Calendar.DAY_OF_WEEK);
+		SimpleDateFormat sdfHHmm = new SimpleDateFormat("HH:mm");
+		sdfHHmm.setTimeZone(CatalogoPos.ZONA_COLOMBIA);
+		String horaCol = sdfHHmm.format(calCol.getTime());
+
 		try (PreparedStatement ps = con.prepareStatement(sqlItems)) {
 			ps.setString(1, canal);
 			try (ResultSet rs = ps.executeQuery()) {
@@ -127,7 +139,8 @@ public class MotorCatalogo extends HttpServlet {
 						@SuppressWarnings("unchecked")
 						List<Map<String, Object>> items = (List<Map<String, Object>>) multi.get("items");
 						Map<String, Object> item = new HashMap<String, Object>();
-						item.put("idproducto", rs.getInt("idproducto"));
+						int idProd = rs.getInt("idproducto");
+						item.put("idproducto", idProd);
 						item.put("descripcion", rs.getString("descripcion"));
 						item.put("tipo", rs.getString("tipo"));
 						item.put("precio", rs.getDouble("precio1"));
@@ -138,6 +151,10 @@ public class MotorCatalogo extends HttpServlet {
 						item.put("menu", rs.getInt("menu"));
 						item.put("fila", rs.getInt("fila"));
 						item.put("columna", rs.getInt("columna"));
+						CatalogoPos.Horario h = horarios.get(idProd);
+						if (h != null) {
+							item.put("horario", h.toMap(diaCol, horaCol));
+						}
 						items.add(item);
 					}
 				}
@@ -145,11 +162,12 @@ public class MotorCatalogo extends HttpServlet {
 		}
 
 		Map<String, Object> resp = new HashMap<String, Object>();
+		resp.put("servidorFechaHora", CatalogoPos.fechaHoraAhoraColombia());
 		resp.put("multimenus", listaMulti);
 		return GSON.toJson(resp);
 	}
 
-	private String obtenerDetalleProducto(Connection con, int idProducto) throws Exception {
+	private String obtenerDetalleProducto(Connection con, int idProducto, String canal) throws Exception {
 		if (idProducto <= 0) {
 			return "{\"error\":\"idproducto invalido\"}";
 		}
@@ -284,6 +302,21 @@ public class MotorCatalogo extends HttpServlet {
 			preguntas.add(preg);
 		}
 		resp.put("preguntas", preguntas);
+
+		CatalogoPos.Horario hProd = CatalogoPos.obtenerHorarioEfectivo(con, canal, idProducto);
+		Calendar calCol = CatalogoPos.calendarioAhoraColombia();
+		int diaCol = calCol.get(Calendar.DAY_OF_WEEK);
+		SimpleDateFormat sdfHHmm = new SimpleDateFormat("HH:mm");
+		sdfHHmm.setTimeZone(CatalogoPos.ZONA_COLOMBIA);
+		String horaCol = sdfHHmm.format(calCol.getTime());
+		resp.put("servidorFechaHora", CatalogoPos.fechaHoraAhoraColombia());
+		if (hProd != null) {
+			Map<String, Object> mapHorario = hProd.toMap(diaCol, horaCol);
+			resp.put("enHorario", mapHorario.get("enHorario"));
+			resp.put("horario", mapHorario);
+		} else {
+			resp.put("enHorario", Boolean.TRUE);
+		}
 
 		return GSON.toJson(resp);
 	}

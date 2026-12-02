@@ -58,6 +58,122 @@ var descuentoAplicado = {
 // Pedidos ya registrados hoy para este cliente / teléfono (control de duplicidad)
 var pedidosClienteHoy = [];
 
+// Control de horarios por producto (pos_central.producto_horario)
+var productosFueraHorarioActual = [];
+var offsetRelojServidorMs = 0;
+var timerHorariosMenu = null;
+
+function sincronizarRelojServidor(servidorFechaHora) {
+    if (!servidorFechaHora || typeof servidorFechaHora !== "string") return;
+    var m = servidorFechaHora.trim().match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/);
+    if (!m) return;
+    // Interpretamos servidorFechaHora como America/Bogota (UTC-5 fijo, sin DST)
+    var utcMs = Date.UTC(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10),
+        parseInt(m[4], 10) + 5, parseInt(m[5], 10), parseInt(m[6], 10));
+    offsetRelojServidorMs = utcMs - Date.now();
+}
+
+function obtenerFechaHoraColombiaObj() {
+    // Colombia (America/Bogota) es UTC-5 fijo todo el año
+    var bogotaMs = Date.now() + offsetRelojServidorMs - (5 * 3600 * 1000);
+    var d = new Date(bogotaMs);
+    var pad = function (n) { return (n < 10 ? "0" : "") + n; };
+    var yyyy = d.getUTCFullYear();
+    var mm = pad(d.getUTCMonth() + 1);
+    var dd = pad(d.getUTCDate());
+    var hh = pad(d.getUTCHours());
+    var mi = pad(d.getUTCMinutes());
+    var ss = pad(d.getUTCSeconds());
+    return {
+        diaCalendar: d.getUTCDay() + 1, // 1=Domingo .. 7=Sabado (Calendar.DAY_OF_WEEK)
+        horaHHmm: hh + ":" + mi,
+        fechaHoraStr: yyyy + "-" + mm + "-" + dd + " " + hh + ":" + mi + ":" + ss
+    };
+}
+
+function obtenerFechaHoraColombiaISO() {
+    return obtenerFechaHoraColombiaObj().fechaHoraStr;
+}
+
+function evaluarHorarioProducto(horario) {
+    if (!horario) {
+        return { enHorario: true, tieneRestriccion: false, mensajeHoy: "" };
+    }
+    var ahora = obtenerFechaHoraColombiaObj();
+    var dias = horario.dias || {};
+    var infoDia = dias[String(ahora.diaCalendar)];
+    if (!infoDia) {
+        return {
+            enHorario: horario.enHorario !== false,
+            tieneRestriccion: !!horario.tieneRestriccion,
+            mensajeHoy: horario.mensajeHoy || ""
+        };
+    }
+    var msg = "";
+    var activo = !!infoDia.activo;
+    var ini = (infoDia.inicio || "").trim();
+    var fin = (infoDia.fin || "").trim();
+    var todoElDia = !ini || !fin || (ini === "00:00" && (fin === "23:59" || fin === "00:00"));
+    if (!activo) {
+        msg = "No disponible hoy (" + (infoDia.nombre || "") + ")";
+        return { enHorario: false, tieneRestriccion: !!horario.tieneRestriccion, mensajeHoy: msg };
+    }
+    if (todoElDia) {
+        msg = (infoDia.nombre || "Hoy") + " todo el día";
+        return { enHorario: true, tieneRestriccion: !!horario.tieneRestriccion, mensajeHoy: msg };
+    }
+    msg = (infoDia.nombre || "Hoy") + " de " + ini + " a " + fin;
+    var enRango = (ahora.horaHHmm >= ini && ahora.horaHHmm <= fin);
+    return { enHorario: enRango, tieneRestriccion: !!horario.tieneRestriccion, mensajeHoy: msg };
+}
+
+function construirMensajeBloqueoHorario(nombreProducto, horario, mensajeServidor) {
+    var estado = evaluarHorarioProducto(horario);
+    var msg = "⛔ PRODUCTO FUERA DE HORARIO\n\n";
+    msg += "\"" + (nombreProducto || "El producto seleccionado") + "\" no está disponible en este momento.\n";
+    if (estado.mensajeHoy) {
+        msg += "Horario configurado hoy: " + estado.mensajeHoy + ".\n";
+    }
+    if (mensajeServidor) {
+        msg += "\nDetalle: " + mensajeServidor;
+    }
+    return msg;
+}
+
+function buscarItemMenuCatalogo(idProducto) {
+    if (!catalogoMenu || !catalogoMenu.multimenus) return null;
+    for (var i = 0; i < catalogoMenu.multimenus.length; i++) {
+        var items = catalogoMenu.multimenus[i].items || [];
+        for (var j = 0; j < items.length; j++) {
+            if (items[j].idproducto === idProducto) {
+                return items[j];
+            }
+        }
+    }
+    return null;
+}
+
+function actualizarEstadoVisualHorariosMenu() {
+    $(".card-prod").each(function () {
+        var $card = $(this);
+        var horario = $card.data("horario");
+        if (!horario) return;
+        var estado = evaluarHorarioProducto(horario);
+        $card.find(".badge-horario-fuera, .badge-horario-limite").remove();
+        if (!estado.enHorario) {
+            $card.addClass("card-prod-fuera-horario");
+            $card.attr("title", estado.mensajeHoy || "Producto fuera de horario");
+            $card.append("<span class='badge-horario-fuera'><i class='fas fa-clock mr-1'></i>FUERA DE HORARIO</span>");
+        } else {
+            $card.removeClass("card-prod-fuera-horario");
+            $card.removeAttr("title");
+            if (estado.tieneRestriccion && estado.mensajeHoy) {
+                $card.append("<span class='badge-horario-limite'><i class='fas fa-clock mr-1'></i>" + estado.mensajeHoy + "</span>");
+            }
+        }
+    });
+}
+
 var clienteActual = {
     idcliente: 0,
     memcode: 0,
@@ -1116,6 +1232,9 @@ function cargarMenuPOS() {
 
     $.getJSON("api/motor/catalogo?accion=menu", function (data) {
         catalogoMenu = data;
+        if (data && data.servidorFechaHora) {
+            sincronizarRelojServidor(data.servidorFechaHora);
+        }
         if (!data || !data.multimenus || data.multimenus.length === 0) {
             $("#pills-tabContent-pos").html("<div class='alert alert-warning p-3 m-3'>No se encontraron categorias de menu configuradas en pos_central.</div>");
             return;
@@ -1152,6 +1271,8 @@ function cargarMenuPOS() {
                     var $card = $("<div></div>")
                         .addClass("card-prod")
                         .attr("data-idproducto", item.idproducto)
+                        .data("horario", item.horario || null)
+                        .data("nombre", item.descripcion || "")
                         .on("click", function () {
                             abrirModalProducto(item.idproducto, item.empleado === "S", item.precioPuntos || 0);
                         });
@@ -1180,6 +1301,11 @@ function cargarMenuPOS() {
             $tabPane.append($grid);
             $("#pills-tabContent-pos").append($tabPane);
         });
+
+        actualizarEstadoVisualHorariosMenu();
+        if (!timerHorariosMenu) {
+            timerHorariosMenu = setInterval(actualizarEstadoVisualHorariosMenu, 60000);
+        }
     }).fail(function (xhr) {
         $("#pills-tabContent-pos").html("<div class='alert alert-danger m-3'>Error al cargar menu: " + xhr.responseText + "</div>");
     });
@@ -1205,6 +1331,13 @@ function abrirModalProducto(idProducto, esEmpleadoHint, precioPuntosHint) {
         return;
     }
 
+    var itemMenu = buscarItemMenuCatalogo(idProducto);
+    if (itemMenu && itemMenu.horario && !evaluarHorarioProducto(itemMenu.horario).enHorario) {
+        actualizarEstadoVisualHorariosMenu();
+        alert(construirMensajeBloqueoHorario(itemMenu.descripcion, itemMenu.horario));
+        return;
+    }
+
     // Intercepción preventiva inmediata sin abrir el modal de personalización
     if (esEmpleadoHint) {
         var yaTiene = draftLineas.some(function (l) { return l.esEmpleado; });
@@ -1219,7 +1352,20 @@ function abrirModalProducto(idProducto, esEmpleadoHint, precioPuntosHint) {
         }
     }
 
-    $.getJSON("api/motor/catalogo?accion=producto&id=" + idProducto, function (prod) {
+    $.getJSON("api/motor/catalogo?accion=producto&id=" + idProducto + "&canal=CONTACT", function (prod) {
+        if (prod && prod.servidorFechaHora) {
+            sincronizarRelojServidor(prod.servidorFechaHora);
+        }
+        if (prod && (prod.enHorario === false || (prod.horario && !evaluarHorarioProducto(prod.horario).enHorario))) {
+            if (itemMenu && prod.horario) {
+                itemMenu.horario = prod.horario;
+                $(".card-prod[data-idproducto='" + idProducto + "']").data("horario", prod.horario);
+            }
+            actualizarEstadoVisualHorariosMenu();
+            alert(construirMensajeBloqueoHorario(prod.descripcion, prod.horario));
+            return;
+        }
+
         prod.precioPuntos = prod.precioPuntos || precioPuntosHint || 0;
 
         // Intercepción: Beneficio de Precio Empleado
@@ -1896,6 +2042,12 @@ function guardarProductoDesdeModal() {
     if (!productoEnEdicion) return;
 
     var prod = productoEnEdicion;
+    if (prod.horario && !evaluarHorarioProducto(prod.horario).enHorario) {
+        actualizarEstadoVisualHorariosMenu();
+        $("#modalProductoConfig").modal("hide");
+        alert(construirMensajeBloqueoHorario(prod.descripcion, prod.horario));
+        return;
+    }
     var selecciones = [];
     var errorValidacion = null;
 
@@ -2527,6 +2679,8 @@ function cotizarEnVivo() {
     $("#badgeItemCount").text(draftLineas.length + " item(s)");
 
     if (draftLineas.length === 0) {
+        productosFueraHorarioActual = [];
+        $("#alertaFueraHorarioComanda").hide().empty();
         $("#listaComanda").html("<p class='text-muted text-center py-4'>La comanda está vacía.<br><small>Selecciona productos en el menú.</small></p>");
         $("#subtotalTxt").text("$ 0");
         $("#descuentoTxt").text("-$ 0");
@@ -2583,7 +2737,7 @@ function cotizarEnVivo() {
             idtipopedido: idTipoPedido,
             programado: esProg,
             horaProgramado: horaProg,
-            fechaHora: new Date().toISOString().replace("T", " ").substring(0, 19)
+            fechaHora: obtenerFechaHoraColombiaISO()
         },
         cliente: {
             idcliente: clienteActual.idcliente,
@@ -2615,7 +2769,7 @@ function cotizarEnVivo() {
         success: function (res) {
             resultadoMotor = res;
             renderizarComanda(res);
-            $("#btnConfirmarPedido").prop("disabled", false);
+            $("#btnConfirmarPedido").prop("disabled", productosFueraHorarioActual.length > 0);
         },
         error: function (xhr) {
             console.error("Error cotizando pedido:", xhr.responseText);
@@ -2866,12 +3020,23 @@ function renderizarComanda(res) {
     }
 
     // Advertencias específicas de cupones o motor
+    productosFueraHorarioActual = [];
     if (res.advertencias && res.advertencias.length > 0) {
         $.each(res.advertencias, function (idx, adv) {
             if (adv.codigo === "CUPON_RECHAZADO") {
                 alert("⚠️ AVISO DEL CUPÓN:\n" + adv.mensaje);
+            } else if (adv.codigo === "FUERA_DE_HORARIO") {
+                productosFueraHorarioActual.push(adv.mensaje || ("Producto #" + adv.idproducto + " fuera de horario."));
             }
         });
+    }
+    if (productosFueraHorarioActual.length > 0) {
+        $("#alertaFueraHorarioComanda")
+            .html("<i class='fas fa-ban mr-1'></i>Pedido bloqueado por horario: retire el producto fuera de horario.<br><small>"
+                + productosFueraHorarioActual.join("<br>") + "</small>")
+            .show();
+    } else {
+        $("#alertaFueraHorarioComanda").hide().empty();
     }
 
     // Actualizar valor pago por defecto si está vacío
@@ -2917,6 +3082,12 @@ function abrirModalConfirmacionPedido() {
 
     if (!resultadoMotor || draftLineas.length === 0) {
         alert("La comanda no tiene productos para despachar.");
+        return;
+    }
+
+    if (productosFueraHorarioActual.length > 0) {
+        alert("⛔ PRODUCTO FUERA DE HORARIO\n\nNo es posible confirmar ni despachar el pedido mientras contenga productos fuera de su horario permitido:\n\n• "
+            + productosFueraHorarioActual.join("\n• "));
         return;
     }
 
@@ -3187,6 +3358,11 @@ function ejecutarDespachoTiendaDefinitivo() {
         return;
     }
 
+    if (productosFueraHorarioActual.length > 0) {
+        alert("⛔ PRODUCTO FUERA DE HORARIO\n\nNo es posible despachar el pedido:\n\n• " + productosFueraHorarioActual.join("\n• "));
+        return;
+    }
+
     var tiempoPed = tiempoEstimadoTienda || 30;
     var esProg = $("#chkPedidoProgramado").is(":checked");
     var horaProg = esProg ? ($("#selectHoraProgramada").val() || "") : "";
@@ -3262,7 +3438,7 @@ function ejecutarDespachoTiendaDefinitivo() {
                 idtipopedido: idTipoPedido,
                 programado: esProg,
                 horaProgramado: horaProg,
-                fechaHora: new Date().toISOString().replace("T", " ").substring(0, 19)
+                fechaHora: obtenerFechaHoraColombiaISO()
             },
             cliente: {
                 idcliente: clienteActual.idcliente,
@@ -3316,6 +3492,17 @@ function ejecutarDespachoTiendaDefinitivo() {
                 window.location.href = "Index.html";
                 return;
             }
+            if (xhr.status === 400) {
+                var errBad = {};
+                try { errBad = JSON.parse(xhr.responseText); } catch (e) {}
+                if (errBad && errBad.mensaje) {
+                    alert("⛔ " + errBad.mensaje);
+                    if (errBad.codigo === "FUERA_DE_HORARIO") {
+                        cotizarEnVivo();
+                    }
+                    return;
+                }
+            }
             alert("Error en el servidor al enviar pedido: " + (xhr.responseText || "Error de red"));
             consultarPedidosNoEnviadosHoy();
         }
@@ -3337,6 +3524,8 @@ function limpiarPantallaTrasDespacho() {
     // 1. Comanda, descuento, programado, puntos pizza y marcaciones de plataforma
     draftLineas = [];
     resultadoMotor = null;
+    productosFueraHorarioActual = [];
+    $("#alertaFueraHorarioComanda").hide().empty();
     idPedidoCentralActivo = 0;
     removerDescuentoActivo();
     removerMarcacionPlataforma();

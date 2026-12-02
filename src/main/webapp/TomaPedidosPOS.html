@@ -8,7 +8,7 @@
     <link href="css/all.min.css" rel="stylesheet" type="text/css" />
     <link href="css/jquery-confirm.min.css" rel="stylesheet" type="text/css" />
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-    <link href="css/tomapedidospos.css?v=20261126_cards_v2" rel="stylesheet" type="text/css" />
+    <link href="css/tomapedidospos.css?v=20261202_01" rel="stylesheet" type="text/css" />
 </head>
 <body>
 
@@ -480,6 +480,9 @@
                             <span class="font-weight-bold text-success" id="lblValorDevuelta" style="font-size: 0.95rem;">Devuelta: $ 0</span>
                         </div>
                     </div>
+
+                    <!-- Alerta de producto fuera de horario -->
+                    <div id="alertaFueraHorarioComanda" class="alert alert-danger py-2 px-2 mb-2 font-weight-bold" style="display:none; font-size:0.78rem;"></div>
 
                     <!-- Botón de Envío -->
                     <button class="btn btn-danger btn-block py-2 font-weight-bold shadow-sm" id="btnConfirmarPedido" disabled>
@@ -1929,6 +1932,6 @@
     <script type="text/javascript" src="js/bootstrap.min.js"></script>
     <script type="text/javascript" src="js/jquery-confirm.min.js"></script>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <script type="text/javascript" src="js/tomapedidospos.js?v=20261201_01"></script>
+    <script type="text/javascript" src="js/tomapedidospos.js?v=20261202_01"></script>
 </body>
 </html>
