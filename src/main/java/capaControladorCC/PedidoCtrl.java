@@ -2419,6 +2419,35 @@ public class PedidoCtrl {
 	}
 
 	/**
+	 * Avisa que llegó de la tienda virtual un pedido que no se creó, con lo que se
+	 * necesita para llamar al cliente. Si la orden ya tenía un pedido (programado,
+	 * o aceptado y cancelado después) lo dice, pero no lo anula.
+	 *
+	 * Nunca lanza: un aviso que falla no puede cortar el resto de la llamada. El
+	 * correo sale en otro hilo para no demorar la respuesta a la plataforma.
+	 */
+	private void avisarPedidoKunoNoCreado(JSONObject orden, long idOrdenComercio, String estado) {
+		System.out.println("Tienda virtual: orden " + idOrdenComercio + " en estado " + estado + ", no se crea pedido.");
+		try {
+			Pedido existente = PedidoDAO.ConsultaPedidoXOrden(BigInteger.valueOf(idOrdenComercio));
+			CorreoElectronico infoCorreo = ControladorEnvioCorreo.recuperarCorreo("CUENTACORREOERROR",
+					"CLAVECORREOERROR");
+			ArrayList correos = new ArrayList();
+			correos.add("jubote1@gmail.com");
+			correos.add("lidercontactcenter@pizzaamericana.com.co");
+			Correo correo = new Correo();
+			correo.setAsunto(ReglasPedidoKuno.asuntoAviso(estado, idOrdenComercio));
+			correo.setUsuarioCorreo(infoCorreo.getCuentaCorreo());
+			correo.setContrasena(infoCorreo.getClaveCorreo());
+			correo.setMensaje(ReglasPedidoKuno.cuerpoAviso(orden, existente.getIdpedido(),
+					existente.getNumposheader() > 0));
+			new ControladorEnvioCorreo(correo, correos).enviarCorreoAsincrono();
+		} catch (Exception e) {
+			System.out.println("No se pudo avisar el pedido no creado " + idOrdenComercio + ": " + e.toString());
+		}
+	}
+
+	/**
 	 * Método que se encargará de tener toda la lógica para la descomposición del
 	 * JSON enviado para tomar el pedido desde el sistema de tienda virtual de KUNO.
 	 * 
@@ -2500,8 +2529,16 @@ public class PedidoCtrl {
 				// Agregamos análisis para programación de pedidos y si el pedido está aceptado
 				esProgramado = (boolean) objTemp.get("for_later");
 				estadoPedido = (String) objTemp.get("status");
-				if (estadoPedido.equals(new String("pending")) && !esProgramado) {
+				// Solo crea pedido lo que la tienda virtual da por bueno ("accepted", o el
+				// programado que llega "pending"). Un "timed_out" o un "rejected" no crea
+				// nada y se avisa. Ver ReglasPedidoKuno.
+				ReglasPedidoKuno.Accion accion = ReglasPedidoKuno.decidir(estadoPedido, esProgramado);
+				if (accion == ReglasPedidoKuno.Accion.IGNORAR) {
 
+				} else if (accion == ReglasPedidoKuno.Accion.AVISAR_SIN_CREAR) {
+					// A propósito NO se anota en pedido_tienda_virtual: si la misma orden
+					// llega después como "accepted", tiene que crearse.
+					avisarPedidoKunoNoCreado(objTemp, idOrdenComercio, estadoPedido);
 				} else {
 					// Definimos variable que nos indicará para que estado va el pedido la
 					// inicializamos el 2
