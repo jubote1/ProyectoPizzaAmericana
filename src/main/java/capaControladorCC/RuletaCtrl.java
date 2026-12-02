@@ -38,6 +38,7 @@ public class RuletaCtrl {
 	private static final String FALTA_AVISO = "FALTA AVISO";
 	private static final String SIN_CORREO = "SIN CORREO";
 	private static final String SIN_OFERTA = "SIN OFERTA";
+	private static final String SOSPECHOSO = "SOSPECHOSO";
 
 	/**
 	 * Tope de premios por tanda.
@@ -85,6 +86,8 @@ public class RuletaCtrl {
 		int faltaAviso = 0;
 		int sinCorreo = 0;
 		int sinOferta = 0;
+		int sospechosos = 0;
+		int sospechososDispersables = 0;
 
 		final List<JSONObject> premios = RuletaDAO.obtenerPremiosParaDispersion(fechaDesde, fechaHasta);
 		for (final JSONObject premio : premios) {
@@ -102,6 +105,11 @@ public class RuletaCtrl {
 				sinCorreo++;
 			} else if (SIN_OFERTA.equals(estado)) {
 				sinOferta++;
+			} else if (SOSPECHOSO.equals(estado)) {
+				sospechosos++;
+				if (sospechosoDispersable(premio)) {
+					sospechososDispersables++;
+				}
 			}
 			detalle.add(premio);
 		}
@@ -113,6 +121,8 @@ public class RuletaCtrl {
 		resumen.put("falta_aviso", faltaAviso);
 		resumen.put("sin_correo", sinCorreo);
 		resumen.put("sin_oferta", sinOferta);
+		resumen.put("sospechosos", sospechosos);
+		resumen.put("sospechosos_dispersables", sospechososDispersables);
 
 		respuesta.put("resultado", "OK");
 		respuesta.put("fechadesde", fechaDesde);
@@ -121,6 +131,14 @@ public class RuletaCtrl {
 		respuesta.put("detalle", detalle);
 
 		return (respuesta.toJSONString());
+	}
+
+	/**
+	 * Un sospechoso se puede entregar si no le falta nada mas: el estado SOSPECHOSO
+	 * se asigna antes de mirar el correo, asi que hay que revisarlo aqui.
+	 */
+	private boolean sospechosoDispersable(final JSONObject premio) {
+		return RuletaDAO.correoValido(texto(premio.get("correo"))) && numero(premio.get("idoferta")) > 0;
 	}
 
 	/**
@@ -137,11 +155,13 @@ public class RuletaCtrl {
 	 * @param fechaDesde fecha inicial inclusive, formato aaaa-mm-dd
 	 * @param fechaHasta fecha final inclusive, formato aaaa-mm-dd
 	 * @param usuario    quien ejecuta la dispersion
+	 * @param incluirSospechosos true si quien dispersa confirmo que tambien se
+	 *                   entreguen los marcados como SOSPECHOSO
 	 * @return JSON con los conteos y las novedades
 	 */
 	@SuppressWarnings("unchecked")
 	public String dispersarPremios(final String fechaDesde, final String fechaHasta,
-			final String usuario) {
+			final String usuario, final boolean incluirSospechosos) {
 
 		final JSONObject respuesta = new JSONObject();
 		final JSONArray novedades = new JSONArray();
@@ -157,7 +177,11 @@ public class RuletaCtrl {
 
 		for (final JSONObject premio : premios) {
 
-			if (!PENDIENTE.equals(texto(premio.get("estado")))) {
+			// Los SOSPECHOSO solo salen si se pidieron expresamente: la marca avisa,
+			// no bloquea, pero entregarlos es una decision que hay que tomar.
+			final boolean sospechoso = SOSPECHOSO.equals(texto(premio.get("estado")));
+			if (!PENDIENTE.equals(texto(premio.get("estado")))
+					&& !(incluirSospechosos && sospechoso && sospechosoDispersable(premio))) {
 				continue;
 			}
 			if (dispersados + conError >= MAXIMO_POR_TANDA) {
@@ -197,7 +221,8 @@ public class RuletaCtrl {
 				// generico va a cliente.email y este va al correo que escribio al jugar-.
 				// Ademas duplicaba el trafico de la cuenta de Gmail, que es la misma para
 				// los dos.
-				final String observacion = recortar("Premio ruleta encuesta: " + premioTitulo
+				final String observacion = recortar((sospechoso ? "SOSPECHOSO entregado por " + usuario + ". " : "")
+						+ "Premio ruleta encuesta: " + premioTitulo
 						+ " - pedido " + texto(premio.get("idpedido"))
 						+ " tienda " + texto(premio.get("tienda")), 200);
 				final OfertaCliente oferta = new OfertaCliente(0, numero(premio.get("idoferta")),
