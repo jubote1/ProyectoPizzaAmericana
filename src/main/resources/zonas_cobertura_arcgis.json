@@ -24,12 +24,49 @@
                        "length":  4000,
                        "domain":  null,
                        "defaultValue":  null
+                   },
+                   {
+                       "name":  "description",
+                       "type":  "esriFieldTypeString",
+                       "alias":  "description",
+                       "sqlType":  "sqlTypeNVarchar",
+                       "length":  4000,
+                       "domain":  null,
+                       "defaultValue":  null
+                   },
+                   {
+                       "name":  "ObjectId",
+                       "type":  "esriFieldTypeOID",
+                       "alias":  "ObjectId",
+                       "sqlType":  "sqlTypeInteger",
+                       "domain":  null,
+                       "defaultValue":  null
+                   },
+                   {
+                       "name":  "Shape__Area",
+                       "type":  "esriFieldTypeDouble",
+                       "alias":  "Shape__Area",
+                       "sqlType":  "sqlTypeFloat",
+                       "domain":  null,
+                       "defaultValue":  null
+                   },
+                   {
+                       "name":  "Shape__Length",
+                       "type":  "esriFieldTypeDouble",
+                       "alias":  "Shape__Length",
+                       "sqlType":  "sqlTypeFloat",
+                       "domain":  null,
+                       "defaultValue":  null
                    }
                ],
     "features":  [
                      {
                          "attributes":  {
-                                            "nombre":  "Bello"
+                                            "nombre":  "Bello",
+                                            "description":  "2",
+                                            "ObjectId":  1,
+                                            "Shape__Area":  12792406.426269531,
+                                            "Shape__Length":  19707.344507468093
                                         },
                          "geometry":  {
                                           "rings":  [
@@ -768,7 +805,11 @@
                      },
                      {
                          "attributes":  {
-                                            "nombre":  "Niquia"
+                                            "nombre":  "Niquia",
+                                            "description":  "13",
+                                            "ObjectId":  2,
+                                            "Shape__Area":  16371997.796386719,
+                                            "Shape__Length":  26666.664462397468
                                         },
                          "geometry":  {
                                           "rings":  [
@@ -1247,7 +1288,11 @@
                      },
                      {
                          "attributes":  {
-                                            "nombre":  "Calasanz"
+                                            "nombre":  "Calasanz",
+                                            "description":  "4",
+                                            "ObjectId":  3,
+                                            "Shape__Area":  6477110.46875,
+                                            "Shape__Length":  15073.324413252238
                                         },
                          "geometry":  {
                                           "rings":  [
@@ -1734,7 +1779,11 @@
                      },
                      {
                          "attributes":  {
-                                            "nombre":  "La Mota"
+                                            "nombre":  "La Mota",
+                                            "description":  "7",
+                                            "ObjectId":  4,
+                                            "Shape__Area":  13863641.028320313,
+                                            "Shape__Length":  17742.844655395958
                                         },
                          "geometry":  {
                                           "rings":  [
@@ -2033,7 +2082,11 @@
                      },
                      {
                          "attributes":  {
-                                            "nombre":  "America"
+                                            "nombre":  "America",
+                                            "description":  "3",
+                                            "ObjectId":  5,
+                                            "Shape__Area":  13435590.224609375,
+                                            "Shape__Length":  19982.968169142208
                                         },
                          "geometry":  {
                                           "rings":  [
@@ -2544,7 +2597,11 @@
                      },
                      {
                          "attributes":  {
-                                            "nombre":  "Envigado"
+                                            "nombre":  "Envigado",
+                                            "description":  "8",
+                                            "ObjectId":  6,
+                                            "Shape__Area":  13338119.797851563,
+                                            "Shape__Length":  15837.662574443117
                                         },
                          "geometry":  {
                                           "rings":  [
@@ -2831,7 +2888,11 @@
                      },
                      {
                          "attributes":  {
-                                            "nombre":  "Pilarica"
+                                            "nombre":  "Pilarica",
+                                            "description":  "9",
+                                            "ObjectId":  7,
+                                            "Shape__Area":  10102285.637695313,
+                                            "Shape__Length":  17376.299719693361
                                         },
                          "geometry":  {
                                           "rings":  [
@@ -3162,7 +3223,11 @@
                      },
                      {
                          "attributes":  {
-                                            "nombre":  "San Antonio"
+                                            "nombre":  "San Antonio",
+                                            "description":  "10",
+                                            "ObjectId":  8,
+                                            "Shape__Area":  9271415.703125,
+                                            "Shape__Length":  16995.841266240393
                                         },
                          "geometry":  {
                                           "rings":  [
@@ -3513,7 +3578,11 @@
                      },
                      {
                          "attributes":  {
-                                            "nombre":  "Itagui"
+                                            "nombre":  "Itagui",
+                                            "description":  "5",
+                                            "ObjectId":  9,
+                                            "Shape__Area":  17272284.109375,
+                                            "Shape__Length":  25946.129164628921
                                         },
                          "geometry":  {
                                           "rings":  [
@@ -4036,7 +4105,11 @@
                      },
                      {
                          "attributes":  {
-                                            "nombre":  "Manrique"
+                                            "nombre":  "Manrique",
+                                            "description":  "1",
+                                            "ObjectId":  10,
+                                            "Shape__Area":  7616496.6684570313,
+                                            "Shape__Length":  13501.636686010697
                                         },
                          "geometry":  {
                                           "rings":  [
@@ -4567,7 +4640,11 @@
                      },
                      {
                          "attributes":  {
-                                            "nombre":  "Manrique Piloto"
+                                            "nombre":  "Manrique Piloto",
+                                            "description":  "11",
+                                            "ObjectId":  11,
+                                            "Shape__Area":  7383368.0346679688,
+                                            "Shape__Length":  17644.232227276574
                                         },
                          "geometry":  {
                                           "rings":  [
