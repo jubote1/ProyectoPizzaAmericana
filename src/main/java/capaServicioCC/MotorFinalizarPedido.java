@@ -150,9 +150,15 @@ public class MotorFinalizarPedido extends HttpServlet {
 			if (solicitud.contexto == null) {
 				solicitud.contexto = new MotorSolicitud.Contexto();
 			}
-			if (solicitud.contexto.fechaHora == null || solicitud.contexto.fechaHora.trim().isEmpty()) {
-				solicitud.contexto.fechaHora = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss")
-						.format(new java.util.Date());
+			boolean esCanalContactCenter = "C".equalsIgnoreCase(origen)
+					|| "CC-NUEVO".equalsIgnoreCase(fuentePedido)
+					|| "POS".equalsIgnoreCase(origenRaw);
+			if (esCanalContactCenter
+					|| solicitud.contexto.fechaHora == null
+					|| solicitud.contexto.fechaHora.trim().isEmpty()) {
+				// En Contact Center se valida siempre contra la hora oficial del servidor (America/Bogota),
+				// evitando desfases UTC del navegador o cambios de reloj local.
+				solicitud.contexto.fechaHora = CatalogoPos.fechaHoraAhoraColombia();
 			}
 
 			// 1. Cotizar con el motor
@@ -168,6 +174,28 @@ public class MotorFinalizarPedido extends HttpServlet {
 				respError.put("resultado", res);
 				out.write(GSON.toJson(respError));
 				return;
+			}
+
+			if (esCanalContactCenter && res.advertencias != null && !res.advertencias.isEmpty()) {
+				StringBuilder sbFueraHorario = new StringBuilder();
+				for (MotorResultado.Advertencia adv : res.advertencias) {
+					if ("FUERA_DE_HORARIO".equals(adv.codigo)) {
+						if (sbFueraHorario.length() > 0) {
+							sbFueraHorario.append(" ");
+						}
+						sbFueraHorario.append(adv.mensaje);
+					}
+				}
+				if (sbFueraHorario.length() > 0) {
+					response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+					Map<String, Object> respHorario = new HashMap<String, Object>();
+					respHorario.put("exito", false);
+					respHorario.put("codigo", "FUERA_DE_HORARIO");
+					respHorario.put("mensaje", "Hay productos fuera de horario: " + sbFueraHorario.toString());
+					respHorario.put("resultado", res);
+					out.write(GSON.toJson(respHorario));
+					return;
+				}
 			}
 
 			// 1.05 Validacion de Precio Empleado si la orden contiene productos de empleado

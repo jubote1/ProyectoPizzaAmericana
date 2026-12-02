@@ -3,10 +3,15 @@ package capaControladorCC.motor;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Date;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TimeZone;
 
 /**
  * Copia en memoria del catalogo del POS (esquema pos_central) que necesita el motor: productos con sus
@@ -58,12 +63,26 @@ public class CatalogoPos {
 	}
 
 	public static class Horario {
+		private static final String[] NOMBRES_DIA = {
+				"", "Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"
+		};
+
 		public int idproducto;
 		public String canal = ""; // vacio = tienda / base
 		/** indexado 1..7 (1=Domingo .. 7=Sabado), compatible con Calendar.DAY_OF_WEEK */
 		public boolean[] activo = new boolean[8];
 		public String[] horaInicial = new String[8];
 		public String[] horaFinal = new String[8];
+
+		private static boolean esTodoElDia(String ini, String fin) {
+			if (ini == null || fin == null) {
+				return true;
+			}
+			String i = ini.trim();
+			String f = fin.trim();
+			return i.isEmpty() || f.isEmpty()
+					|| ("00:00".equals(i) && ("23:59".equals(f) || "00:00".equals(f)));
+		}
 
 		public boolean estaActivo(int diaCalendar, String horaHHmm) {
 			if (diaCalendar < 1 || diaCalendar > 7) {
@@ -74,20 +93,67 @@ public class CatalogoPos {
 			}
 			String ini = horaInicial[diaCalendar];
 			String fin = horaFinal[diaCalendar];
-			if (ini == null || fin == null) {
-				return true;
-			}
-			ini = ini.trim();
-			fin = fin.trim();
-			if (ini.isEmpty() || fin.isEmpty() || (ini.equals("00:00") && fin.equals("23:59"))
-					|| (ini.equals("00:00") && fin.equals("00:00"))) {
+			if (esTodoElDia(ini, fin)) {
 				return true;
 			}
 			if (horaHHmm == null || horaHHmm.trim().isEmpty()) {
 				return true;
 			}
 			String h = horaHHmm.trim();
-			return h.compareTo(ini) >= 0 && h.compareTo(fin) <= 0;
+			return h.compareTo(ini.trim()) >= 0 && h.compareTo(fin.trim()) <= 0;
+		}
+
+		/** Indica si el horario restringe al menos un día u hora frente a disponibilidad 24/7. */
+		public boolean tieneRestriccion() {
+			for (int d = 1; d <= 7; d++) {
+				if (!activo[d] || !esTodoElDia(horaInicial[d], horaFinal[d])) {
+					return true;
+				}
+			}
+			return false;
+		}
+
+		/** Texto legible para mostrar al asesor el horario configurado para un día. */
+		public String descripcionDia(int diaCalendar) {
+			if (diaCalendar < 1 || diaCalendar > 7) {
+				return "";
+			}
+			String nombre = NOMBRES_DIA[diaCalendar];
+			if (!activo[diaCalendar]) {
+				return "No disponible hoy (" + nombre + ")";
+			}
+			String ini = horaInicial[diaCalendar] == null ? "" : horaInicial[diaCalendar].trim();
+			String fin = horaFinal[diaCalendar] == null ? "" : horaFinal[diaCalendar].trim();
+			if (esTodoElDia(ini, fin)) {
+				return nombre + " todo el día";
+			}
+			return nombre + " de " + ini + " a " + fin;
+		}
+
+		/** Serialización estructurada para exponer el horario y estado vigente al frontend. */
+		public Map<String, Object> toMap(int diaCalendar, String horaHHmm) {
+			Map<String, Object> res = new LinkedHashMap<String, Object>();
+			res.put("idproducto", idproducto);
+			res.put("tieneRestriccion", tieneRestriccion());
+			res.put("enHorario", estaActivo(diaCalendar, horaHHmm));
+			res.put("activoHoy", diaCalendar >= 1 && diaCalendar <= 7 && activo[diaCalendar]);
+			res.put("horaInicialHoy", (diaCalendar >= 1 && diaCalendar <= 7 && horaInicial[diaCalendar] != null)
+					? horaInicial[diaCalendar].trim() : "");
+			res.put("horaFinalHoy", (diaCalendar >= 1 && diaCalendar <= 7 && horaFinal[diaCalendar] != null)
+					? horaFinal[diaCalendar].trim() : "");
+			res.put("mensajeHoy", descripcionDia(diaCalendar));
+
+			Map<String, Map<String, Object>> dias = new LinkedHashMap<String, Map<String, Object>>();
+			for (int d = 1; d <= 7; d++) {
+				Map<String, Object> infoDia = new LinkedHashMap<String, Object>();
+				infoDia.put("nombre", NOMBRES_DIA[d]);
+				infoDia.put("activo", activo[d]);
+				infoDia.put("inicio", horaInicial[d] == null ? "" : horaInicial[d].trim());
+				infoDia.put("fin", horaFinal[d] == null ? "" : horaFinal[d].trim());
+				dias.put(String.valueOf(d), infoDia);
+			}
+			res.put("dias", dias);
+			return res;
 		}
 	}
 
@@ -147,13 +213,43 @@ public class CatalogoPos {
 	}
 
 	public Horario obtenerHorario(String canal, int idProducto) {
-		if (canal != null && !canal.trim().isEmpty()) {
-			Horario hCanal = horariosCanal.get(canal.trim().toUpperCase() + "|" + idProducto);
+		return buscarHorario(horarios, horariosCanal, canal, idProducto);
+	}
+
+	private static Horario buscarHorario(Map<Integer, Horario> base, Map<String, Horario> porCanal, String canal,
+			int idProducto) {
+		if (canal != null && !canal.trim().isEmpty() && porCanal != null && !porCanal.isEmpty()) {
+			String c = canal.trim().toUpperCase();
+			Horario hCanal = porCanal.get(c + "|" + idProducto);
+			if (hCanal != null) {
+				return hCanal;
+			}
+			// El menú de Contact Center usa "CONTACT" y las cotizaciones del motor usan "C".
+			if ("C".equals(c)) {
+				hCanal = porCanal.get("CONTACT|" + idProducto);
+			} else if ("CONTACT".equals(c)) {
+				hCanal = porCanal.get("C|" + idProducto);
+			}
 			if (hCanal != null) {
 				return hCanal;
 			}
 		}
-		return horarios.get(idProducto);
+		return base != null ? base.get(idProducto) : null;
+	}
+
+	/** Zona horaria oficial de operación para evaluar producto_horario en servidor. */
+	public static final TimeZone ZONA_COLOMBIA = TimeZone.getTimeZone("America/Bogota");
+
+	/** Fecha/hora actual en Colombia (yyyy-MM-dd HH:mm:ss). */
+	public static String fechaHoraAhoraColombia() {
+		SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+		sdf.setTimeZone(ZONA_COLOMBIA);
+		return sdf.format(new Date());
+	}
+
+	/** Hora actual HH:mm en Colombia y Calendar seteado en America/Bogota. */
+	public static Calendar calendarioAhoraColombia() {
+		return Calendar.getInstance(ZONA_COLOMBIA);
 	}
 
 	/**
@@ -275,40 +371,8 @@ public class CatalogoPos {
 				lista.add(inc);
 			}
 		}
-		try (Statement st = con.createStatement();
-				ResultSet rs = st.executeQuery("select idproducto, lunes, hora_inicial_l, hora_final_l, "
-						+ "martes, hora_inicial_m, hora_final_m, miercoles, hora_inicial_mi, hora_final_mi, "
-						+ "jueves, hora_inicial_j, hora_final_j, viernes, hora_inicial_v, hora_final_v, "
-						+ "sabado, hora_inicial_s, hora_final_s, domingo, hora_inicial_d, hora_final_d "
-						+ "from " + esquema + ".producto_horario")) {
-			while (rs.next()) {
-				Horario h = new Horario();
-				h.idproducto = rs.getInt(1);
-				h.canal = "";
-				leerFilaHorario(rs, h, 2);
-				cat.horarios.put(h.idproducto, h);
-			}
-		}
-		// Los horarios POR CANAL son opcionales: la tabla existe en pos_central
-		// -vacia- pero NO en las bases de las tiendas. Si falta, el motor sigue
-		// con los horarios generales en vez de caerse; de otro modo no podria
-		// cargar el catalogo local de ninguna tienda.
-		if (existeTabla(con, esquema, "producto_horario_canal")) {
-			try (Statement st = con.createStatement();
-					ResultSet rs = st.executeQuery("select idproducto, canal, lunes, hora_inicial_l, hora_final_l, "
-							+ "martes, hora_inicial_m, hora_final_m, miercoles, hora_inicial_mi, hora_final_mi, "
-							+ "jueves, hora_inicial_j, hora_final_j, viernes, hora_inicial_v, hora_final_v, "
-							+ "sabado, hora_inicial_s, hora_final_s, domingo, hora_inicial_d, hora_final_d "
-							+ "from " + esquema + ".producto_horario_canal")) {
-				while (rs.next()) {
-					Horario h = new Horario();
-					h.idproducto = rs.getInt(1);
-					h.canal = rs.getString(2) == null ? "" : rs.getString(2).trim();
-					leerFilaHorario(rs, h, 3);
-					cat.horariosCanal.put(h.canal.toUpperCase() + "|" + h.idproducto, h);
-				}
-			}
-		}
+		cargarHorariosBase(con, esquema, cat.horarios);
+		cargarHorariosCanal(con, esquema, cat.horariosCanal);
 		try (Statement st = con.createStatement();
 				ResultSet rs = st.executeQuery("select iddescuento, idproducto, valor_porcentaje, valor_pesos, "
 						+ "tipo_descuento, hora_inicio, hora_final from " + esquema + ".descuentos_generales")) {
@@ -325,6 +389,73 @@ public class CatalogoPos {
 			}
 		}
 		return cat;
+	}
+
+	private static void cargarHorariosBase(Connection con, String esquema, Map<Integer, Horario> destino)
+			throws Exception {
+		try (Statement st = con.createStatement();
+				ResultSet rs = st.executeQuery("select idproducto, lunes, hora_inicial_l, hora_final_l, "
+						+ "martes, hora_inicial_m, hora_final_m, miercoles, hora_inicial_mi, hora_final_mi, "
+						+ "jueves, hora_inicial_j, hora_final_j, viernes, hora_inicial_v, hora_final_v, "
+						+ "sabado, hora_inicial_s, hora_final_s, domingo, hora_inicial_d, hora_final_d "
+						+ "from " + esquema + ".producto_horario")) {
+			while (rs.next()) {
+				Horario h = new Horario();
+				h.idproducto = rs.getInt(1);
+				h.canal = "";
+				leerFilaHorario(rs, h, 2);
+				destino.put(h.idproducto, h);
+			}
+		}
+	}
+
+	private static void cargarHorariosCanal(Connection con, String esquema, Map<String, Horario> destino)
+			throws Exception {
+		// Los horarios POR CANAL son opcionales: la tabla existe en pos_central
+		// -vacia- pero NO en las bases de las tiendas. Si falta, el motor sigue
+		// con los horarios generales en vez de caerse; de otro modo no podria
+		// cargar el catalogo local de ninguna tienda.
+		if (!existeTabla(con, esquema, "producto_horario_canal")) {
+			return;
+		}
+		try (Statement st = con.createStatement();
+				ResultSet rs = st.executeQuery("select idproducto, canal, lunes, hora_inicial_l, hora_final_l, "
+						+ "martes, hora_inicial_m, hora_final_m, miercoles, hora_inicial_mi, hora_final_mi, "
+						+ "jueves, hora_inicial_j, hora_final_j, viernes, hora_inicial_v, hora_final_v, "
+						+ "sabado, hora_inicial_s, hora_final_s, domingo, hora_inicial_d, hora_final_d "
+						+ "from " + esquema + ".producto_horario_canal")) {
+			while (rs.next()) {
+				Horario h = new Horario();
+				h.idproducto = rs.getInt(1);
+				h.canal = rs.getString(2) == null ? "" : rs.getString(2).trim();
+				leerFilaHorario(rs, h, 3);
+				destino.put(h.canal.toUpperCase() + "|" + h.idproducto, h);
+			}
+		}
+	}
+
+	/** Carga el mapa efectivo de horarios (canal con fallback a producto_horario) para un canal dado. */
+	public static Map<Integer, Horario> cargarHorariosEfectivos(Connection con, String canal) throws Exception {
+		Map<Integer, Horario> base = new HashMap<Integer, Horario>();
+		Map<String, Horario> porCanal = new HashMap<String, Horario>();
+		cargarHorariosBase(con, ESQUEMA_CENTRAL, base);
+		cargarHorariosCanal(con, ESQUEMA_CENTRAL, porCanal);
+
+		Map<Integer, Horario> efectivos = new HashMap<Integer, Horario>(base);
+		if (canal != null && !canal.trim().isEmpty()) {
+			for (Horario h : porCanal.values()) {
+				Horario elegido = buscarHorario(base, porCanal, canal, h.idproducto);
+				if (elegido != null) {
+					efectivos.put(h.idproducto, elegido);
+				}
+			}
+		}
+		return efectivos;
+	}
+
+	/** Consulta el horario efectivo (canal con fallback a producto_horario) de un producto puntual. */
+	public static Horario obtenerHorarioEfectivo(Connection con, String canal, int idProducto) throws Exception {
+		return cargarHorariosEfectivos(con, canal).get(idProducto);
 	}
 
 	private static void leerFilaHorario(ResultSet rs, Horario h, int offsetCol) throws Exception {
