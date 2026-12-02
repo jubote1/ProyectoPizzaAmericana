@@ -14,6 +14,8 @@
 
 var dtPremios;
 var ultimoDetalle = [];
+// Marcados SOSPECHOSO que se podrian entregar si quien dispersa lo confirma.
+var sospechososDispersables = 0;
 
 $(function () {
 	ponerFechasPorDefecto();
@@ -109,7 +111,8 @@ function pintarEstado(dato, tipo, fila) {
 	};
 	var clase = clases[dato] || '';
 	var etiqueta = '<span class="etiqueta-estado ' + clase + '">' + dato + '</span>';
-	// SOSPECHOSO no impide dispersar: la decision es de quien oprime el boton,
+	// SOSPECHOSO no impide dispersar (al dispersar se pregunta si se incluyen):
+	// la decision es de quien oprime el boton,
 	// y por eso tiene que ver AQUI por que se marco, sin ir a buscarlo a otro
 	// lado. Una etiqueta sin motivo no sirve para decidir nada.
 	if (dato === 'SOSPECHOSO' && fila.motivo_sospecha) {
@@ -181,10 +184,15 @@ function pintarTotales(resumen) {
 	$('#totSinOferta').text(resumen.sin_oferta);
 	$('#panelTotales').show();
 
-	$('#btndispersar').prop('disabled', resumen.pendientes === 0);
-	$('#btndispersar').val(resumen.pendientes > 0
+	sospechososDispersables = resumen.sospechosos_dispersables || 0;
+	$('#btndispersar').prop('disabled', resumen.pendientes === 0 && sospechososDispersables === 0);
+	var rotulo = resumen.pendientes > 0
 		? 'Dispersar ' + resumen.pendientes + ' premios'
-		: 'Dispersar premios');
+		: 'Dispersar premios';
+	if (sospechososDispersables > 0) {
+		rotulo += ' (+' + sospechososDispersables + ' sosp.)';
+	}
+	$('#btndispersar').val(rotulo);
 
 	// El boton de reenviar se habilita solo si hay premios con codigo y sin aviso.
 	// Reintentar es seguro cuantas veces sea -no vuelve a asignar ofertas- pero si
@@ -225,6 +233,17 @@ function dispersarPremios() {
 	var fechahasta = $('#fechahasta').val();
 	var pendientes = parseInt($('#totPendientes').text(), 10) || 0;
 
+	// Primero se decide sobre los sospechosos: son los unicos que piden criterio.
+	var incluirSospechosos = false;
+	if (sospechososDispersables > 0) {
+		incluirSospechosos = confirm('Hay ' + sospechososDispersables + ' premio(s) marcados como SOSPECHOSO '
+			+ '(el motivo esta en la columna Estado).\n\n'
+			+ 'Aceptar: entregarlos tambien.\nCancelar: NO entregarlos.');
+		if (incluirSospechosos) {
+			pendientes += sospechososDispersables;
+		}
+	}
+
 	if (pendientes === 0) {
 		alert('No hay premios pendientes por dispersar en el rango consultado.');
 		return;
@@ -251,7 +270,8 @@ function dispersarPremios() {
 		url: server + 'DispersarPremiosRuleta',
 		dataType: 'json',
 		type: 'post',
-		data: { 'fechadesde': fechadesde, 'fechahasta': fechahasta },
+		data: { 'fechadesde': fechadesde, 'fechahasta': fechahasta,
+			'incluirsospechosos': incluirSospechosos ? 'S' : 'N' },
 		success: function (data) {
 			if (data.resultado !== 'OK') {
 				alert(data.mensaje || 'No se pudo dispersar los premios.');
