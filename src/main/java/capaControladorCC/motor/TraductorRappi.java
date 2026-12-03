@@ -109,23 +109,12 @@ public class TraductorRappi {
 			}
 		}
 
-		// 4. Sabores de liquidos
-		try (Statement st = con.createStatement();
-				ResultSet rs = st.executeQuery("select descripcion, idproducto from pizzaamericana.sabor_x_tipo_liquido")) {
-			while (rs.next()) {
-				String desc = rs.getString(1);
-				if (desc != null) {
-					saborLiquidoCentral.put(normalizar(desc), rs.getInt(2));
-				}
-			}
-		}
+		// 4. Sabores de liquidos (directos y alias homologacion_producto_pedidovirtual tipo T)
+		TraductorPlataformaHelper.cargarLiquidosHomologados(con, saborLiquidoCentral);
 	}
 
 	public static String normalizar(String t) {
-		if (t == null) return "";
-		String sinAcentos = java.text.Normalizer.normalize(t.trim(), java.text.Normalizer.Form.NFD)
-				.replaceAll("\\p{M}", "");
-		return sinAcentos.replaceAll("\\s+", " ").toLowerCase();
+		return TraductorPlataformaHelper.normalizar(t);
 	}
 
 	/**
@@ -175,11 +164,11 @@ public class TraductorRappi {
 			solicitud.domicilio.valor = costoEnvio;
 		}
 
-		// 2. Manejo de descuentos asumidos por la tienda
+		// 2. Manejo de descuentos segun modelo anterior (descuentoPedido)
 		if (descuentoPropio > 0) {
 			solicitud.descuentos = new MotorSolicitud.Descuentos();
 			solicitud.descuentos.descuentoManual = descuentoPropio;
-			solicitud.descuentos.motivoDescuento = "DESCUENTO ASUMIDO TIENDA RAPPI";
+			solicitud.descuentos.motivoDescuento = "DESCUENTO RAPPI";
 		}
 
 		if (detalleOrdenArray == null) {
@@ -295,20 +284,8 @@ public class TraductorRappi {
 				if (idGasCentral != null && idGasCentral > 0) {
 					Integer idGasPos = eqProducto.get(String.valueOf(idGasCentral));
 					if (idGasPos != null && idGasPos > 0) {
-						if (subPrecio > 0) {
-							// Bebida adicional pagada
-							MotorSolicitud.Linea lineaGas = new MotorSolicitud.Linea();
-							lineaGas.idproducto = idGasPos;
-							lineaGas.cantidad = cantidad;
-							solicitud.lineas.add(lineaGas);
-						} else {
-							// Bebida incluida en combo
-							MotorSolicitud.Seleccion sel = new MotorSolicitud.Seleccion();
-							sel.idproductoOpcion = idGasPos;
-							sel.mitad = 0;
-							sel.cantidad = 1.0;
-							linea.selecciones.add(sel);
-						}
+						TraductorPlataformaHelper.agregarBebidaEnLineaOPedido(
+								catalogo, solicitud, linea, idGasPos, cantidad, subPrecio);
 						continue;
 					}
 				}
