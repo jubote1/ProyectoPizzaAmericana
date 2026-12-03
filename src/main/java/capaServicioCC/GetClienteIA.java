@@ -56,7 +56,14 @@ public class GetClienteIA extends HttpServlet {
 		response.addHeader("Access-Control-Allow-Origin", "*");
 		try{
 			String tel = request.getParameter("telefono");
-			System.out.println(tel);
+			// Nadie sabe quien llama a este servicio: no lo invoca ninguna pantalla del
+			// repositorio. Hasta saberlo no se le puede exigir autenticacion sin romperle el
+			// trabajo a alguien, asi que primero se anota quien es. Se guarda la IP y el
+			// programa, NUNCA el telefono: solo cuantos digitos trae.
+			// Consultar con: select ip, user_agent, count(*) from log_uso_servicio
+			//                 where servicio='GetClienteIA' group by ip, user_agent;
+			utilidadesCC.RegistroUsoServicio.anotar("GetClienteIA", request,
+					utilidadesCC.RegistroUsoServicio.detalleTelefono(tel));
 			response.addHeader("Access-Control-Allow-Origin", "*");
 			response.setContentType("application/json");
 			ClienteCtrl ClienCtrl = new ClienteCtrl();
