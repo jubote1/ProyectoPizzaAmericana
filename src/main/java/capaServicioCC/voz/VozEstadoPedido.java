@@ -63,12 +63,12 @@ public class VozEstadoPedido extends HttpServlet {
 		final PrintWriter out = response.getWriter();
 
 		final String crudo = request.getParameter("telefono");
-		final String telefono = normalizarTelefono(crudo);
+		final String telefono = VozTelefono.normalizar(crudo);
 
 		utilidadesCC.RegistroUsoServicio.anotar("voz/estado-pedido", request,
 				utilidadesCC.RegistroUsoServicio.detalleTelefono(crudo));
 
-		if (telefono.length() != 10) {
+		if (!VozTelefono.esValido(telefono)) {
 			out.write(sobre(false, telefono, "El telefono debe tener 10 digitos.", null).toJSONString());
 			return;
 		}
@@ -218,27 +218,8 @@ public class VozEstadoPedido extends HttpServlet {
 		}
 	}
 
-	/**
-	 * El numero llega de la central como `0099` + `57` + 10 digitos. Se queda con los ultimos 10,
-	 * que es lo que hay en la base.
-	 */
-	private static String normalizarTelefono(final String crudo) {
-		if (crudo == null) {
-			return ("");
-		}
-		final StringBuilder digitos = new StringBuilder();
-		for (int i = 0; i < crudo.length(); i++) {
-			final char c = crudo.charAt(i);
-			if (Character.isDigit(c)) {
-				digitos.append(c);
-			}
-		}
-		final String soloDigitos = digitos.toString();
-		if (soloDigitos.length() <= 10) {
-			return (soloDigitos);
-		}
-		return (soloDigitos.substring(soloDigitos.length() - 10));
-	}
+	// La regla del telefono (quitarle el `0099` + `57` de la central y quedarse con los ultimos 10
+	// digitos) vive en VozTelefono, para que no haya dos copias que se puedan separar.
 
 	private static String texto(final Object valor) {
 		return ((valor == null) ? "" : valor.toString().trim());
