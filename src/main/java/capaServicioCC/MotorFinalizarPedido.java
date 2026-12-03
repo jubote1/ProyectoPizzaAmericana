@@ -90,29 +90,39 @@ public class MotorFinalizarPedido extends HttpServlet {
 			String origenRaw = root.has("origen") ? root.get("origen").getAsString() : "C";
 			String fuentePedido = root.has("fuentepedido") ? root.get("fuentepedido").getAsString() : "CC-NUEVO";
 
-			// El pedido queda a nombre de QUIEN LO TOMA: el usuario de la sesion HTTP.
-			// No se confía en valores anónimos quemados.
+			// QUIEN TOMA EL PEDIDO SALE DE LA SESION. DE NINGUN OTRO LADO.
+			//
+			// Antes habia dos caminos y se tomaba el primero que diera algo: la sesion, y si no,
+			// el campo "usuario" del cuerpo. El control estricto de mas abajo solo se disparaba
+			// cuando el usuario quedaba vacio, y como el segundo camino ya lo habia llenado con
+			// lo que viniera en el mensaje, NUNCA se disparaba. En la practica bastaba mandar
+			//
+			//     POST /api/motor/finalizar-pedido   (sin cookie, sin login)
+			//     { "usuario": "Pedro", ... }
+			//
+			// para despachar un pedido a la tienda a nombre de "Pedro". El campo del cuerpo ya no
+			// se lee: es un dato que manda quien llama y no prueba nada.
+			//
+			// Se exige sesion en TODOS los canales, no solo en los de pantalla. El unico que
+			// llama a este servicio hoy es la pantalla del motor (js/tomapedidospos.js), que
+			// tiene sesion abierta, asi que no cambia nada para ella. Cuando el agente de voz
+			// tenga que crear pedidos (fase 3) entra con su propio usuario, que es justo lo que
+			// pide el plan; mientras tanto nadie mas deberia estar despachando por aqui.
 			HttpSession sesionPedido = request.getSession(false);
 			Usuario usuarioSesion = (sesionPedido != null) ? (Usuario) sesionPedido.getAttribute("usuario") : null;
 			String usuario = null;
 			if (usuarioSesion != null && usuarioSesion.getNombreUsuario() != null
 					&& !usuarioSesion.getNombreUsuario().trim().isEmpty()) {
 				usuario = usuarioSesion.getNombreUsuario().trim();
-			} else if (root.has("usuario") && !root.get("usuario").getAsString().trim().isEmpty()
-					&& !"CONTACT".equalsIgnoreCase(root.get("usuario").getAsString().trim())) {
-				usuario = root.get("usuario").getAsString().trim();
 			}
 
-			// Control estricto de autenticación: Si el pedido proviene de la pantalla de Contact Center / POS,
-			// se exige obligatoriamente un asesor autenticado en sesión. No se permiten pedidos anónimos ni sin login.
-			if (usuario == null || usuario.trim().isEmpty() || "CONTACT".equalsIgnoreCase(usuario.trim())) {
-				boolean esCanalContactCenter = "C".equalsIgnoreCase(origenRaw) || "CC-NUEVO".equalsIgnoreCase(fuentePedido) || "POS".equalsIgnoreCase(origenRaw);
-				if (esCanalContactCenter) {
-					response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-					out.write("{\"exito\":false,\"mensaje\":\"Sesión no válida o expirada. Debe iniciar sesión en el sistema para despachar pedidos.\"}");
-					return;
-				}
-				usuario = "CONTACT";
+			if (usuario == null || "CONTACT".equalsIgnoreCase(usuario)) {
+				utilidadesCC.RegistroUsoServicio.anotar("MotorFinalizarPedido-RECHAZADO", request,
+						"origen=" + origenRaw + " fuente=" + fuentePedido + " traia_usuario="
+								+ (root.has("usuario") ? "si" : "no"));
+				response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+				out.write("{\"exito\":false,\"mensaje\":\"Sesión no válida o expirada. Debe iniciar sesión en el sistema para despachar pedidos.\"}");
+				return;
 			}
 
 			int idFormaPagoTienda = root.has("idFormaPagoTienda") ? root.get("idFormaPagoTienda").getAsInt() : 1;
