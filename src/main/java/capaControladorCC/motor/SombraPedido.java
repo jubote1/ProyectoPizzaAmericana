@@ -213,7 +213,52 @@ public class SombraPedido {
 				padre.selecciones.add(sel);
 			}
 		}
+		absorberBebidasEspecialesEnPadres(catalogo, s);
 		return s;
+	}
+
+	/**
+	 * Absorbe lineas sueltas de bebida especial (ej. 1.5L (ESP) a $6.000 o P400 (ESP) a $2.500)
+	 * dentro de la pregunta forzada de una pizza/combo del pedido cuando su precio coincide con la
+	 * columna configurada en la pregunta (tipicamente precio2) y difiere de precio1.
+	 */
+	private static void absorberBebidasEspecialesEnPadres(CatalogoPos catalogo, MotorSolicitud s) {
+		if (catalogo == null || s.lineas.size() < 2) {
+			return;
+		}
+		List<MotorSolicitud.Linea> absorbidas = new ArrayList<MotorSolicitud.Linea>();
+		for (MotorSolicitud.Linea ln : s.lineas) {
+			if (ln.valorReferencia == null || ln.valorReferencia <= 0
+					|| !ln.selecciones.isEmpty() || !ln.modificadores.isEmpty()) {
+				continue;
+			}
+			CatalogoPos.Producto prod = catalogo.productos.get(ln.idproducto);
+			if (prod == null) {
+				continue;
+			}
+			double unitario = ln.cantidad > 0 ? ln.valorReferencia / ln.cantidad : ln.valorReferencia;
+			if (Math.abs(prod.precio("precio1") - unitario) < 0.5) {
+				continue;
+			}
+			for (MotorSolicitud.Linea padre : s.lineas) {
+				if (padre == ln || absorbidas.contains(padre)) {
+					continue;
+				}
+				int idPreg = catalogo.preguntaConPrecio(padre.idproducto, ln.idproducto, unitario);
+				if (idPreg > 0) {
+					MotorSolicitud.Seleccion sel = new MotorSolicitud.Seleccion();
+					sel.idpregunta = idPreg;
+					sel.idproductoOpcion = ln.idproducto;
+					sel.cantidad = padre.cantidad > 0 ? ln.cantidad / padre.cantidad : ln.cantidad;
+					padre.selecciones.add(sel);
+					absorbidas.add(ln);
+					break;
+				}
+			}
+		}
+		if (!absorbidas.isEmpty()) {
+			s.lineas.removeAll(absorbidas);
+		}
 	}
 
 	/**

@@ -325,6 +325,21 @@ public class EnrutadorCanalesMotor {
 			final double totalLegacy,
 			final int idTipoPedido,
 			final List<DetallePedidoPixel> detPedPOS) {
+		auditarContactCenterParalelo(idPedidoCreado, idTienda, totalLegacy, idTipoPedido, detPedPOS, 0.0, "");
+	}
+
+	/**
+	 * Dispara la auditoria en sombra asincrona para pedidos tomados en Contact Center (Legacy C),
+	 * incluyendo el descuento aplicado en la finalizacion para comparar contra el modelo anterior.
+	 */
+	public static void auditarContactCenterParalelo(
+			final int idPedidoCreado,
+			final int idTienda,
+			final double totalLegacy,
+			final int idTipoPedido,
+			final List<DetallePedidoPixel> detPedPOS,
+			final double descuentoManual,
+			final String motivoDescuento) {
 
 		try {
 			EJECUTOR_ASINCRONO.execute(() -> {
@@ -383,6 +398,13 @@ public class EnrutadorCanalesMotor {
 
 					MotorSolicitud sol = SombraPedido.construirSolicitud(cat, "CONTACT", idTienda, idTipoPedido,
 							new Timestamp(System.currentTimeMillis()), lineas);
+					if (descuentoManual > 0) {
+						sol.descuentos = new MotorSolicitud.Descuentos();
+						sol.descuentos.descuentoManual = descuentoManual;
+						sol.descuentos.motivoDescuento = (motivoDescuento != null && !motivoDescuento.trim().isEmpty())
+								? motivoDescuento.trim()
+								: "DESCUENTO CONTACT";
+					}
 
 					registrarParaleloSincrono(con, "CONTACT", idPedidoCreado, "", idTienda,
 							totalLegacy, totalLegacy, sol);

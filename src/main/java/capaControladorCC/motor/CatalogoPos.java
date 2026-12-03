@@ -216,6 +216,31 @@ public class CatalogoPos {
 		return buscarHorario(horarios, horariosCanal, canal, idProducto);
 	}
 
+	/**
+	 * Busca la primera pregunta forzada de {@code idProductoPadre} que tenga a {@code idProductoOpcion}
+	 * como opcion con un precio coincidente con {@code precioEsperado}. Devuelve 0 si no coincide.
+	 */
+	public int preguntaConPrecio(int idProductoPadre, int idProductoOpcion, double precioEsperado) {
+		Producto padre = productos.get(idProductoPadre);
+		Producto opcion = productos.get(idProductoOpcion);
+		if (padre == null || padre.preguntas == null || opcion == null) {
+			return 0;
+		}
+		for (int idPreg : padre.preguntas) {
+			if (idPreg <= 0) {
+				continue;
+			}
+			Pregunta preg = preguntas.get(idPreg);
+			if (preg != null && preg.opciones != null && preg.opciones.containsKey(idProductoOpcion)) {
+				String col = preg.opciones.get(idProductoOpcion);
+				if (Math.abs(opcion.precio(col) - precioEsperado) < 0.5) {
+					return idPreg;
+				}
+			}
+		}
+		return 0;
+	}
+
 	private static Horario buscarHorario(Map<Integer, Horario> base, Map<String, Horario> porCanal, String canal,
 			int idProducto) {
 		if (canal != null && !canal.trim().isEmpty() && porCanal != null && !porCanal.isEmpty()) {

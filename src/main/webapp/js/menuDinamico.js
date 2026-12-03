@@ -25,6 +25,7 @@
 
 	function pintar(modulos) {
 		var crm = $('#opcion-crm');
+		var tieneDashboardMonitoreo = false;
 		$('#menu-dinamico-modulos > li.menu-dinamico-item').remove();
 		var items = [];
 		items.push($('<li class="nav-item active menu-dinamico-item"><a class="nav-link" href="http://www.pizzaamericana.co">Pagina Web<span class="sr-only">(current)</span></a></li>'));
@@ -39,6 +40,9 @@
 			var pantallas = modulo.pantallas || [];
 			var submodulos = modulo.submodulos || [];
 			for (var p = 0; p < pantallas.length; p++) {
+				if (pantallas[p].url_html === 'DashboardMonitoreo.html') {
+					tieneDashboardMonitoreo = true;
+				}
 				dropdown.append(enlace(pantallas[p]));
 			}
 			for (var s = 0; s < submodulos.length; s++) {
@@ -48,11 +52,19 @@
 				dropdown.append($('<h6 class="dropdown-header"></h6>').text(submodulos[s].nombre));
 				var pantallasSub = submodulos[s].pantallas || [];
 				for (var q = 0; q < pantallasSub.length; q++) {
+					if (pantallasSub[q].url_html === 'DashboardMonitoreo.html') {
+						tieneDashboardMonitoreo = true;
+					}
 					dropdown.append(enlace(pantallasSub[q]));
 				}
 			}
 			li.append(dropdown);
 			items.push(li);
+		}
+		if (tieneDashboardMonitoreo) {
+			$('#opcion-monitoreo').show();
+		} else {
+			$('#opcion-monitoreo').hide();
 		}
 		for (var i = 0; i < items.length; i++) {
 			if (crm.length > 0) {

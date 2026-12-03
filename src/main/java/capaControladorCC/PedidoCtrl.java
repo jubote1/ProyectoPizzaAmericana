@@ -788,12 +788,15 @@ public class PedidoCtrl {
 		String respuestaJson = listJSON.toJSONString();
 		PedidoDAO.actualizarJSONPedido(idpedido, respuestaJson, "");
 
-		// Auditoria en sombra Nuevo Motor para Contact Center (modo PARALELO)
-		try {
-			capaControladorCC.motor.EnrutadorCanalesMotor.auditarContactCenterParalelo(
-					idpedido, tienda.getIdTienda(), valortotal, pedidoPixel.getIdTipoPedido(), detPedPOS);
-		} catch (Throwable t) {
-			// Jamas bloquear la finalizacion del pedido
+		// Auditoria en sombra Nuevo Motor solo para pedidos propios de Contact Center (origen 'C')
+		if ("C".equalsIgnoreCase(pedidoPixel.getOrigen())) {
+			try {
+				capaControladorCC.motor.EnrutadorCanalesMotor.auditarContactCenterParalelo(
+						idpedido, tienda.getIdTienda(), valortotal, pedidoPixel.getIdTipoPedido(), detPedPOS,
+						descuento, motivoDescuento);
+			} catch (Throwable t) {
+				// Jamas bloquear la finalizacion del pedido
+			}
 		}
 
 		return (respuestaJson);
@@ -10780,7 +10783,7 @@ public class PedidoCtrl {
 					capaControladorCC.motor.EnrutadorCanalesMotor.auditarRappiParalelo(
 							detalleOrdenArray, jsonOrder, idTienda, idCliente, idTipoPedido,
 							pedidoProgramado, horaProgramado, idPedido, idOrdenComercio,
-							descuentoPropio, tarifaServicio, propina, marketPlace, valorTotalFinalizar);
+							descuentoPedido, tarifaServicio, propina, marketPlace, valorTotalFinalizar);
 				}
 			} catch (Throwable tParalelo) {
 				// No interrumpe jamas produccion
@@ -11411,7 +11414,7 @@ public class PedidoCtrl {
 						capaControladorCC.motor.EnrutadorCanalesMotor.auditarDidiParalelo(
 								detalleOrdenArray, jsonOrderInfo, idTienda, idCliente, idTipoPedido,
 								pedidoProgramado, horaProgramado, idPedido, idOrdenComercio.longValue(),
-								descuentoPropio, tipoDelivery, valorTotalFinalizar);
+								descuentoPedido, tipoDelivery, valorTotalFinalizar);
 					}
 				} catch (Throwable tParalelo) {
 					// No interrumpe jamas produccion

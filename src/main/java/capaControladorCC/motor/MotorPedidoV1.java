@@ -152,7 +152,8 @@ public class MotorPedidoV1 implements MotorPedido {
 				r.lineas.add(linea(d.id, 1, precio, 0, 0, "DOMICILIO"));
 			}
 
-			// 5. Aplicar descuentos y promociones
+			// 5. Calcular subtotal base antes de descuentos, aplicar descuentos y recalcular total final
+			r.recalcularTotales();
 			aplicarDescuentos(s, r, horaHHmm);
 
 			r.estado = MotorResultado.OK;
@@ -197,7 +198,7 @@ public class MotorPedidoV1 implements MotorPedido {
 				if (!dg.enHorario(horaHHmm)) {
 					continue;
 				}
-				if ("P".equalsIgnoreCase(dg.tipoDescuento) || "N".equalsIgnoreCase(dg.tipoDescuento)) {
+				if ("P".equalsIgnoreCase(dg.tipoDescuento)) {
 					for (MotorResultado.Linea ml : r.lineas) {
 						if (ml.refMaster == 0 && ml.idproducto == dg.idProducto) {
 							double base = ml.valorTotal + totalHijas(r, ml.ref);

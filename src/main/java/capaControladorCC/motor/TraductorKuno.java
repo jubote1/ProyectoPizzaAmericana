@@ -29,8 +29,11 @@ public class TraductorKuno {
 	private final Map<String, Integer> skus = new HashMap<String, Integer>();
 	private final Map<String, Integer> eqProducto = new HashMap<String, Integer>();
 	private final Map<String, Integer> eqEspecialidad = new HashMap<String, Integer>();
+	private final Map<Integer, Integer> espDirecta = new HashMap<Integer, Integer>();
 	private final Map<String, Integer> eqExcepcion = new HashMap<String, Integer>();
 	private final Map<Integer, Integer> eqSabor = new HashMap<Integer, Integer>();
+	private final Map<Integer, Integer> saborAProductoCentral = new HashMap<Integer, Integer>();
+	private final Map<String, Integer> saborLiquidoDirecto = new HashMap<String, Integer>();
 
 	public TraductorKuno(Connection con, CatalogoPos catalogo) throws Exception {
 		this.catalogo = catalogo;
@@ -58,6 +61,9 @@ public class TraductorKuno {
 					eqProducto.put(String.valueOf(rs.getInt(2)), pos);
 				} else if ("ESPECIALIDAD".equals(tipo)) {
 					eqEspecialidad.put(rs.getInt(2) + "|" + rs.getInt(3), pos);
+					if (!espDirecta.containsKey(rs.getInt(3))) {
+						espDirecta.put(rs.getInt(3), pos);
+					}
 				} else if ("EXCEPCION".equals(tipo)) {
 					eqExcepcion.put(rs.getInt(2) + "|" + rs.getInt(5), pos);
 				} else if ("SABOR".equals(tipo)) {
@@ -65,13 +71,25 @@ public class TraductorKuno {
 				}
 			}
 		}
+
+		try (Statement st = con.createStatement();
+				ResultSet rs = st.executeQuery(
+						"select idsabor_x_tipo_liquido, idproducto, idtipo_liquido from pizzaamericana.sabor_x_tipo_liquido")) {
+			while (rs.next()) {
+				int idSabor = rs.getInt(1);
+				int idProd = rs.getInt(2);
+				int idTipo = rs.getInt(3);
+				if (idProd > 0 && idTipo != 8) {
+					saborAProductoCentral.put(idSabor, idProd);
+				}
+			}
+		}
+
+		TraductorPlataformaHelper.cargarLiquidosHomologados(con, saborLiquidoDirecto);
 	}
 
 	public static String normalizar(String t) {
-		if (t == null) return "";
-		String sinAcentos = java.text.Normalizer.normalize(t.trim(), java.text.Normalizer.Form.NFD)
-				.replaceAll("\\p{M}", "");
-		return sinAcentos.replaceAll("\\s+", " ").toLowerCase();
+		return TraductorPlataformaHelper.normalizar(t);
 	}
 
 	/**
@@ -134,30 +152,61 @@ public class TraductorKuno {
 		} catch (Exception e) {
 		}
 
-		// 3. Mapear producto base
-		int idProductoCentral = obtenerIdCentral("P", sku);
-		int idProductoPos = 0;
-		if (idProductoCentral > 0 && eqProducto.containsKey(String.valueOf(idProductoCentral))) {
-			idProductoPos = eqProducto.get(String.valueOf(idProductoCentral));
-		}
+		JSONArray options = (JSONArray) item.get("options");
 
-		// Si no se encuentra directo por P, intentar como producto genérico o excepción
-		if (idProductoPos == 0) {
-			Integer idExc = skus.get("EX|" + normalizar(sku));
-			if (idExc == null) {
-				idExc = skus.get("X|" + normalizar(sku));
-			}
-			if (idExc != null && idExc > 0) {
-				for (Map.Entry<String, Integer> entry : eqExcepcion.entrySet()) {
-					if (entry.getKey().endsWith("|" + idExc)) {
-						idProductoPos = entry.getValue();
-						try {
-							String[] partes = entry.getKey().split("\\|");
-							idProductoCentral = Integer.parseInt(partes[0]);
-						} catch (Exception ignorada) {
-						}
+		// 3. Extraer tamaño de las opciones cuando el item padre representa especialidad (ej. PIZZA MITAD Y MITAD)
+		String tamanoPizza = "";
+		if (options != null) {
+			for (int j = 0; j < options.size(); j++) {
+				JSONObject opt = (JSONObject) options.get(j);
+				String optType = opt.get("type") != null ? opt.get("type").toString() : "";
+				String grp = opt.get("group_name") != null ? opt.get("group_name").toString() : "";
+				String grpNorm = normalizar(grp);
+				if ("size".equalsIgnoreCase(optType) || "tamano".equals(grpNorm) || "size".equals(grpNorm)) {
+					Object optNameObj = opt.get("name");
+					if (optNameObj != null) {
+						tamanoPizza = optNameObj.toString().trim();
 						break;
 					}
+				}
+			}
+		}
+
+		// 4. Mapear producto base y posible especialidad implicita en el item padre
+		int idProductoCentral = 0;
+		int idProductoPos = 0;
+		int idEspecialidadFija = 0;
+
+		Integer idExcItem = skus.get("EX|" + normalizar(sku));
+		if (idExcItem == null) {
+			idExcItem = skus.get("X|" + normalizar(sku));
+		}
+
+		if (!tamanoPizza.isEmpty() && idExcItem == null) {
+			idProductoCentral = obtenerIdCentral("P", tamanoPizza);
+			if (idProductoCentral > 0 && eqProducto.containsKey(String.valueOf(idProductoCentral))) {
+				idProductoPos = eqProducto.get(String.valueOf(idProductoCentral));
+			}
+			idEspecialidadFija = obtenerIdCentral("E", sku);
+		}
+
+		if (idProductoPos == 0) {
+			idProductoCentral = obtenerIdCentral("P", sku);
+			if (idProductoCentral > 0 && eqProducto.containsKey(String.valueOf(idProductoCentral))) {
+				idProductoPos = eqProducto.get(String.valueOf(idProductoCentral));
+			}
+		}
+
+		if (idProductoPos == 0 && idExcItem != null && idExcItem > 0) {
+			for (Map.Entry<String, Integer> entry : eqExcepcion.entrySet()) {
+				if (entry.getKey().endsWith("|" + idExcItem)) {
+					idProductoPos = entry.getValue();
+					try {
+						String[] partes = entry.getKey().split("\\|");
+						idProductoCentral = Integer.parseInt(partes[0]);
+					} catch (Exception ignorada) {
+					}
+					break;
 				}
 			}
 		}
@@ -171,76 +220,274 @@ public class TraductorKuno {
 		linea.idproducto = idProductoPos;
 		linea.cantidad = cantidad;
 
-		// 4. Procesar Opciones (sabores, mitades, bebidas, adiciones, etc.)
-		JSONArray options = (JSONArray) item.get("options");
+		if (idEspecialidadFija > 0) {
+			int idEspPos = resolverEspecialidadPos(idProductoCentral, idEspecialidadFija);
+			if (idEspPos > 0) {
+				MotorSolicitud.Seleccion sel = new MotorSolicitud.Seleccion();
+				sel.idproductoOpcion = idEspPos;
+				sel.mitad = 0;
+				sel.cantidad = 1.0;
+				linea.selecciones.add(sel);
+			}
+		}
+
+		// Contar opciones de sabor/mitad para repartir 1.0 (entera) o 0.5 (mitades)
+		int totalSabores = 0;
 		if (options != null) {
 			for (int j = 0; j < options.size(); j++) {
 				JSONObject opt = (JSONObject) options.get(j);
-				procesarOpcion(opt, linea, idProductoCentral, solicitud);
+				String gNorm = normalizar((String) opt.get("group_name"));
+				if (esGrupoSabor(gNorm)) {
+					totalSabores++;
+				}
+			}
+		}
+
+		// 5. Procesar Opciones (sabores, mitades, bebidas, adiciones, condimentos, ingredientes)
+		if (options != null) {
+			int[] indiceMitad = new int[] { 1 };
+			for (int j = 0; j < options.size(); j++) {
+				JSONObject opt = (JSONObject) options.get(j);
+				procesarOpcion(opt, linea, solicitud, idProductoCentral, sku, tamanoPizza, totalSabores, indiceMitad);
 			}
 		}
 
 		solicitud.lineas.add(linea);
 	}
 
-	private void procesarOpcion(JSONObject opt, MotorSolicitud.Linea linea, int idProductoBaseCentral, MotorSolicitud solicitud) {
-		String grupo = (String) opt.get("group_name");
-		String nombre = (String) opt.get("name");
-		if (nombre == null) return;
-		nombre = nombre.trim();
-		String grupoNorm = (grupo != null) ? normalizar(grupo) : "";
+	private boolean esGrupoSabor(String grupoNorm) {
+		return grupoNorm.contains("elige uno o dos sabor")
+				|| grupoNorm.contains("mitad y mitad")
+				|| grupoNorm.contains("elige la especialidad")
+				|| grupoNorm.contains("selecciona la especialidad");
+	}
 
-		// Ignorar selector de tamaño ya implícito en el producto base
-		if (grupoNorm.contains("tamano") || grupoNorm.contains("size")) {
+	private String limpiarGrupoIngredientes(String grupo) {
+		if (grupo == null) return "";
+		String g = grupo
+				.replace("Elige 1 ingrediente Primera Pizza", "Elige hasta 3 ingredientes")
+				.replace("Elige 1 ingrediente Segunda Pizza", "Elige hasta 3 ingredientes")
+				.replace("Elige 1 ingrediente Segunda Mitad", "Elige hasta 3 ingredientes")
+				.replace("Elige 1 ingrediente Primera Mitad", "Elige hasta 3 ingredientes")
+				.replace("Elige 1 ingrediente", "Elige hasta 3 ingredientes")
+				.replace("Elige hasta 2 ingredientes", "Elige hasta 3 ingredientes")
+				.replace("Elige hasta 3 ingredientes PZ", "Elige hasta 3 ingredientes")
+				.replace("Elige hasta 3 ingredientes MD", "Elige hasta 3 ingredientes")
+				.replace("Elige hasta 3 ingredientes GD", "Elige hasta 3 ingredientes")
+				.replace("Elige hasta 3 ingredientes XL", "Elige hasta 3 ingredientes");
+		return g;
+	}
+
+	private void procesarOpcion(
+			JSONObject opt,
+			MotorSolicitud.Linea linea,
+			MotorSolicitud solicitud,
+			int idProductoBaseCentral,
+			String skuItem,
+			String tamanoPizza,
+			int totalSabores,
+			int[] indiceMitad) {
+		String optType = opt.get("type") != null ? opt.get("type").toString() : "";
+		String grupo = opt.get("group_name") != null ? opt.get("group_name").toString().trim() : "";
+		String nombre = opt.get("name") != null ? opt.get("name").toString().trim() : "";
+		if (nombre.isEmpty()) {
+			return;
+		}
+		String grupoNorm = normalizar(grupo);
+
+		// Ignorar selector de tamaño ya aplicado al producto base
+		if ("size".equalsIgnoreCase(optType) || "tamano".equals(grupoNorm) || "size".equals(grupoNorm)) {
 			return;
 		}
 
-		// Determinar si es Mitad 1 o Mitad 2
-		int mitad = 0;
-		if (grupoNorm.contains("mitad 1") || grupoNorm.contains("primera mitad") || grupoNorm.contains("half 1")) {
-			mitad = 1;
-		} else if (grupoNorm.contains("mitad 2") || grupoNorm.contains("segunda mitad") || grupoNorm.contains("half 2")) {
-			mitad = 2;
+		double optPrice = 0.0;
+		try {
+			Object pObj = opt.get("price");
+			if (pObj instanceof Number) {
+				optPrice = ((Number) pObj).doubleValue();
+			}
+		} catch (Exception ignorada) {
+		}
+		double optQty = 1.0;
+		try {
+			Object qObj = opt.get("quantity");
+			if (qObj instanceof Number) {
+				optQty = ((Number) qObj).doubleValue();
+			}
+		} catch (Exception ignorada) {
 		}
 
-		// Buscar especialidad / sabor
-		int idEspCentral = obtenerIdCentral("E", nombre);
-		int idOpcionPos = 0;
+		String grupoLimpio = limpiarGrupoIngredientes(grupo);
+		String grupoLimpioNorm = normalizar(grupoLimpio);
 
-		if (idEspCentral > 0) {
-			String clave = idProductoBaseCentral + "|" + idEspCentral;
-			if (eqEspecialidad.containsKey(clave)) {
-				idOpcionPos = eqEspecialidad.get(clave);
-			} else {
-				// Buscar cualquier mapeo de esta especialidad
-				for (Map.Entry<String, Integer> entry : eqEspecialidad.entrySet()) {
-					if (entry.getKey().endsWith("|" + idEspCentral)) {
-						idOpcionPos = entry.getValue();
-						break;
-					}
-				}
+		// A. Sabores / especialidades / mitades
+		if (esGrupoSabor(grupoNorm)) {
+			int mitad = 0;
+			if (grupoNorm.contains("mitad 1") || grupoNorm.contains("primera mitad") || grupoNorm.contains("half 1")) {
+				mitad = 1;
+			} else if (grupoNorm.contains("mitad 2") || grupoNorm.contains("segunda mitad") || grupoNorm.contains("half 2")) {
+				mitad = 2;
+			} else if (totalSabores >= 2) {
+				mitad = indiceMitad[0] <= 2 ? indiceMitad[0] : 0;
+			}
+
+			int idEspCentral = obtenerIdCentral("E", skuItem + " " + nombre);
+			if (idEspCentral <= 0) idEspCentral = obtenerIdCentral("E", nombre);
+			if (idEspCentral <= 0) idEspCentral = obtenerIdCentral("E", "Mitad y Mitad " + nombre);
+			if (idEspCentral <= 0) idEspCentral = obtenerIdCentral("E", "PIZZA " + nombre);
+
+			int idEspPos = resolverEspecialidadPos(idProductoBaseCentral, idEspCentral);
+			if (idEspPos > 0) {
+				MotorSolicitud.Seleccion sel = new MotorSolicitud.Seleccion();
+				sel.idproductoOpcion = idEspPos;
+				sel.mitad = mitad;
+				sel.cantidad = (mitad > 0 || totalSabores >= 2) ? 0.5 : 1.0;
+				linea.selecciones.add(sel);
+				indiceMitad[0]++;
+				return;
 			}
 		}
 
-		// Si no es especialidad, probar como adición, sabor o bebida (P, T, A)
+		// B. Bebidas (usando regla de PedidoCtrl: grupo + nombre + tamano/PROMO, o alias T)
+		if (grupoNorm.contains("bebida")) {
+			String nomNorm = normalizar(nombre);
+			if (nomNorm.contains("no desea") || nomNorm.contains("sin bebida") || nomNorm.equals("ninguna")) {
+				return;
+			}
+			String sufijo = !tamanoPizza.isEmpty()
+					? tamanoPizza
+					: (normalizar(skuItem).contains("lasagna") ? "Pizzeta (4 porciones)" : "PROMO");
+			int idSabor = obtenerIdCentral("T", grupo + " " + nombre + " " + sufijo);
+			if (idSabor <= 0) idSabor = obtenerIdCentral("T", grupo + " " + nombre);
+			if (idSabor <= 0) idSabor = obtenerIdCentral("T", nombre);
+
+			int idGasCentral = 0;
+			if (idSabor > 0 && saborAProductoCentral.containsKey(idSabor)) {
+				idGasCentral = saborAProductoCentral.get(idSabor);
+			} else if (saborLiquidoDirecto.containsKey(normalizar(nombre))) {
+				idGasCentral = saborLiquidoDirecto.get(normalizar(nombre));
+			}
+
+			Integer idGasPos = idGasCentral > 0 ? eqProducto.get(String.valueOf(idGasCentral)) : null;
+			if (idGasPos != null && idGasPos > 0) {
+				TraductorPlataformaHelper.agregarBebidaEnLineaOPedido(
+						catalogo, solicitud, linea, idGasPos, linea.cantidad * optQty, optPrice);
+				return;
+			}
+		}
+
+		// C. Condimentos y Productos Adicionales
+		if (grupoNorm.contains("condimentos") || grupoNorm.contains("producto adicional")) {
+			int idCentral = obtenerIdCentral("P", grupo + " " + nombre);
+			if (idCentral <= 0) idCentral = obtenerIdCentral("P", nombre);
+			Integer idPos = idCentral > 0 ? eqProducto.get(String.valueOf(idCentral)) : null;
+			if (idPos != null && idPos > 0) {
+				if (grupoNorm.contains("condimentos")) {
+					MotorSolicitud.Modificador mod = new MotorSolicitud.Modificador();
+					mod.tipo = "CON";
+					mod.idproducto = idPos;
+					mod.cantidad = optQty;
+					mod.precio = optPrice > 0 ? optPrice : 0.0;
+					linea.modificadores.add(mod);
+				} else if (!esProductoIncluido(linea.idproducto, idPos)) {
+					if (optPrice > 0 && (catalogo == null || catalogo.preguntaConPrecio(linea.idproducto, idPos, optPrice) == 0)) {
+						MotorSolicitud.Linea lExtra = new MotorSolicitud.Linea();
+						lExtra.idproducto = idPos;
+						lExtra.cantidad = linea.cantidad * optQty;
+						solicitud.lineas.add(lExtra);
+					} else {
+						MotorSolicitud.Seleccion sel = new MotorSolicitud.Seleccion();
+						sel.idproductoOpcion = idPos;
+						sel.cantidad = optQty;
+						linea.selecciones.add(sel);
+					}
+				}
+				return;
+			}
+		}
+
+		// D. Adiciones pagadas ("Adicionar...")
+		if (grupoNorm.contains("adicionar")) {
+			int idAdiCentral = obtenerIdCentral("P", grupo + " " + nombre);
+			if (idAdiCentral <= 0) idAdiCentral = obtenerIdCentral("P", nombre);
+			Integer idAdiPos = idAdiCentral > 0 ? eqProducto.get(String.valueOf(idAdiCentral)) : null;
+			if (idAdiPos != null && idAdiPos > 0) {
+				MotorSolicitud.Seleccion sel = new MotorSolicitud.Seleccion();
+				sel.idproductoOpcion = idAdiPos;
+				sel.cantidad = optQty;
+				linea.selecciones.add(sel);
+				return;
+			}
+		}
+
+		// E. Ingredientes de Arma tu Pizza o Promos ("Elige hasta 3 ingredientes...")
+		if (grupoLimpioNorm.contains("elige hasta 3 ingredientes")) {
+			String skuNorm = normalizar(skuItem);
+			boolean esArmaTuPizza = skuNorm.contains("arma tu pizza");
+			String tam = !tamanoPizza.isEmpty()
+					? tamanoPizza
+					: (skuNorm.contains("super combo medianas") ? "Mediana (6 porciones)" : "Grande (8 porciones)");
+			int idIngCentral = obtenerIdCentral("P", grupoLimpio + " " + nombre + " " + tam);
+			if (idIngCentral <= 0) idIngCentral = obtenerIdCentral("P", nombre);
+			Integer idIngPos = idIngCentral > 0 ? eqProducto.get(String.valueOf(idIngCentral)) : null;
+			if (idIngPos != null && idIngPos > 0) {
+				MotorSolicitud.Modificador mod = new MotorSolicitud.Modificador();
+				mod.tipo = esArmaTuPizza ? "ARMA" : "CON";
+				mod.idproducto = idIngPos;
+				mod.cantidad = optQty;
+				mod.precio = esArmaTuPizza ? 0.0 : (optPrice > 0 ? optPrice : -1.0);
+				linea.modificadores.add(mod);
+				return;
+			}
+		}
+
+		// F. Fallback generico (especialidad, producto o liquido directo)
+		int idOpcionPos = resolverEspecialidadPos(idProductoBaseCentral, obtenerIdCentral("E", nombre));
 		if (idOpcionPos == 0) {
 			int idAdiCentral = obtenerIdCentral("P", nombre);
-			if (idAdiCentral == 0) idAdiCentral = obtenerIdCentral("T", nombre);
 			if (idAdiCentral == 0) idAdiCentral = obtenerIdCentral("A", nombre);
 			if (idAdiCentral > 0 && eqProducto.containsKey(String.valueOf(idAdiCentral))) {
 				idOpcionPos = eqProducto.get(String.valueOf(idAdiCentral));
 			}
 		}
-
 		if (idOpcionPos > 0) {
 			MotorSolicitud.Seleccion sel = new MotorSolicitud.Seleccion();
 			sel.idproductoOpcion = idOpcionPos;
-			sel.mitad = mitad;
-			sel.cantidad = (mitad > 0) ? 0.5 : 1.0;
+			sel.cantidad = optQty;
 			linea.selecciones.add(sel);
 		} else {
 			solicitud.avisosTraduccion.add("OPCION_NO_HOMOLOGADA: " + nombre + " (" + grupo + ")");
 		}
+	}
+
+	private boolean esProductoIncluido(int idProductoPadrePos, int idProductoHijoPos) {
+		if (catalogo == null || catalogo.incluidos == null) {
+			return false;
+		}
+		List<CatalogoPos.Incluido> inc = catalogo.incluidos.get(idProductoPadrePos);
+		if (inc == null) {
+			return false;
+		}
+		for (CatalogoPos.Incluido i : inc) {
+			if (i.idProductoQueSeAgrega == idProductoHijoPos) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private int resolverEspecialidadPos(int idProdCentral, int idEspCentral) {
+		if (idEspCentral <= 0) {
+			return 0;
+		}
+		String clave = idProdCentral + "|" + idEspCentral;
+		if (eqEspecialidad.containsKey(clave)) {
+			return eqEspecialidad.get(clave);
+		}
+		if (espDirecta.containsKey(idEspCentral)) {
+			return espDirecta.get(idEspCentral);
+		}
+		return 0;
 	}
 
 	private int obtenerIdCentral(String tipo, String texto) {
