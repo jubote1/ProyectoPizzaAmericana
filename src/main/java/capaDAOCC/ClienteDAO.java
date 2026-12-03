@@ -165,10 +165,33 @@ public class ClienteDAO {
 		Connection con1 = con.obtenerConexionBDPrincipal();
 		try
 		{
-			Statement stm = con1.createStatement();
-			String consulta = "select a.idcliente, b.nombre nombreTienda, a.idtienda, a.nombre, a.apellido, a.nombrecompania, a.direccion, a.zona, a.observacion, a.telefono, c.nombre nombremunicipio, a.latitud, a.longitud, a.distancia_tienda, a.memcode, a.idnomenclatura, a.num_nomencla1, a.num_nomencla2, a.num3, d.nomenclatura, a.activo, a.zona_tienda, a.telefono_celular, a.email, a.politica_datos, a.fecha_nacimiento, a.facturar_sin, a.email_facturacion, a.idtipopersona, a.identificacion from cliente a left outer join tienda b on a.idtienda = b.idtienda left outer join municipio c on a.idmunicipio = c.idmunicipio left outer join nomenclatura_direccion d on a.idnomenclatura = d.idnomenclatura where a.telefono = '"+ tel +"' and activo = 1 AND a.idcliente IN (SELECT z.idcliente  FROM pedido z, cliente y WHERE z.idcliente = y.idcliente AND z.fechapedido >= DATE_SUB(CURDATE(), INTERVAL 365 DAY) AND y.telefono = '"+ tel +"' GROUP BY z.idcliente) LIMIT 2";
+			// El telefono viaja como PARAMETRO, no pegado a la consulta. Antes entraba concatenado
+			// dos veces, y como GetClienteIA no exige autenticacion, cualquiera podia mandar SQL
+			// en lugar de un numero y sacar la base de clientes.
+			//
+			// El ORDER BY tampoco es un adorno: con LIMIT 2 y sin orden, la base devolvia DOS
+			// CUALESQUIERA de las direcciones. La descripcion del servicio dice que son las dos
+			// mas recientes y hasta hoy no era cierto. Se ordena por el ultimo pedido de cada
+			// registro, del mas reciente al mas viejo.
+			String consulta = "select a.idcliente, b.nombre nombreTienda, a.idtienda, a.nombre, a.apellido, a.nombrecompania, a.direccion, a.zona, a.observacion, a.telefono, c.nombre nombremunicipio, a.latitud, a.longitud, a.distancia_tienda, a.memcode, a.idnomenclatura, a.num_nomencla1, a.num_nomencla2, a.num3, d.nomenclatura, a.activo, a.zona_tienda, a.telefono_celular, a.email, a.politica_datos, a.fecha_nacimiento, a.facturar_sin, a.email_facturacion, a.idtipopersona, a.identificacion"
+					+ " from cliente a"
+					+ " left outer join tienda b on a.idtienda = b.idtienda"
+					+ " left outer join municipio c on a.idmunicipio = c.idmunicipio"
+					+ " left outer join nomenclatura_direccion d on a.idnomenclatura = d.idnomenclatura"
+					+ " join (SELECT z.idcliente, MAX(z.fechapedido) ultimo"
+					+ "         FROM pedido z, cliente y"
+					+ "        WHERE z.idcliente = y.idcliente"
+					+ "          AND z.fechapedido >= DATE_SUB(CURDATE(), INTERVAL 365 DAY)"
+					+ "          AND y.telefono = ?"
+					+ "        GROUP BY z.idcliente) u on u.idcliente = a.idcliente"
+					+ " where a.telefono = ? and a.activo = 1"
+					+ " order by u.ultimo desc, a.idcliente desc"
+					+ " LIMIT 2";
 			logger.info(consulta);
-			ResultSet rs = stm.executeQuery(consulta);
+			PreparedStatement stm = con1.prepareStatement(consulta);
+			stm.setString(1, (tel == null) ? "" : tel.trim());
+			stm.setString(2, (tel == null) ? "" : tel.trim());
+			ResultSet rs = stm.executeQuery();
 			int idcliente;
 			String nombreTienda;
 			String nombreCliente;
