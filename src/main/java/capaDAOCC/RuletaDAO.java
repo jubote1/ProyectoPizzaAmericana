@@ -251,7 +251,15 @@ public class RuletaDAO {
                 + " LEFT JOIN ruleta_oferta ro ON ro.idopcion = r.idopcion AND ro.activo = 'S'"
                 + " LEFT JOIN oferta f ON f.idoferta = ro.idoferta"
                 + " LEFT JOIN oferta_cliente oc ON oc.idofertacliente = r.idofertacliente"
+                // Las marcas por IP + navegador NO cuentan mientras esa regla este
+                // apagada: la pagina web le pega al central desde una sola IP y marca
+                // a clientes normales. Se filtra aqui, ademas del interruptor, porque
+                // un vigilante sin actualizar en el servidor las sigue creando.
                 + " LEFT JOIN premio_sospechoso s ON s.idresultado = r.idresultado"
+                + "   AND (s.regla <> '" + PremioSospechosoDAO.REGLA_NAVEGADOR + "'"
+                + "     OR EXISTS (SELECT 1 FROM general.parametros g"
+                + "                 WHERE g.valorparametro = 'VIGILANTEENCUESTA_NAVEGADOR'"
+                + "                   AND g.valortexto = 'S'))"
                 // Se elige UN pedido y se une por llave primaria, para que la fila
                 // no se pueda multiplicar. Usa el indice numposheader.
                 + " LEFT JOIN pedido p ON p.idpedido = ("
@@ -355,9 +363,10 @@ public class RuletaDAO {
             return "SIN OFERTA";
         }
         // El premio salio de una encuesta que el vigilante marco como llenada en
-        // masa. A PROPOSITO NO SE BLOQUEA: sigue siendo dispersable y la decision
-        // es de quien oprime el boton, que para eso ve el motivo al lado. Es la
-        // diferencia con BLOQUEADO POR REVISAR, que si impide entregarlo.
+        // masa. A PROPOSITO NO SE BLOQUEA: sigue siendo dispersable -confirmandolo
+        // aparte, ver RuletaCtrl.dispersarPremios- y la decision es de quien oprime
+        // el boton, que para eso ve el motivo al lado. Es la diferencia con
+        // BLOQUEADO POR REVISAR, que si impide entregarlo.
         //
         // Se decidio asi porque la dispersion ya es manual -o sea que la marca
         // alcanza a un humano antes de que se mueva la plata- y porque hay casos

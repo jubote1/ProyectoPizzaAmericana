@@ -90,7 +90,8 @@ public class DispersarPremiosRuleta extends HttpServlet {
 			if ("REENVIAR".equalsIgnoreCase(texto(request.getParameter("accion")))) {
 				out.write(ruletaCtrl.reenviarCorreos(fechaDesde, fechaHasta, usuario));
 			} else {
-				out.write(ruletaCtrl.dispersarPremios(fechaDesde, fechaHasta, usuario));
+				out.write(ruletaCtrl.dispersarPremios(fechaDesde, fechaHasta, usuario,
+						"S".equalsIgnoreCase(texto(request.getParameter("incluirsospechosos")))));
 			}
 
 		} catch (final Exception e) {
