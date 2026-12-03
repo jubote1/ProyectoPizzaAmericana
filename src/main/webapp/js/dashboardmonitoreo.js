@@ -99,6 +99,17 @@ var DashboardMonitoreo = (function () {
             },
             error: function (xhr, status, error) {
                 console.error("Error al obtener datos del DashboardMonitoreo:", status, error);
+                if (xhr && xhr.status === 401) {
+                    $('#lblUltimaActualizacion').html('<i class="fas fa-lock text-danger mr-1"></i> Sesion requerida');
+                    location.href = server + "Index.html";
+                    return;
+                }
+                if (xhr && xhr.status === 403) {
+                    if (timerRefresh) clearInterval(timerRefresh);
+                    $('#lblUltimaActualizacion').html('<i class="fas fa-ban text-danger mr-1"></i> Acceso restringido');
+                    $('#bodyTiendas').html('<tr><td colspan="10" class="text-center text-danger py-4"><i class="fas fa-ban mr-2"></i>No tiene permiso para acceder al Dashboard de Monitoreo.</td></tr>');
+                    return;
+                }
                 $('#lblUltimaActualizacion').html('<i class="fas fa-exclamation-triangle text-danger mr-1"></i> Error al conectar');
             },
             complete: function () {

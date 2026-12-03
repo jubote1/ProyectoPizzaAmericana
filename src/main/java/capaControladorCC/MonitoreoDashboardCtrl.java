@@ -21,6 +21,7 @@ import com.google.gson.Gson;
 
 import capaDAOCC.TiempoPedidoDAO;
 import capaDAOCC.TiendaDAO;
+import capaDAOCC.UsuarioRolDAO;
 import capaModeloCC.MonitoreoDashboardItem;
 import capaModeloCC.MonitoreoDashboardResponse;
 import capaModeloCC.MonitoreoTienda;
@@ -37,8 +38,32 @@ public class MonitoreoDashboardCtrl {
     private static volatile String cachedJson = null;
     private static volatile long cachedAtMs = 0L;
 
+    private static final String ROL_MONITOREO = "Monitoreo Operativo";
+    private static final String ROL_SUPERADMIN = "Superadministrador";
+
     private final Gson gson = new Gson();
     private final JSONParser parser = new JSONParser();
+
+    /**
+     * Verifica si el usuario tiene acceso al Dashboard de Monitoreo en Vivo
+     * (solo roles Monitoreo Operativo o Superadministrador).
+     */
+    public static boolean puedeVer(final int idUsuario) {
+        if (idUsuario <= 0) {
+            return false;
+        }
+        final ArrayList<String> roles = UsuarioRolDAO.listarNombresRolPorUsuario(idUsuario);
+        if (roles == null) {
+            return false;
+        }
+        for (int i = 0; i < roles.size(); i++) {
+            final String rol = roles.get(i);
+            if (ROL_MONITOREO.equalsIgnoreCase(rol) || ROL_SUPERADMIN.equalsIgnoreCase(rol)) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     public String obtenerDashboardCompleto() {
         return obtenerDashboardCompleto(false);
