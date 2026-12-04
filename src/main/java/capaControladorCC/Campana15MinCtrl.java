@@ -181,6 +181,34 @@ public class Campana15MinCtrl {
 		return (respuesta.toJSONString());
 	}
 
+	/** El POS reporta que un administrador volvio a prender la campana hoy en la tienda. */
+	public String reactivarTienda(int idTienda, String fecha) {
+		Campana15MinTiendaDesactivadaDAO.eliminarDeHoy(idTienda, fecha);
+		JSONObject respuesta = new JSONObject();
+		respuesta.put("respuesta", "OK");
+		return (respuesta.toJSONString());
+	}
+
+	/** Monitoreo en vivo por tienda hoy (prendido vs apagado + pedidos 15 min hoy). */
+	public String obtenerMonitoreoTiendasHoy() {
+		JSONArray lista = new JSONArray();
+		for (Campana15MinTiendaDesactivadaDAO.MonitoreoTienda m : Campana15MinTiendaDesactivadaDAO.obtenerMonitoreoHoy()) {
+			JSONObject fila = new JSONObject();
+			fila.put("idtienda", m.idTienda);
+			fila.put("tienda", m.nombreTienda);
+			fila.put("desactivada", m.desactivadaHoy);
+			fila.put("estado", m.desactivadaHoy ? "APAGADO" : "PRENDIDO");
+			fila.put("motivo", m.motivo);
+			fila.put("usuarioautoriza", m.usuarioAutoriza);
+			fila.put("usuariodesactiva", m.usuarioDesactiva);
+			fila.put("fechahoradesactivacion", m.fechaHoraDesactivacion);
+			fila.put("pedidoshoy", m.pedidosHoy);
+			fila.put("ultimopedidohoy", m.ultimoPedidoHoy);
+			lista.add(fila);
+		}
+		return (lista.toJSONString());
+	}
+
 	/** Tiendas desactivadas hoy, para la pantalla de configuracion. */
 	public String obtenerTiendasDesactivadasHoy() {
 		JSONArray lista = new JSONArray();

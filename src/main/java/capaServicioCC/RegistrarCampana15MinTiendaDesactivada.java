@@ -43,10 +43,15 @@ public class RegistrarCampana15MinTiendaDesactivada extends HttpServlet {
 		try {
 			int idTienda = Integer.parseInt(request.getParameter("idtienda"));
 			String fecha = request.getParameter("fecha");
+			String accion = request.getParameter("accion");
+			final Campana15MinCtrl ctrl = new Campana15MinCtrl();
+			if ("reactivar".equalsIgnoreCase(accion)) {
+				out.write(ctrl.reactivarTienda(idTienda, fecha));
+				return;
+			}
 			String motivo = request.getParameter("motivo");
 			String usuarioAutoriza = request.getParameter("usuarioautoriza");
 			String usuarioDesactiva = request.getParameter("usuariodesactiva");
-			final Campana15MinCtrl ctrl = new Campana15MinCtrl();
 			out.write(ctrl.registrarTiendaDesactivada(idTienda, fecha, motivo, usuarioAutoriza, usuarioDesactiva));
 		} catch (Exception e) {
 			out.write("{\"respuesta\":\"NOK\"}");

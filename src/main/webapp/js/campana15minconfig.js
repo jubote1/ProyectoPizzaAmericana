@@ -183,17 +183,50 @@ function guardarHorario()
     });
 }
 
+var monitoreoTiendasCache = [];
+
 function cargarTiendasDesactivadas()
 {
-    $.getJSON(server + 'CRUDCampana15MinConfig?idoperacion=5', function(datos)
+    $.getJSON(server + 'CRUDCampana15MinConfig?idoperacion=6', function(datos)
     {
-        pintarTiendasDesactivadas(datos || []);
+        monitoreoTiendasCache = datos || [];
+        pintarMonitoreoTiendas();
     });
 }
 
-function pintarTiendasDesactivadas(datos)
+function pintarMonitoreoTiendas()
 {
-    if(datos.length === 0)
+    var datos = monitoreoTiendasCache || [];
+    var prendidas = 0;
+    var apagadas = 0;
+    var pedidosHoy = 0;
+    for(var j = 0; j < datos.length; j++)
+    {
+        if(datos[j].desactivada)
+        {
+            apagadas++;
+        }
+        else
+        {
+            prendidas++;
+        }
+        pedidosHoy += (parseInt(datos[j].pedidoshoy, 10) || 0);
+    }
+    $('#cntPrendidas').text(prendidas);
+    $('#cntApagadas').text(apagadas);
+    $('#cntPedidos15Hoy').text(pedidosHoy);
+
+    var soloApagadas = $('#soloApagadas').is(':checked');
+    var filtrados = [];
+    for(var k = 0; k < datos.length; k++)
+    {
+        if(!soloApagadas || datos[k].desactivada)
+        {
+            filtrados.push(datos[k]);
+        }
+    }
+
+    if(filtrados.length === 0)
     {
         $('#tablaDesactivadas tbody').html('');
         $('#sinDesactivadas').show();
@@ -201,15 +234,22 @@ function pintarTiendasDesactivadas(datos)
     }
     $('#sinDesactivadas').hide();
     var filas = '';
-    for(var i = 0; i < datos.length; i++)
+    for(var i = 0; i < filtrados.length; i++)
     {
-        var d = datos[i];
-        filas += '<tr>'
-            + '<td>' + escaparTexto(d.tienda) + '</td>'
-            + '<td>' + escaparTexto(d.motivo) + '</td>'
-            + '<td>' + escaparTexto(d.usuarioautoriza) + '</td>'
-            + '<td>' + escaparTexto(d.usuariodesactiva) + '</td>'
-            + '<td>' + escaparTexto(d.fechahora) + '</td>'
+        var d = filtrados[i];
+        var badge = d.desactivada
+            ? '<span class="label label-danger">APAGADO</span>'
+            : '<span class="label label-success">PRENDIDO</span>';
+        var filaClass = d.desactivada ? ' class="danger"' : '';
+        var pedTxt = (d.pedidoshoy > 0) ? ('<strong>' + d.pedidoshoy + '</strong>') : '0';
+        filas += '<tr' + filaClass + '>'
+            + '<td><strong>' + escaparTexto(d.tienda) + '</strong></td>'
+            + '<td>' + badge + '</td>'
+            + '<td>' + pedTxt + '</td>'
+            + '<td>' + escaparTexto(d.ultimopedidohoy || '—') + '</td>'
+            + '<td>' + escaparTexto(d.motivo || '—') + '</td>'
+            + '<td>' + escaparTexto(d.usuarioautoriza || '—') + '</td>'
+            + '<td>' + escaparTexto(d.fechahoradesactivacion || '—') + '</td>'
             + '</tr>';
     }
     $('#tablaDesactivadas tbody').html(filas);

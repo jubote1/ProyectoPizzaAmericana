@@ -45,6 +45,28 @@ public class Campana15MinTiendaDesactivadaDAO {
 		}
 	}
 
+	/** Elimina la desactivacion de hoy cuando la tienda vuelve a prender la campana el mismo dia. */
+	public static void eliminarDeHoy(int idTienda, String fecha) {
+		Logger logger = Logger.getLogger("log_file");
+		ConexionBaseDatos con = new ConexionBaseDatos();
+		Connection con1 = con.obtenerConexionBDPrincipal();
+		try {
+			PreparedStatement pst = con1.prepareStatement(
+					"delete from campana_15min_tienda_desactivada_dia where idtienda = ? and fecha = ?");
+			pst.setInt(1, idTienda);
+			pst.setString(2, fecha);
+			pst.executeUpdate();
+			pst.close();
+			con1.close();
+		} catch (Exception e) {
+			logger.error("eliminarDeHoy: " + e.toString());
+			try {
+				con1.close();
+			} catch (Exception e1) {
+			}
+		}
+	}
+
 	public static class Desactivacion {
 		public int idTienda = 0;
 
@@ -59,6 +81,78 @@ public class Campana15MinTiendaDesactivadaDAO {
 		public String usuarioDesactiva = "";
 
 		public String fechaHora = "";
+	}
+
+	public static class MonitoreoTienda {
+		public int idTienda = 0;
+
+		public String nombreTienda = "";
+
+		public boolean desactivadaHoy = false;
+
+		public String motivo = "";
+
+		public String usuarioAutoriza = "";
+
+		public String usuarioDesactiva = "";
+
+		public String fechaHoraDesactivacion = "";
+
+		public int pedidosHoy = 0;
+
+		public String ultimoPedidoHoy = "";
+	}
+
+	/** Monitoreo en vivo de todas las tiendas activas: prendido/apagado hoy y pedidos 15 min de hoy. */
+	public static ArrayList<MonitoreoTienda> obtenerMonitoreoHoy() {
+		Logger logger = Logger.getLogger("log_file");
+		ConexionBaseDatos con = new ConexionBaseDatos();
+		Connection con1 = con.obtenerConexionBDPrincipal();
+		ArrayList<MonitoreoTienda> lista = new ArrayList<>();
+		try {
+			String sql = "select t.idtienda, t.nombre,"
+					+ " d.motivo, d.usuario_autoriza, d.usuario_desactiva, d.fecha_hora as fecha_hora_desact,"
+					+ " coalesce(ap.pedidos_hoy, 0) as pedidos_hoy,"
+					+ " coalesce(ap.ultimo_pedido, '') as ultimo_pedido"
+					+ " from tienda t"
+					+ " left join campana_15min_tienda_desactivada_dia d"
+					+ "   on d.idtienda = t.idtienda and d.fecha = curdate()"
+					+ " left join ("
+					+ "   select idtienda, count(*) as pedidos_hoy, max(fecha_hora_inicio) as ultimo_pedido"
+					+ "   from campana_15min_aplicado"
+					+ "   where date(fecha_hora_inicio) = curdate()"
+					+ "   group by idtienda"
+					+ " ) ap on ap.idtienda = t.idtienda"
+					+ " where coalesce(t.funcional, 'S') = 'S' and upper(coalesce(t.nombre, '')) not like '%BODEGA%'"
+					+ " order by t.nombre";
+			PreparedStatement pst = con1.prepareStatement(sql);
+			ResultSet rs = pst.executeQuery();
+			while (rs.next()) {
+				MonitoreoTienda m = new MonitoreoTienda();
+				m.idTienda = rs.getInt("idtienda");
+				m.nombreTienda = rs.getString("nombre") == null ? "" : rs.getString("nombre");
+				String fhDesact = rs.getString("fecha_hora_desact");
+				String mot = rs.getString("motivo");
+				m.desactivadaHoy = (fhDesact != null || mot != null);
+				m.motivo = mot == null ? "" : mot;
+				m.usuarioAutoriza = rs.getString("usuario_autoriza") == null ? "" : rs.getString("usuario_autoriza");
+				m.usuarioDesactiva = rs.getString("usuario_desactiva") == null ? "" : rs.getString("usuario_desactiva");
+				m.fechaHoraDesactivacion = fhDesact == null ? "" : fhDesact;
+				m.pedidosHoy = rs.getInt("pedidos_hoy");
+				m.ultimoPedidoHoy = rs.getString("ultimo_pedido") == null ? "" : rs.getString("ultimo_pedido");
+				lista.add(m);
+			}
+			rs.close();
+			pst.close();
+			con1.close();
+		} catch (Exception e) {
+			logger.error("obtenerMonitoreoHoy: " + e.toString());
+			try {
+				con1.close();
+			} catch (Exception e1) {
+			}
+		}
+		return (lista);
 	}
 
 	/** Para la pantalla central de visibilidad: que tiendas estan desactivadas hoy. */

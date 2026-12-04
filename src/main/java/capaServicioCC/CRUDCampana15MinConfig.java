@@ -90,6 +90,8 @@ public class CRUDCampana15MinConfig extends HttpServlet {
 				out.write(ctrl.obtenerConfiguraciones());
 			} else if (operacion == 5) {
 				out.write(ctrl.obtenerTiendasDesactivadasHoy());
+			} else if (operacion == 6) {
+				out.write(ctrl.obtenerMonitoreoTiendasHoy());
 			} else {
 				out.write("[]");
 			}
