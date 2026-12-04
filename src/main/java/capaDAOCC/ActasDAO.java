@@ -13,6 +13,7 @@ import org.apache.log4j.Logger;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import capaSeguridad.FirebaseAuthHelper.AuthContext;
 import conexionCC.ConexionBaseDatos;
 
 /**
@@ -134,9 +135,34 @@ public class ActasDAO {
         return lista;
     }
 
+    private static boolean usuarioPuedeVerActa(int idEmpleadoCrea, Integer idUsuarioWebCrea,
+                                               Integer idEmpleadoOwner, String creadoPor, AuthContext auth) {
+        if (auth == null) return false;
+        if (auth.esAdminOGestionHumana) return true;
+
+        if (auth.idUsuarioWeb > 0 && idUsuarioWebCrea != null && idUsuarioWebCrea == auth.idUsuarioWeb) {
+            return true;
+        }
+        if (auth.idEmpleado > 0 && idEmpleadoOwner != null && idEmpleadoOwner == auth.idEmpleado) {
+            return true;
+        }
+        String cp = creadoPor != null ? creadoPor.trim().toLowerCase() : "";
+        if (!cp.isEmpty() && auth.refs != null && auth.refs.contains(cp)) {
+            return true;
+        }
+        if (idUsuarioWebCrea == null && idEmpleadoOwner == null && cp.isEmpty()
+                && auth.idEmpleado > 0 && idEmpleadoCrea == auth.idEmpleado) {
+            return true;
+        }
+        return false;
+    }
+
     public static JSONArray listarActas(String fechaInicio, String fechaFin, Integer idTipoActa,
-                                        Integer idTienda, String estado, Integer idEmpleado) {
+                                        Integer idTienda, String estado, Integer idEmpleado, AuthContext auth) {
         JSONArray lista = new JSONArray();
+        if (auth == null) {
+            return lista;
+        }
         Map<Integer, String> tiendasMap = obtenerMapaTiendas();
         ConexionBaseDatos con = new ConexionBaseDatos();
 
@@ -163,6 +189,34 @@ public class ActasDAO {
         );
 
         java.util.List<Object> params = new java.util.ArrayList<>();
+        if (!auth.esAdminOGestionHumana) {
+            java.util.List<String> orParts = new java.util.ArrayList<>();
+            if (auth.idUsuarioWeb > 0) {
+                orParts.add("r.idusuario_web_crea = ?");
+                params.add(auth.idUsuarioWeb);
+            }
+            if (auth.idEmpleado > 0) {
+                orParts.add("r.idempleado_owner = ?");
+                params.add(auth.idEmpleado);
+                orParts.add("(r.idusuario_web_crea IS NULL AND r.idempleado_owner IS NULL AND r.creado_por IS NULL AND r.idempleado_crea = ?)");
+                params.add(auth.idEmpleado);
+            }
+            if (auth.refs != null && !auth.refs.isEmpty()) {
+                StringBuilder ph = new StringBuilder();
+                int idxRef = 0;
+                for (String ref : auth.refs) {
+                    if (idxRef++ > 0) ph.append(", ");
+                    ph.append("?");
+                    params.add(ref);
+                }
+                orParts.add("LOWER(r.creado_por) IN (" + ph + ")");
+            }
+            if (orParts.isEmpty()) {
+                sql.append(" AND 1=0 ");
+            } else {
+                sql.append(" AND (").append(String.join(" OR ", orParts)).append(") ");
+            }
+        }
         if (fechaInicio != null && !fechaInicio.isEmpty() && fechaFin != null && !fechaFin.isEmpty()) {
             sql.append(" AND r.fecha_acta BETWEEN ? AND ? ");
             params.add(fechaInicio);
@@ -180,7 +234,7 @@ public class ActasDAO {
             sql.append(" AND r.estado = ? ");
             params.add(estado);
         }
-        if (idEmpleado != null && idEmpleado > 0) {
+        if (auth.esAdminOGestionHumana && idEmpleado != null && idEmpleado > 0) {
             sql.append(" AND (r.idempleado_colaborador = ? OR r.idempleado_crea = ?) ");
             params.add(idEmpleado);
             params.add(idEmpleado);
@@ -234,11 +288,16 @@ public class ActasDAO {
         return lista;
     }
 
-    public static JSONObject obtenerDetalleActa(int idActa) {
+    public static JSONObject obtenerDetalleActa(int idActa, AuthContext auth) {
+        if (auth == null) {
+            throw new SecurityException("Sesión no autorizada.");
+        }
         Map<Integer, String> tiendasMap = obtenerMapaTiendas();
         ConexionBaseDatos con = new ConexionBaseDatos();
 
-        String sql = "SELECT r.idacta, r.idtipoacta, r.numero_acta, r.idempleado_crea, r.idempleado_colaborador, "
+        String sql = "SELECT r.idacta, r.idtipoacta, r.numero_acta, r.idempleado_crea, "
+                   + "r.idusuario_web_crea, r.idempleado_owner, COALESCE(r.creado_por, '') AS creado_por, "
+                   + "r.idempleado_colaborador, "
                    + "r.idtienda, COALESCE(r.lugar, '') AS lugar, r.fecha_acta, "
                    + "TIME_FORMAT(r.hora_inicio, '%H:%i') AS hora_inicio, "
                    + "TIME_FORMAT(r.hora_fin, '%H:%i') AS hora_fin, "
@@ -264,6 +323,16 @@ public class ActasDAO {
             try (ResultSet rs = ps.executeQuery()) {
                 if (!rs.next()) {
                     return null;
+                }
+                int empCrea = rs.getInt("idempleado_crea");
+                int uwRaw = rs.getInt("idusuario_web_crea");
+                Integer uwObj = rs.wasNull() ? null : uwRaw;
+                int eoRaw = rs.getInt("idempleado_owner");
+                Integer eoObj = rs.wasNull() ? null : eoRaw;
+                String cpStr = rs.getString("creado_por");
+
+                if (!usuarioPuedeVerActa(empCrea, uwObj, eoObj, cpStr, auth)) {
+                    throw new SecurityException("No tiene permiso para consultar esta acta confidencial.");
                 }
                 JSONObject acta = new JSONObject();
                 acta.put("idacta", rs.getInt("idacta"));
@@ -360,13 +429,18 @@ public class ActasDAO {
                 acta.put("firmas", firmas);
                 return acta;
             }
+        } catch (SecurityException se) {
+            throw se;
         } catch (Exception e) {
             logger.error("Error obtenerDetalleActa: " + e.getMessage());
         }
         return null;
     }
 
-    public static JSONObject guardarActa(JSONObject payload) throws Exception {
+    public static JSONObject guardarActa(JSONObject payload, AuthContext auth) throws Exception {
+        if (auth == null) {
+            throw new SecurityException("Sesión no autorizada.");
+        }
         ConexionBaseDatos con = new ConexionBaseDatos();
         Connection c = con.obtenerConexionBDGeneral();
         if (c == null) {
@@ -380,6 +454,9 @@ public class ActasDAO {
             int idTipoActa = payload.optInt("idtipoacta", 0);
             Integer numeroActa = null;
             int idEmpleadoCrea = payload.optInt("idempleado_crea", 0);
+            if (idEmpleadoCrea <= 0 && auth.idEmpleado > 0) {
+                idEmpleadoCrea = auth.idEmpleado;
+            }
             Integer idColab = payload.isNull("idempleado_colaborador") || payload.optInt("idempleado_colaborador", 0) == 0
                     ? null : payload.optInt("idempleado_colaborador");
             Integer idTienda = payload.isNull("idtienda") || "".equals(payload.optString("idtienda", ""))
@@ -399,11 +476,23 @@ public class ActasDAO {
             if (datos == null) datos = new JSONObject();
 
             if (idActa > 0) {
-                try (PreparedStatement ps = c.prepareStatement("SELECT idtipoacta, numero_acta FROM acta_registro WHERE idacta = ?")) {
+                try (PreparedStatement ps = c.prepareStatement(
+                        "SELECT idtipoacta, numero_acta, idempleado_crea, idusuario_web_crea, idempleado_owner, COALESCE(creado_por, '') AS creado_por "
+                      + "FROM acta_registro WHERE idacta = ?")) {
                     ps.setInt(1, idActa);
                     try (ResultSet rs = ps.executeQuery()) {
                         if (!rs.next()) {
                             throw new Exception("El acta a editar no existe.");
+                        }
+                        int empCrea = rs.getInt("idempleado_crea");
+                        int uwRaw = rs.getInt("idusuario_web_crea");
+                        Integer uwObj = rs.wasNull() ? null : uwRaw;
+                        int eoRaw = rs.getInt("idempleado_owner");
+                        Integer eoObj = rs.wasNull() ? null : eoRaw;
+                        String cpStr = rs.getString("creado_por");
+
+                        if (!usuarioPuedeVerActa(empCrea, uwObj, eoObj, cpStr, auth)) {
+                            throw new SecurityException("No tiene permiso para modificar esta acta confidencial.");
                         }
                         idTipoActa = rs.getInt("idtipoacta");
                         int n = rs.getInt("numero_acta");
@@ -453,24 +542,29 @@ public class ActasDAO {
                     }
                 }
 
-                String ins = "INSERT INTO acta_registro (idtipoacta, numero_acta, idempleado_crea, idempleado_colaborador, "
-                           + "idtienda, lugar, fecha_acta, hora_inicio, hora_fin, subtipo, asunto, datos_json, estado, origen) "
-                           + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                String ins = "INSERT INTO acta_registro (idtipoacta, numero_acta, idempleado_crea, "
+                           + "idusuario_web_crea, idempleado_owner, creado_por, "
+                           + "idempleado_colaborador, idtienda, lugar, fecha_acta, hora_inicio, hora_fin, "
+                           + "subtipo, asunto, datos_json, estado, origen) "
+                           + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
                 try (PreparedStatement ps = c.prepareStatement(ins, Statement.RETURN_GENERATED_KEYS)) {
                     ps.setInt(1, idTipoActa);
                     if (numeroActa != null) ps.setInt(2, numeroActa); else ps.setNull(2, Types.INTEGER);
                     ps.setInt(3, idEmpleadoCrea);
-                    if (idColab != null) ps.setInt(4, idColab); else ps.setNull(4, Types.INTEGER);
-                    if (idTienda != null) ps.setInt(5, idTienda); else ps.setNull(5, Types.INTEGER);
-                    ps.setString(6, lugar);
-                    ps.setString(7, fechaActa);
-                    if (!horaInicio.isEmpty()) ps.setString(8, horaInicio); else ps.setNull(8, Types.TIME);
-                    if (!horaFin.isEmpty()) ps.setString(9, horaFin); else ps.setNull(9, Types.TIME);
-                    if (!subtipo.isEmpty()) ps.setString(10, subtipo); else ps.setNull(10, Types.VARCHAR);
-                    ps.setString(11, asunto);
-                    ps.setString(12, datos.toString());
-                    ps.setString(13, estado);
-                    ps.setString(14, origen);
+                    if (auth.idUsuarioWeb > 0) ps.setInt(4, auth.idUsuarioWeb); else ps.setNull(4, Types.INTEGER);
+                    if (auth.idEmpleado > 0) ps.setInt(5, auth.idEmpleado); else ps.setNull(5, Types.INTEGER);
+                    ps.setString(6, auth.email);
+                    if (idColab != null) ps.setInt(7, idColab); else ps.setNull(7, Types.INTEGER);
+                    if (idTienda != null) ps.setInt(8, idTienda); else ps.setNull(8, Types.INTEGER);
+                    ps.setString(9, lugar);
+                    ps.setString(10, fechaActa);
+                    if (!horaInicio.isEmpty()) ps.setString(11, horaInicio); else ps.setNull(11, Types.TIME);
+                    if (!horaFin.isEmpty()) ps.setString(12, horaFin); else ps.setNull(12, Types.TIME);
+                    if (!subtipo.isEmpty()) ps.setString(13, subtipo); else ps.setNull(13, Types.VARCHAR);
+                    ps.setString(14, asunto);
+                    ps.setString(15, datos.toString());
+                    ps.setString(16, estado);
+                    ps.setString(17, origen);
                     ps.executeUpdate();
                     try (ResultSet gk = ps.getGeneratedKeys()) {
                         if (gk.next()) idActa = gk.getInt(1);
