@@ -299,9 +299,10 @@ public class FirebaseAuthHelper {
                     try (PreparedStatement ps = c.prepareStatement(
                             "SELECT id, email FROM general.empleado "
                           + "WHERE TRIM(nombre) = ? OR LOWER(email) = ? "
-                          + "ORDER BY (activo = '1') DESC, (es_empleado = '1') DESC LIMIT 1")) {
+                          + "ORDER BY (TRIM(nombre) = ?) DESC, (activo = '1') DESC, (es_empleado = '1') DESC LIMIT 1")) {
                         ps.setString(1, documento);
                         ps.setString(2, cleanEmail);
+                        ps.setString(3, documento);
                         try (ResultSet rs = ps.executeQuery()) {
                             if (rs.next()) {
                                 idEmpleado = rs.getInt("id");
