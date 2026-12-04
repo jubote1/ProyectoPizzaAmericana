@@ -12,11 +12,13 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
 import capaControladorCC.ActasCtrl;
+import capaSeguridad.FirebaseAuthHelper;
+import capaSeguridad.FirebaseAuthHelper.AuthContext;
 
 /**
  * Crea o actualiza (edita/agrega firmas/actualiza compromisos) un acta digital desde AppOperaciones.
  * Ruta: /ProyectoPizzaAmericana/GuardarActaAPP
- * Metodo: POST con cuerpo JSON UTF-8.
+ * Requiere Bearer token valido de Firebase Auth y valida propiedad del acta en ediciones.
  */
 @WebServlet("/GuardarActaAPP")
 public class GuardarActaAPP extends HttpServlet {
@@ -25,9 +27,18 @@ public class GuardarActaAPP extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
         response.addHeader("Access-Control-Allow-Origin", "*");
+        response.addHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
         request.setCharacterEncoding("UTF-8");
         response.setContentType("application/json; charset=UTF-8");
         response.setCharacterEncoding("UTF-8");
+
+        PrintWriter out = response.getWriter();
+        AuthContext auth = FirebaseAuthHelper.authenticate(request);
+        if (auth == null) {
+            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+            out.write("{\"status\":\"error\",\"message\":\"Sesión no válida o expirada. Vuelve a iniciar sesión.\"}");
+            return;
+        }
 
         StringBuilder jsonBuffer = new StringBuilder();
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(request.getInputStream(), "UTF-8"))) {
@@ -37,14 +48,18 @@ public class GuardarActaAPP extends HttpServlet {
             }
         } catch (Exception e) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            response.getWriter().write("{\"status\":\"error\",\"message\":\"Error leyendo el JSON.\"}");
+            out.write("{\"status\":\"error\",\"message\":\"Error leyendo el JSON.\"}");
             return;
         }
 
         ActasCtrl ctrl = new ActasCtrl();
-        String respuesta = ctrl.guardarActa(jsonBuffer.toString());
-        PrintWriter out = response.getWriter();
-        out.write(respuesta);
+        try {
+            String respuesta = ctrl.guardarActa(jsonBuffer.toString(), auth);
+            out.write(respuesta);
+        } catch (SecurityException se) {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            out.write("{\"status\":\"error\",\"message\":\"" + se.getMessage().replace("\"", "'") + "\"}");
+        }
     }
 
     @Override
@@ -52,5 +67,13 @@ public class GuardarActaAPP extends HttpServlet {
         response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         response.setContentType("application/json; charset=UTF-8");
         response.getWriter().write("{\"status\":\"error\",\"message\":\"Use POST con cuerpo JSON.\"}");
+    }
+
+    @Override
+    protected void doOptions(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
+        response.addHeader("Access-Control-Allow-Origin", "*");
+        response.addHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+        response.addHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+        response.setStatus(HttpServletResponse.SC_OK);
     }
 }
