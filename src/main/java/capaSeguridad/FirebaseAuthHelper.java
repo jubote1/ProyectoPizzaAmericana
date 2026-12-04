@@ -52,7 +52,14 @@ public class FirebaseAuthHelper {
     private static final String FIRESTORE_BASE_URL =
             "https://firestore.googleapis.com/v1/projects/" + FIREBASE_PROJECT_ID + "/databases/(default)/documents";
 
-    private static final Set<String> ROLES_ACCESO_TOTAL = new HashSet<>(Arrays.asList(
+    private static final Set<String> ROLES_ADMIN_EXACTO = new HashSet<>(Arrays.asList(
+            "administrador",
+            "administrador del sistema",
+            "superadministrador",
+            "superadmin"
+    ));
+
+    private static final Set<String> ROLES_ACCESO_TOTAL_FALLBACK = new HashSet<>(Arrays.asList(
             "administrador",
             "administrador del sistema",
             "superadministrador",
@@ -88,19 +95,24 @@ public class FirebaseAuthHelper {
         public final int idEmpleado;
         public final int idUsuarioWeb;
         public final String username;
+        public final boolean esAdmin;
         public final boolean esAdminOGestionHumana;
         public final Set<String> refs;
+        public final Set<String> modulos;
 
         public AuthContext(String uid, String email, String documento, int idEmpleado,
-                           int idUsuarioWeb, String username, boolean esAdminOGestionHumana, Set<String> refs) {
+                           int idUsuarioWeb, String username, boolean esAdmin,
+                           boolean esAdminOGestionHumana, Set<String> refs, Set<String> modulos) {
             this.uid = uid;
             this.email = email;
             this.documento = documento;
             this.idEmpleado = idEmpleado;
             this.idUsuarioWeb = idUsuarioWeb;
             this.username = username;
+            this.esAdmin = esAdmin;
             this.esAdminOGestionHumana = esAdminOGestionHumana;
             this.refs = refs;
+            this.modulos = modulos;
         }
     }
 
@@ -111,8 +123,12 @@ public class FirebaseAuthHelper {
         return norm.toLowerCase().trim().replaceAll("\\s+", " ");
     }
 
+    public static boolean esRolAdminExacto(String rol) {
+        return ROLES_ADMIN_EXACTO.contains(normalizarRol(rol));
+    }
+
     public static boolean esRolPrivilegiado(String rol) {
-        return ROLES_ACCESO_TOTAL.contains(normalizarRol(rol));
+        return ROLES_ACCESO_TOTAL_FALLBACK.contains(normalizarRol(rol));
     }
 
     /**
@@ -286,11 +302,13 @@ public class FirebaseAuthHelper {
             logger.warn("Firestore Usuario lookup aviso (" + cleanEmail + "): " + e.getMessage());
         }
 
-        // 2. Resolver empleado en BD general + grupos/superuser en BD permisos
+        // 2. Resolver empleado por cedula (prioridad) + grupos/superuser/modulos granulares en BD permisos
         int idEmpleado = 0;
         int idUsuarioWeb = 0;
         String username = "";
-        boolean privByMysql = false;
+        boolean isSuperUser = false;
+        boolean esAdminMysql = false;
+        Set<String> modulos = new HashSet<>();
 
         ConexionBaseDatos con = new ConexionBaseDatos();
         try (Connection c = con.obtenerConexionBDGeneral()) {
@@ -333,14 +351,19 @@ public class FirebaseAuthHelper {
                       + "FROM permisos.usuario_user u "
                       + "LEFT JOIN permisos.usuario_user_groups ug ON ug.user_id = u.id "
                       + "LEFT JOIN permisos.auth_group g ON g.id = ug.group_id "
-                      + "WHERE u.is_active = 1 AND (LOWER(u.email) = ? OR (? > 0 AND u.idempleado = ?))")) {
-                    ps.setString(1, cleanEmail);
+                      + "WHERE u.is_active = 1 AND ((? > 0 AND u.idempleado = ?) OR LOWER(u.email) = ?) "
+                      + "ORDER BY (u.idempleado = ?) DESC, u.id ASC")) {
+                    ps.setInt(1, idEmpleado);
                     ps.setInt(2, idEmpleado);
-                    ps.setInt(3, idEmpleado);
+                    ps.setString(3, cleanEmail);
+                    ps.setInt(4, idEmpleado);
                     try (ResultSet rs = ps.executeQuery()) {
                         while (rs.next()) {
+                            int uidRow = rs.getInt("id");
                             if (idUsuarioWeb == 0) {
-                                idUsuarioWeb = rs.getInt("id");
+                                idUsuarioWeb = uidRow;
+                            } else if (uidRow != idUsuarioWeb) {
+                                break;
                             }
                             String un = rs.getString("username");
                             if (un != null && !un.trim().isEmpty()) {
@@ -352,11 +375,31 @@ public class FirebaseAuthHelper {
                                 refs.add(ue.trim().toLowerCase());
                             }
                             if (rs.getInt("is_superuser") == 1) {
-                                privByMysql = true;
+                                isSuperUser = true;
                             }
                             String grp = rs.getString("grupo");
-                            if (grp != null && esRolPrivilegiado(grp)) {
-                                privByMysql = true;
+                            if (grp != null && esRolAdminExacto(grp)) {
+                                esAdminMysql = true;
+                            }
+                        }
+                    }
+                }
+
+                if (idUsuarioWeb > 0) {
+                    String sqlMods = "SELECT DISTINCT m.codigo FROM permisos.usuario_modulo m "
+                                   + "LEFT JOIN permisos.usuario_user_modulos um ON um.modulo_id = m.id AND um.user_id = ? "
+                                   + "LEFT JOIN permisos.usuario_grupo_modulos gm ON gm.modulo_id = m.id "
+                                   + "LEFT JOIN permisos.usuario_user_groups ug ON ug.group_id = gm.group_id AND ug.user_id = ? "
+                                   + "WHERE um.id IS NOT NULL OR ug.id IS NOT NULL";
+                    try (PreparedStatement psM = c.prepareStatement(sqlMods)) {
+                        psM.setInt(1, idUsuarioWeb);
+                        psM.setInt(2, idUsuarioWeb);
+                        try (ResultSet rsM = psM.executeQuery()) {
+                            while (rsM.next()) {
+                                String cod = rsM.getString("codigo");
+                                if (cod != null && !cod.trim().isEmpty()) {
+                                    modulos.add(cod.trim());
+                                }
                             }
                         }
                     }
@@ -366,6 +409,14 @@ public class FirebaseAuthHelper {
             logger.error("Error resolviendo usuario en BD permisos/general: " + e.getMessage());
         }
 
+        // Unica fuente de verdad cuando existe usuario en MySQL permisos:
+        // Admin/Superuser o permiso granular explicito 'actas_ver_todas'.
+        // Solo si el usuario aun no tiene cuenta en ReportesG (idUsuarioWeb == 0) usa fallback de Firestore.
+        boolean esAdminFinal = isSuperUser || esAdminMysql || (idUsuarioWeb == 0 && privByFirestore);
+        boolean puedeVerTodasActas = (idUsuarioWeb > 0)
+                ? (isSuperUser || esAdminMysql || modulos.contains("actas_ver_todas"))
+                : privByFirestore;
+
         return new AuthContext(
                 uid,
                 cleanEmail,
@@ -373,8 +424,10 @@ public class FirebaseAuthHelper {
                 idEmpleado,
                 idUsuarioWeb,
                 username,
-                privByFirestore || privByMysql,
-                refs
+                esAdminFinal,
+                puedeVerTodasActas,
+                refs,
+                modulos
         );
     }
 
