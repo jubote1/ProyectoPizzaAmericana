@@ -469,22 +469,19 @@ public class FirebaseAuthHelper {
                             }
                         }
                     } else {
-                        String sqlMods = "SELECT DISTINCT m.codigo, m.categoria FROM permisos.usuario_modulo m "
-                                       + "LEFT JOIN permisos.usuario_user_modulos um ON um.modulo_id = m.id AND um.user_id = ? "
-                                       + "LEFT JOIN permisos.usuario_grupo_modulos gm ON gm.modulo_id = m.id "
-                                       + "LEFT JOIN permisos.usuario_user_groups ug ON ug.group_id = gm.group_id AND ug.user_id = ? "
-                                       + "WHERE um.id IS NOT NULL OR ug.id IS NOT NULL";
+                        String sqlMods = "SELECT DISTINCT m.codigo, m.plataforma FROM permisos.usuario_modulo m "
+                                       + "INNER JOIN permisos.usuario_user_modulos um ON um.modulo_id = m.id "
+                                       + "WHERE um.user_id = ?";
                         try (PreparedStatement psM = c.prepareStatement(sqlMods)) {
                             psM.setInt(1, idUsuarioWeb);
-                            psM.setInt(2, idUsuarioWeb);
                             try (ResultSet rsM = psM.executeQuery()) {
                                 while (rsM.next()) {
                                     String cod = rsM.getString("codigo");
-                                    String cat = rsM.getString("categoria");
+                                    String plat = rsM.getString("plataforma");
                                     if (cod != null && !cod.trim().isEmpty()) {
                                         modulos.add(cod.trim());
                                     }
-                                    if (cat != null && "App Operaciones".equalsIgnoreCase(cat.trim())) {
+                                    if (plat != null && "APP".equalsIgnoreCase(plat.trim())) {
                                         tieneConfigAppMysql = true;
                                     }
                                 }
