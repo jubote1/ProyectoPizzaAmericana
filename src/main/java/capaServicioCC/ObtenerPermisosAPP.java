@@ -41,12 +41,15 @@ public class ObtenerPermisosAPP extends HttpServlet {
 
         JSONObject res = new JSONObject();
         res.put("status", "success");
+        res.put("autorizado", auth.autorizado);
+        res.put("usuario_inactivo", auth.usuarioInactivo);
         res.put("documento", auth.documento != null ? auth.documento : "");
         res.put("idempleado", auth.idEmpleado);
         res.put("idusuario_web", auth.idUsuarioWeb);
         res.put("username", auth.username != null ? auth.username : "");
         res.put("es_admin", auth.esAdmin);
         res.put("puede_ver_todas_actas", auth.esAdminOGestionHumana);
+        res.put("tiene_config_app_mysql", auth.tieneConfigAppMysql);
 
         JSONArray arr = new JSONArray();
         if (auth.modulos != null) {
@@ -55,6 +58,14 @@ public class ObtenerPermisosAPP extends HttpServlet {
             }
         }
         res.put("modulos", arr);
+
+        JSONArray legacyArr = new JSONArray();
+        if (!auth.esAdmin && !auth.tieneConfigAppMysql && auth.legacyFirestorePermisos != null) {
+            for (String lp : auth.legacyFirestorePermisos) {
+                legacyArr.put(lp);
+            }
+        }
+        res.put("legacy_permisos", legacyArr);
         out.write(res.toString());
     }
 
