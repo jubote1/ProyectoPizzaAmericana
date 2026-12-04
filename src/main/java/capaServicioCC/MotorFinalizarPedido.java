@@ -390,7 +390,7 @@ public class MotorFinalizarPedido extends HttpServlet {
 			boolean esFormaPagoVirtual = false;
 			String nombreFormaPago = "";
 			if (idFormaPagoTienda > 0) {
-				String sqlCheckFP = "select virtual, nombre from pizzaamericana.forma_pago where idforma_pago = ?";
+				String sqlCheckFP = "select fp.`virtual`, fp.nombre from pizzaamericana.forma_pago fp where fp.idforma_pago = ?";
 				try (PreparedStatement psFP = con.prepareStatement(sqlCheckFP)) {
 					psFP.setInt(1, idFormaPagoTienda);
 					try (ResultSet rsFP = psFP.executeQuery()) {
@@ -407,10 +407,18 @@ public class MotorFinalizarPedido extends HttpServlet {
 									return;
 								}
 							}
+						} else {
+							response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+							out.write("{\"exito\":false,\"mensaje\":\"La forma de pago seleccionada (#" + idFormaPagoTienda
+									+ ") no existe en la base de datos.\"}");
+							return;
 						}
 					}
 				} catch (Exception exFPCheck) {
-					System.err.println("Advertencia verificando parámetro virtual de forma_pago: " + exFPCheck.getMessage());
+					System.err.println("ERROR verificando parámetro virtual de forma_pago (" + idFormaPagoTienda + "): " + exFPCheck.getMessage());
+					response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+					out.write("{\"exito\":false,\"mensaje\":\"No fue posible validar la forma de pago en la base de datos. Por seguridad el pedido no fue despachado.\"}");
+					return;
 				}
 			}
 

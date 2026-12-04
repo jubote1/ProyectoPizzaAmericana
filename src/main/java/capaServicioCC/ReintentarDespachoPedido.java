@@ -156,12 +156,26 @@ public class ReintentarDespachoPedido extends HttpServlet {
 			int numposheader = 0;
 			int idTiendaBD = 0;
 			int idClienteBD = 0;
+			int idEstadoPedidoBD = 0;
+			int idTipoPedidoBD = 1;
 			double totalNetoBD = 0.0;
+			double descuentoBD = 0.0;
 			String usuarioPedidoBD = "";
 			double tiempoPedidoBD = 30.0;
+			String programadoBD = "N";
+			String horaProgramadoBD = "";
+			String origenBD = "C";
+			String fuentePedidoBD = "";
+			String fechaPagoVirtualBD = null;
+			String esVirtualBD = "N";
 
-			String sqlVerif = "SELECT enviadopixel, numposheader, idtienda, idcliente, total_neto, usuariopedido, tiempopedido "
-					+ "FROM pizzaamericana.pedido WHERE idpedido = ?";
+			String sqlVerif = "SELECT p.enviadopixel, p.numposheader, p.idtienda, p.idcliente, p.idestadopedido, p.idtipopedido, "
+					+ "       p.total_neto, p.descuento, p.usuariopedido, p.tiempopedido, p.programado, p.hora_programado, "
+					+ "       p.origen, p.fuentepedido, p.fechapagovirtual, IFNULL(fp.`virtual`, 'N') AS fp_virtual "
+					+ "FROM pizzaamericana.pedido p "
+					+ "LEFT JOIN pizzaamericana.pedido_forma_pago pfp ON pfp.idpedido = p.idpedido "
+					+ "LEFT JOIN pizzaamericana.forma_pago fp ON fp.idforma_pago = pfp.idforma_pago "
+					+ "WHERE p.idpedido = ? LIMIT 1";
 			try (PreparedStatement psVer = con.prepareStatement(sqlVerif)) {
 				psVer.setInt(1, idPedido);
 				try (ResultSet rsVer = psVer.executeQuery()) {
@@ -170,15 +184,32 @@ public class ReintentarDespachoPedido extends HttpServlet {
 						numposheader = rsVer.getInt("numposheader");
 						idTiendaBD = rsVer.getInt("idtienda");
 						idClienteBD = rsVer.getInt("idcliente");
+						idEstadoPedidoBD = rsVer.getInt("idestadopedido");
+						idTipoPedidoBD = rsVer.getInt("idtipopedido");
 						totalNetoBD = rsVer.getDouble("total_neto");
+						descuentoBD = rsVer.getDouble("descuento");
 						usuarioPedidoBD = rsVer.getString("usuariopedido");
 						tiempoPedidoBD = rsVer.getDouble("tiempopedido");
+						programadoBD = rsVer.getString("programado");
+						horaProgramadoBD = rsVer.getString("hora_programado");
+						origenBD = rsVer.getString("origen");
+						fuentePedidoBD = rsVer.getString("fuentepedido");
+						fechaPagoVirtualBD = rsVer.getString("fechapagovirtual");
+						esVirtualBD = rsVer.getString("fp_virtual");
 					} else {
 						response.setStatus(HttpServletResponse.SC_NOT_FOUND);
 						out.write("{\"exito\":false,\"mensaje\":\"Pedido #" + idPedido + " no encontrado en el sistema Central\"}");
 						return;
 					}
 				}
+			}
+
+			// Bloquear despacho si es Pago Virtual y aún no tiene pago confirmado
+			if ((enviadopixel == 2 || "S".equalsIgnoreCase(esVirtualBD))
+					&& (fechaPagoVirtualBD == null || fechaPagoVirtualBD.trim().isEmpty())) {
+				response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+				out.write("{\"exito\":false,\"mensaje\":\"El pedido #" + idPedido + " tiene Pago Virtual y aún no registra pago confirmado en Wompi. Debe esperar a que el cliente realice el pago (se enviará automáticamente) o gestionarlo desde Monitoreo de Pagos Virtuales.\"}");
+				return;
 			}
 
 			// Si ya fue enviado previamente a la tienda, evitar duplicar comanda
@@ -254,11 +285,22 @@ public class ReintentarDespachoPedido extends HttpServlet {
 				solicitud = new MotorSolicitud();
 				solicitud.contexto = new MotorSolicitud.Contexto();
 				solicitud.contexto.idtienda = idTiendaEfectiva;
-				solicitud.contexto.idtipopedido = 1;
+				solicitud.contexto.idtipopedido = idTipoPedidoBD > 0 ? idTipoPedidoBD : 1;
+				solicitud.contexto.programado = "S".equalsIgnoreCase(programadoBD);
+				solicitud.contexto.horaProgramado = horaProgramadoBD != null ? horaProgramadoBD : "";
 			}
 
 			if (res == null) {
 				res = reconstruirResultadoMotorDesdeBD(con, idPedido, idPedidoPos);
+				if (res != null && descuentoBD > 0 && res.descuento <= 0) {
+					res.descuento = descuentoBD;
+				}
+			}
+
+			if (payloadObj == null && fuentePedidoBD != null && !fuentePedidoBD.trim().isEmpty()) {
+				origenDespacho = (origenBD != null && !origenBD.trim().isEmpty() && !"C".equalsIgnoreCase(origenBD.trim()))
+						? origenBD.trim()
+						: fuentePedidoBD.trim();
 			}
 
 			if (res == null || res.lineas == null || res.lineas.isEmpty()) {

@@ -3302,8 +3302,9 @@ function abrirModalConfirmacionPedido() {
 
     // 7. Pago y Devuelta
     var formaPagoId = parseInt($("#formaPagoSelect").val()) || 1;
+    var esVirtualConfirm = esFormaPagoVirtual(formaPagoId);
     var formaPagoNom = $("#formaPagoSelect option:selected").text();
-    if (esFormaPagoVirtual(formaPagoId)) {
+    if (esVirtualConfirm) {
         formaPagoNom += " [Habeas Data OK ✓]";
     }
     $("#txtModalFormaPago").text(formaPagoNom);
@@ -3319,6 +3320,20 @@ function abrirModalConfirmacionPedido() {
         $("#txtModalDevuelta").text("$ " + formatearPesos(dev));
     } else {
         $("#filaModalEfectivoDevuelta").hide();
+    }
+
+    if (esVirtualConfirm) {
+        $("#avisoModalPagoVirtual").show();
+        $("#btnDespacharPedidoDefinitivo")
+            .removeClass("btn-success").addClass("btn-warning text-dark")
+            .prop("disabled", false)
+            .html("<i class='fas fa-link mr-2'></i>Confirmar y Enviar Link de Pago");
+    } else {
+        $("#avisoModalPagoVirtual").hide();
+        $("#btnDespacharPedidoDefinitivo")
+            .removeClass("btn-warning text-dark").addClass("btn-success")
+            .prop("disabled", false)
+            .html("<i class='fas fa-paper-plane mr-2'></i>Confirmar y Despachar a Tienda");
     }
 
     $("#modalConfirmarPedido").modal("show");
@@ -3386,7 +3401,12 @@ function ejecutarDespachoTiendaDefinitivo() {
         }
     }
 
-    $("#btnDespacharPedidoDefinitivo").prop("disabled", true).html("<i class='fas fa-spinner fa-spin mr-2'></i>Despachando a Tienda...");
+    var esVirtualEnvio = esFormaPagoVirtual(idFormaPago);
+    $("#btnDespacharPedidoDefinitivo").prop("disabled", true).html(
+        esVirtualEnvio
+            ? "<i class='fas fa-spinner fa-spin mr-2'></i>Generando Link de Pago Wompi..."
+            : "<i class='fas fa-spinner fa-spin mr-2'></i>Despachando a Tienda..."
+    );
 
     var payload = {
         idTienda: idTienda,

@@ -646,6 +646,11 @@ public class PedidoCtrl {
 		// Capturamos el parámetro de para que POS irá el destino del pedido, con base
 		// en esto se formará la información para enviar
 		int pos = tienda.getPos();
+		String jsonMotorNuevo = generarJsonMotorNuevoSiAplica(idpedido, idcliente, tiempopedido, descuento,
+				motivoDescuento, tienda, "");
+		if (jsonMotorNuevo != null) {
+			return jsonMotorNuevo;
+		}
 		// Validamos si el Pos es igual a 2 el envío será para PIXEL, en caso contrario
 		// será para POS Pizza Americana
 		InsertarPedidoPixel pedidoPixel = new InsertarPedidoPixel();
@@ -878,6 +883,13 @@ public class PedidoCtrl {
 		// Capturamos el parámetro de para que POS irá el destino del pedido, con base
 		// en esto se formará la información para enviar
 		int pos = tienda.getPos();
+		if (enviarTienda) {
+			String jsonMotorNuevo = generarJsonMotorNuevoSiAplica(idpedido, idcliente, tiempoPedido, 0,
+					"DESCUENTOS-GENERALES-DIARIOS", tienda, userReenvio);
+			if (jsonMotorNuevo != null) {
+				return jsonMotorNuevo;
+			}
+		}
 		// Validamos si el Pos es igual a 2 el envío será para PIXEL, en caso contrario
 		// será para POS Pizza Americana
 		InsertarPedidoPixel pedidoPixel = new InsertarPedidoPixel();
@@ -1004,6 +1016,35 @@ public class PedidoCtrl {
 		String respuestaJson = listJSON.toJSONString();
 		PedidoDAO.actualizarJSONPedido(idpedido, respuestaJson, userReenvio);
 		return (respuestaJson);
+	}
+
+	/**
+	 * Si el pedido proviene del Nuevo Motor (CC-NUEVO) con líneas persistidas en pos_central,
+	 * arma el JSON nativo equivalente a ConectorTiendaPos para que el envío automático de pagos
+	 * virtuales o reenvíos despache exactamente los códigos de pos_central sin re-traducir legacy.
+	 */
+	private String generarJsonMotorNuevoSiAplica(int idpedido, int idcliente, double tiempoPedido,
+			double descuento, String motivoDescuento, Tienda tienda, String userReenvio) {
+		if (tienda == null || tienda.getPos() != 1
+				|| !capaControladorCC.motor.ConectorTiendaPos.esPedidoMotorNuevoEnPosCentral(idpedido)) {
+			return null;
+		}
+		String respuestaJson = capaControladorCC.motor.ConectorTiendaPos.construirJsonArrayParaFinalizar(
+				idpedido, tiempoPedido, descuento, motivoDescuento, tienda.getUrl(), tienda.getDsnTienda(),
+				tienda.getPos());
+		if (respuestaJson == null || respuestaJson.trim().isEmpty()) {
+			return null;
+		}
+		try {
+			Cliente c = idcliente > 0 ? ClienteDAO.obtenerClienteporID(idcliente) : null;
+			String correo = c != null && c.getEmail() != null ? c.getEmail().trim() : "";
+			if (!correo.isEmpty() && !correo.equals("integration@rappi.com")) {
+				notificarEventoExternoSalesManago(correo, idpedido, "CC-NUEVO");
+			}
+		} catch (Exception ignorada) {
+		}
+		PedidoDAO.actualizarJSONPedido(idpedido, respuestaJson, userReenvio != null ? userReenvio : "");
+		return respuestaJson;
 	}
 
 	public String eliminarPedidoSinConfirmar(int idpedido, String usuario) {
