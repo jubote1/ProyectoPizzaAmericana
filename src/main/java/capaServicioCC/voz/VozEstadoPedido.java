@@ -62,7 +62,7 @@ public class VozEstadoPedido extends HttpServlet {
 		response.setCharacterEncoding("UTF-8");
 		final PrintWriter out = response.getWriter();
 
-		final String crudo = request.getParameter("telefono");
+		final String crudo = VozTelefono.extraerTelefono(request);
 		final String telefono = VozTelefono.normalizar(crudo);
 
 		utilidadesCC.RegistroUsoServicio.anotar("voz/estado-pedido", request,
