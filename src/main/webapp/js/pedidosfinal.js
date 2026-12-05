@@ -5123,11 +5123,11 @@ function validarCodigoPromocion()
                     }
                     else if(data2.respuesta == 'NOK')
                     {
-                        $('#estadocodigo').val('CÓDIGO PROMOCIONAL NO EXISTE');
+                        $('#estadocodigo').val(data2.motivo ? data2.motivo : (data2.mensaje ? data2.mensaje : 'CÓDIGO PROMOCIONAL NO EXISTE'));
                         $('#usarcodigo').attr('disabled', true);
                     }else if(data2.respuesta == 'VEN')
                     {
-                        $('#estadocodigo').val('CÓDIGO PROMOCIONAL ESTA VENCIDO');
+                        $('#estadocodigo').val(data2.motivo ? data2.motivo : 'CÓDIGO PROMOCIONAL ESTA VENCIDO');
                         $('#ingresooferta').val(data2.ingresooferta);
                         $('#usooferta').val(data2.usooferta);
                         $('#fechacaducidad').val(data2.fechacaducidad);
@@ -5215,7 +5215,7 @@ function incluirCodigo()
                     }
                     else if(data2.respuesta == 'NOK')
                     {
-                        $('#estadocodigo').val('CÓDIGO PROMOCIONAL NO EXISTE');
+                        $('#estadocodigo').val(data2.motivo ? data2.motivo : (data2.mensaje ? data2.mensaje : 'CÓDIGO PROMOCIONAL NO EXISTE'));
                         
                     }
                     $('#registrarOferta').modal('hide');

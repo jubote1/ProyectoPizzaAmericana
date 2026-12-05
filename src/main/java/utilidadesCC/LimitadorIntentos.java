@@ -41,6 +41,19 @@ public final class LimitadorIntentos {
 		return e != null && e.bloqueadoHasta > System.currentTimeMillis();
 	}
 
+	/**
+	 * Minutos que le faltan a ese origen para quedar libre, 0 si no esta bloqueado.
+	 * Sirve para que la pantalla diga cuanto esperar en vez de "el codigo no existe".
+	 */
+	public static synchronized int minutosRestantes(final String clave) {
+		final Estado e = ESTADOS.get(clave);
+		if (e == null) {
+			return 0;
+		}
+		final long falta = e.bloqueadoHasta - System.currentTimeMillis();
+		return falta <= 0 ? 0 : (int) ((falta + 59999L) / 60000L);
+	}
+
 	/** Anota un intento fallido y bloquea si se paso del tope. */
 	public static synchronized void registrarFallo(final String clave) {
 		final long ahora = System.currentTimeMillis();

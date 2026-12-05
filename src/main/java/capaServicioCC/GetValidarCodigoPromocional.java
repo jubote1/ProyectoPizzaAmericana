@@ -61,7 +61,13 @@ public class GetValidarCodigoPromocional extends HttpServlet {
 			final String origen = request.getRemoteAddr() + "|legado";
 			if(utilidadesCC.LimitadorIntentos.bloqueado(origen))
 			{
-				response.getWriter().write("{\"respuesta\":\"NOK\",\"mensaje\":\"Demasiados intentos.\"}");
+				//Se dice el motivo Y cuanto falta: antes la pantalla mostraba
+				//"CODIGO PROMOCIONAL NO EXISTE" y quien probaba codigos no entendia
+				//que se habia frenado el solo.
+				final int faltan = utilidadesCC.LimitadorIntentos.minutosRestantes(origen);
+				final String espera = faltan > 0 ? (" Intente de nuevo en " + faltan + " minuto(s).") : "";
+				response.getWriter().write("{\"respuesta\":\"NOK\",\"motivo\":\"Demasiados codigos fallidos desde este equipo."
+						+ espera + "\",\"mensaje\":\"Demasiados intentos.\"}");
 				return;
 			}
 			//El canal dice de donde viene el pedido, para el filtro de canales de la
