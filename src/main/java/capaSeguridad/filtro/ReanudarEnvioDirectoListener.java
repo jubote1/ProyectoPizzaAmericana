@@ -38,6 +38,12 @@ public class ReanudarEnvioDirectoListener implements ServletContextListener {
 	@Override
 	public void contextInitialized(final ServletContextEvent sce) {
 		try {
+			final String ctxPath = sce.getServletContext() != null ? sce.getServletContext().getContextPath() : "";
+			if (ctxPath != null && !ctxPath.isEmpty() && !"/ProyectoPizzaAmericana".equals(ctxPath)) {
+				Logger.getLogger("log_file").info(
+						"ReanudarEnvioDirectoListener omitido en contexto secundario: " + ctxPath);
+				return;
+			}
 			final long idEnvio = CampanaDAO.envioDirectoEnCurso();
 			if (idEnvio > 0) {
 				final String problema = EnviadorPublicidadDirecta.arrancar(idEnvio);

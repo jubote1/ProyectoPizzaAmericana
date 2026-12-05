@@ -22,6 +22,12 @@ public class ProgramadorPublicidadListener implements ServletContextListener {
 	@Override
 	public void contextInitialized(final ServletContextEvent sce) {
 		try {
+			final String ctxPath = sce.getServletContext() != null ? sce.getServletContext().getContextPath() : "";
+			if (ctxPath != null && !ctxPath.isEmpty() && !"/ProyectoPizzaAmericana".equals(ctxPath)) {
+				Logger.getLogger("log_file").info(
+						"ProgramadorPublicidadListener omitido en contexto secundario: " + ctxPath);
+				return;
+			}
 			ProgramadorPublicidad.arrancar();
 		} catch (final Throwable t) {
 			Logger.getLogger("log_file").error("ProgramadorPublicidadListener.contextInitialized: " + t.toString());
@@ -31,6 +37,10 @@ public class ProgramadorPublicidadListener implements ServletContextListener {
 	@Override
 	public void contextDestroyed(final ServletContextEvent sce) {
 		try {
+			final String ctxPath = sce.getServletContext() != null ? sce.getServletContext().getContextPath() : "";
+			if (ctxPath != null && !ctxPath.isEmpty() && !"/ProyectoPizzaAmericana".equals(ctxPath)) {
+				return;
+			}
 			ProgramadorPublicidad.detener();
 		} catch (final Throwable t) {
 			Logger.getLogger("log_file").error("ProgramadorPublicidadListener.contextDestroyed: " + t.toString());

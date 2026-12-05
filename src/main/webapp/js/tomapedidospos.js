@@ -1025,7 +1025,8 @@ function ejecutarGeocodificacionMapa(dir, mun, barrio, lat, lng) {
                 if (leafletMap) leafletMap.invalidateSize();
             }, 250);
 
-            var tieneCoberturaTienda = resp.idTienda && resp.idTienda > 0;
+            var idTiendaResp = resp.idtienda || resp.idTienda || 0;
+            var tieneCoberturaTienda = idTiendaResp > 0;
             if (tieneCoberturaTienda) {
                 $("#panelResultadoCobertura").removeClass("alert-warning alert-info").addClass("alert-success").show();
                 var tiendaNom = resp.infoAdicional || "Tienda Asignada";
@@ -1097,8 +1098,9 @@ function confirmarUbicacionDesdeMapa() {
     }
 
     // Sincronización Automática de Tienda de Cobertura desde Mapa (Propuesta A)
-    if (coberturaTemporal.infoAdicional || coberturaTemporal.idTienda) {
-        sincronizarTiendaConCobertura(coberturaTemporal.infoAdicional, coberturaTemporal.idTienda);
+    var idTiendaCob = coberturaTemporal.idtienda || coberturaTemporal.idTienda || 0;
+    if (coberturaTemporal.infoAdicional || idTiendaCob > 0) {
+        sincronizarTiendaConCobertura(coberturaTemporal.infoAdicional, idTiendaCob);
     }
 
     actualizarResumenClienteComanda();
