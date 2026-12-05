@@ -46,6 +46,11 @@ public class ResolverIncumplimiento15Min extends HttpServlet {
 				out.write("{\"respuesta\":\"NOK\",\"detalle\":\"Debe iniciar sesion para aprobar o rechazar\"}");
 				return;
 			}
+			if (!Campana15MinCtrl.usuarioTieneAcceso15Min(sesion)) {
+				response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+				out.write("{\"respuesta\":\"NOK\",\"detalle\":\"Sin permisos para aprobar o rechazar casos\"}");
+				return;
+			}
 			Usuario usuarioSesion = (Usuario) sesion.getAttribute("usuario");
 			String usuario = usuarioSesion.getNombreUsuario();
 

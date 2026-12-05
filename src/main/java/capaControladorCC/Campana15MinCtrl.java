@@ -1,6 +1,11 @@
 package capaControladorCC;
 
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.util.ArrayList;
+
+import javax.servlet.http.HttpSession;
 
 import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
@@ -11,6 +16,8 @@ import capaDAOCC.Campana15MinExclusionDAO;
 import capaDAOCC.Campana15MinHorarioDiaDAO;
 import capaDAOCC.Campana15MinIncumplimientoDAO;
 import capaDAOCC.Campana15MinTiendaDesactivadaDAO;
+import capaModeloCC.Usuario;
+import conexionCC.ConexionBaseDatos;
 
 /**
  * Campana "15 minutos o gratis" en punto de venta: configuracion, horario por
@@ -19,6 +26,48 @@ import capaDAOCC.Campana15MinTiendaDesactivadaDAO;
  * por hoy.
  */
 public class Campana15MinCtrl {
+
+	/**
+	 * Valida que el usuario en sesion pertenezca unicamente a los roles autorizados
+	 * para 15 Minutos o Gratis: Lider Administrativo (2), Superadministrador (6) o
+	 * Monitoreo Operativo (11).
+	 */
+	public static boolean usuarioTieneAcceso15Min(HttpSession sesion) {
+		if (sesion == null) {
+			return false;
+		}
+		Object attr = sesion.getAttribute("usuario");
+		if (!(attr instanceof Usuario)) {
+			return false;
+		}
+		Usuario u = (Usuario) attr;
+		if (u.getId() <= 0) {
+			return false;
+		}
+		Connection con1 = null;
+		try {
+			con1 = new ConexionBaseDatos().obtenerConexionBDPrincipal();
+			if (con1 == null) {
+				return false;
+			}
+			try (PreparedStatement pst = con1.prepareStatement(
+					"select 1 from usuario_rol where idusuario = ? and idrol in (2, 6, 11) limit 1")) {
+				pst.setInt(1, u.getId());
+				try (ResultSet rs = pst.executeQuery()) {
+					return rs.next();
+				}
+			}
+		} catch (Exception e) {
+			return false;
+		} finally {
+			if (con1 != null) {
+				try {
+					con1.close();
+				} catch (Exception ignored) {
+				}
+			}
+		}
+	}
 
 	/** La campana activa ahora mismo, con sus exclusiones, para el POS. Vacio si no hay ninguna. */
 	public String obtenerCampanaActiva() {
@@ -204,6 +253,35 @@ public class Campana15MinCtrl {
 			fila.put("fechahoradesactivacion", m.fechaHoraDesactivacion);
 			fila.put("pedidoshoy", m.pedidosHoy);
 			fila.put("ultimopedidohoy", m.ultimoPedidoHoy);
+			lista.add(fila);
+		}
+		return (lista.toJSONString());
+	}
+
+	/** Proyectado en vivo de pedidos de hoy con 15 Minutos o Gratis (+8 min horno si sigue en cocina). */
+	@SuppressWarnings("unchecked")
+	public String obtenerProyectadoHoy() {
+		JSONArray lista = new JSONArray();
+		for (Campana15MinAplicadoDAO.ProyectadoPedido p : Campana15MinAplicadoDAO.obtenerProyectadoHoy()) {
+			JSONObject fila = new JSONObject();
+			fila.put("idpedidotienda", p.idPedidoTienda);
+			fila.put("idtienda", p.idTienda);
+			fila.put("tienda", p.nombreTienda);
+			fila.put("fechahorainicio", p.fechaHoraInicio);
+			fila.put("horainicio", p.horaInicio);
+			fila.put("horalimite", p.horaLimite);
+			fila.put("cliente", p.nombreCliente);
+			fila.put("celular", p.celularCliente);
+			fila.put("valor", p.valorBasePizza);
+			fila.put("minutospromesa", p.minutosPromesa);
+			fila.put("minutostranscurridos", p.minutosTranscurridos);
+			fila.put("minutoshorno", p.minutosHornoProyectado);
+			fila.put("minutosproyectados", p.minutosProyectados);
+			fila.put("tipopedido", p.tipoPedido);
+			fila.put("estadotienda", p.estadoTienda);
+			fila.put("estadocategoria", p.estadoCategoria);
+			fila.put("nivelalerta", p.nivelAlerta);
+			fila.put("estadocumplido", p.estadoCumplido);
 			lista.add(fila);
 		}
 		return (lista.toJSONString());
