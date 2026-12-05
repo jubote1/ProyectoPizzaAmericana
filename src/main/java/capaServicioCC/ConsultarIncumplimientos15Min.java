@@ -47,6 +47,11 @@ public class ConsultarIncumplimientos15Min extends HttpServlet {
 			out.write("[]");
 			return;
 		}
+		if (!Campana15MinCtrl.usuarioTieneAcceso15Min(sesion)) {
+			response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+			out.write("[]");
+			return;
+		}
 
 		String estado = request.getParameter("estado");
 		String fechaDesde = request.getParameter("fechadesde");

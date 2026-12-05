@@ -50,6 +50,11 @@ public class CRUDCampana15MinConfig extends HttpServlet {
 			out.write("{\"respuesta\":\"NOK\",\"detalle\":\"Debe iniciar sesion\"}");
 			return;
 		}
+		if (!Campana15MinCtrl.usuarioTieneAcceso15Min(sesion)) {
+			response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+			out.write("{\"respuesta\":\"NOK\",\"detalle\":\"Sin permisos para acceder a 15 Minutos o Gratis\"}");
+			return;
+		}
 
 		int operacion;
 		try {
@@ -90,6 +95,10 @@ public class CRUDCampana15MinConfig extends HttpServlet {
 				out.write(ctrl.obtenerConfiguraciones());
 			} else if (operacion == 5) {
 				out.write(ctrl.obtenerTiendasDesactivadasHoy());
+			} else if (operacion == 6) {
+				out.write(ctrl.obtenerMonitoreoTiendasHoy());
+			} else if (operacion == 7) {
+				out.write(ctrl.obtenerProyectadoHoy());
 			} else {
 				out.write("[]");
 			}

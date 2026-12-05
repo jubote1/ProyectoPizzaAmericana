@@ -132,26 +132,120 @@
 				</div>
 			</div>
 
-			<div class="panel panel-default">
-				<div class="panel-heading">Tiendas desactivadas hoy</div>
+			<div class="panel panel-danger" id="proyectado">
+				<div class="panel-heading clearfix">
+					<span class="pull-left"><strong>Proyectado en vivo &middot; Pedidos 15 Minutos o Gratis (+8 min horno)</strong></span>
+					<div class="pull-right">
+						<select id="filtroTiendaProy" class="input-sm" style="height:24px;padding:0 6px;color:#333;margin-right:8px;" onchange="pintarProyectadoHoy()">
+							<option value="">Todas las tiendas</option>
+						</select>
+						<label class="checkbox-inline" style="margin-right:12px;font-weight:normal;">
+							<input type="checkbox" id="ocultarEntregadosProy" checked onchange="pintarProyectadoHoy()"> Ocultar entregados
+						</label>
+						<button type="button" class="btn btn-xs btn-default" onclick="cargarProyectadoHoy()">Actualizar</button>
+					</div>
+				</div>
 				<div class="panel-body">
 					<p class="nota-ayuda">
-						Cuando el administrador de una tienda desactiva la campaña por hoy (horno dañado,
-						falta de personal, etc.) queda registrado aquí. Se reactiva sola al día siguiente.
+						Pedidos de punto de venta o para llevar que aplicaron hoy. Si el pedido sigue <strong>En Cocina</strong>, se suman <strong>+8 minutos proyectados de horno</strong> al tiempo transcurrido (ej: 5 min en cocina + 8 min horno = 13 min proyectados). Cuando faltan 3 min o menos (&ge; 12 min) se marca <strong>EN PELIGRO</strong> en rojo.
 					</p>
-					<table class="table table-condensed table-striped" id="tablaDesactivadas">
+					<div class="row" style="margin-bottom:10px;">
+						<div class="col-sm-3">
+							<div class="well well-sm text-center" style="margin-bottom:5px;background:#ebf5fb;border-color:#aed6f1;">
+								<strong id="cntProyCocina" style="font-size:18px;color:#1b4f72;">0</strong><br>
+								<small>En Cocina (+8 min horno)</small>
+							</div>
+						</div>
+						<div class="col-sm-3">
+							<div class="well well-sm text-center" style="margin-bottom:5px;background:#fdedec;border-color:#e74c3c;">
+								<strong id="cntProyPeligro" style="font-size:18px;color:#c0392b;">0</strong><br>
+								<small>EN PELIGRO (&ge; 12 min) / Vencidos</small>
+							</div>
+						</div>
+						<div class="col-sm-3">
+							<div class="well well-sm text-center" style="margin-bottom:5px;background:#fef9e7;border-color:#f9e79f;">
+								<strong id="cntProyPendiente" style="font-size:18px;color:#b7950b;">0</strong><br>
+								<small>Pendiente de Entregar</small>
+							</div>
+						</div>
+						<div class="col-sm-3">
+							<div class="well well-sm text-center" style="margin-bottom:5px;background:#eafaf1;border-color:#a9dfbf;">
+								<strong id="cntProyEntregado" style="font-size:18px;color:#1e8449;">0</strong><br>
+								<small>Entregados hoy</small>
+							</div>
+						</div>
+					</div>
+					<table class="table table-condensed table-striped" id="tablaProyectado">
 						<thead>
 							<tr>
 								<th>Tienda</th>
-								<th>Motivo</th>
-								<th>Autorizó</th>
-								<th>Desactivó</th>
-								<th>Hora</th>
+								<th>Pedido</th>
+								<th>Tipo</th>
+								<th>Cliente / Celular</th>
+								<th>Entrada cocina</th>
+								<th>L&iacute;mite 15 min</th>
+								<th>Estado tienda</th>
+								<th>Tiempo real</th>
+								<th>Proyectado</th>
+								<th>Sem&aacute;foro</th>
 							</tr>
 						</thead>
 						<tbody></tbody>
 					</table>
-					<p class="nota-ayuda" id="sinDesactivadas" style="display:none;">Ninguna tienda la ha desactivado hoy.</p>
+					<p class="nota-ayuda" id="sinProyectado" style="display:none;">No hay pedidos activos de 15 Minutos o Gratis para mostrar con el filtro actual.</p>
+				</div>
+			</div>
+
+			<div class="panel panel-default">
+				<div class="panel-heading clearfix">
+					<span class="pull-left"><strong>Monitoreo en vivo por tienda (hoy)</strong></span>
+					<div class="pull-right">
+						<label class="checkbox-inline" style="margin-right:12px;font-weight:normal;">
+							<input type="checkbox" id="soloApagadas" onchange="pintarMonitoreoTiendas()"> Solo apagadas hoy
+						</label>
+						<button type="button" class="btn btn-xs btn-default" onclick="cargarTiendasDesactivadas()">Actualizar</button>
+					</div>
+				</div>
+				<div class="panel-body">
+					<p class="nota-ayuda">
+						Estado de la campa&ntilde;a <strong>15 Minutos o Gratis</strong> hoy en cada punto de venta. Si el administrador de la tienda la apaga (horno da&ntilde;ado, falta de personal, etc.) se refleja aqu&iacute; y se reactiva sola al d&iacute;a siguiente (o si la vuelve a prender en tienda).
+					</p>
+					<div class="row" style="margin-bottom:10px;">
+						<div class="col-sm-4">
+							<div class="well well-sm text-center" style="margin-bottom:5px;background:#eafaf1;border-color:#a9dfbf;">
+								<strong id="cntPrendidas" style="font-size:18px;color:#1e8449;">0</strong><br>
+								<small>Tiendas PRENDIDAS hoy</small>
+							</div>
+						</div>
+						<div class="col-sm-4">
+							<div class="well well-sm text-center" style="margin-bottom:5px;background:#fdedec;border-color:#f5b7b1;">
+								<strong id="cntApagadas" style="font-size:18px;color:#c0392b;">0</strong><br>
+								<small>Tiendas APAGADAS hoy</small>
+							</div>
+						</div>
+						<div class="col-sm-4">
+							<div class="well well-sm text-center" style="margin-bottom:5px;background:#ebf5fb;border-color:#aed6f1;">
+								<strong id="cntPedidos15Hoy" style="font-size:18px;color:#1b4f72;">0</strong><br>
+								<small>Pedidos 15 min hoy</small>
+							</div>
+						</div>
+					</div>
+					<table class="table table-condensed table-striped" id="tablaDesactivadas">
+						<thead>
+							<tr>
+								<th>Tienda</th>
+								<th>Estado hoy</th>
+								<th>Pedidos 15 min hoy</th>
+								<th>&Uacute;ltimo pedido hoy</th>
+								<th>Motivo (si est&aacute; apagada)</th>
+								<th>Bloqueo / Restante</th>
+								<th>Autoriz&oacute;</th>
+								<th>Hora apagado</th>
+							</tr>
+						</thead>
+						<tbody></tbody>
+					</table>
+					<p class="nota-ayuda" id="sinDesactivadas" style="display:none;">No hay tiendas para mostrar con el filtro actual.</p>
 				</div>
 			</div>
 
@@ -176,7 +270,7 @@
 			</div>
 		</div>
 
-	<script src="js/campana15minconfig.js" type="text/javascript"></script>
+	<script src="js/campana15minconfig.js?v=20261205_02" type="text/javascript"></script>
 	<script src="https://cdnjs.cloudflare.com/ajax/libs/jquery-confirm/3.1.0/jquery-confirm.min.js"></script>
 	<script src="js/jquery-ui.min.js"></script>
 	<script type="text/javascript" src="js/datepicker.js"></script>

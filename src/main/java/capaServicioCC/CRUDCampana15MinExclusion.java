@@ -48,6 +48,11 @@ public class CRUDCampana15MinExclusion extends HttpServlet {
 			out.write("{\"respuesta\":\"NOK\",\"detalle\":\"Debe iniciar sesion\"}");
 			return;
 		}
+		if (!Campana15MinCtrl.usuarioTieneAcceso15Min(sesion)) {
+			response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+			out.write("{\"respuesta\":\"NOK\",\"detalle\":\"Sin permisos para acceder a 15 Minutos o Gratis\"}");
+			return;
+		}
 
 		int operacion;
 		try {
