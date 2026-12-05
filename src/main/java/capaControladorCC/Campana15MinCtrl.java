@@ -224,7 +224,13 @@ public class Campana15MinCtrl {
 	 */
 	public String registrarTiendaDesactivada(int idTienda, String fecha, String motivo, String usuarioAutoriza,
 			String usuarioDesactiva) {
-		Campana15MinTiendaDesactivadaDAO.registrar(idTienda, fecha, motivo, usuarioAutoriza, usuarioDesactiva);
+		return registrarTiendaDesactivada(idTienda, fecha, motivo, usuarioAutoriza, usuarioDesactiva, 0);
+	}
+
+	public String registrarTiendaDesactivada(int idTienda, String fecha, String motivo, String usuarioAutoriza,
+			String usuarioDesactiva, int minutosBloqueo) {
+		Campana15MinTiendaDesactivadaDAO.registrar(idTienda, fecha, motivo, usuarioAutoriza, usuarioDesactiva,
+				minutosBloqueo);
 		JSONObject respuesta = new JSONObject();
 		respuesta.put("respuesta", "OK");
 		return (respuesta.toJSONString());
@@ -251,6 +257,9 @@ public class Campana15MinCtrl {
 			fila.put("usuarioautoriza", m.usuarioAutoriza);
 			fila.put("usuariodesactiva", m.usuarioDesactiva);
 			fila.put("fechahoradesactivacion", m.fechaHoraDesactivacion);
+			fila.put("minutosbloqueo", m.minutosBloqueo);
+			fila.put("horafin", m.horaFin);
+			fila.put("minutosrestantes", m.minutosRestantes);
 			fila.put("pedidoshoy", m.pedidosHoy);
 			fila.put("ultimopedidohoy", m.ultimoPedidoHoy);
 			lista.add(fila);

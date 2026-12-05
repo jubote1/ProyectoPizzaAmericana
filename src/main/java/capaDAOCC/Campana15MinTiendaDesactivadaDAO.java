@@ -20,19 +20,37 @@ public class Campana15MinTiendaDesactivadaDAO {
 
 	public static void registrar(int idTienda, String fecha, String motivo, String usuarioAutoriza,
 			String usuarioDesactiva) {
+		registrar(idTienda, fecha, motivo, usuarioAutoriza, usuarioDesactiva, 0);
+	}
+
+	public static void registrar(int idTienda, String fecha, String motivo, String usuarioAutoriza,
+			String usuarioDesactiva, int minutosBloqueo) {
 		Logger logger = Logger.getLogger("log_file");
 		ConexionBaseDatos con = new ConexionBaseDatos();
 		Connection con1 = con.obtenerConexionBDPrincipal();
 		try {
-			PreparedStatement pst = con1.prepareStatement("insert into campana_15min_tienda_desactivada_dia"
-					+ " (idtienda, fecha, motivo, usuario_autoriza, usuario_desactiva) values (?,?,?,?,?)"
-					+ " on duplicate key update motivo = values(motivo), usuario_autoriza = values(usuario_autoriza),"
-					+ " usuario_desactiva = values(usuario_desactiva)");
+			String sql = minutosBloqueo > 0
+					? "insert into campana_15min_tienda_desactivada_dia"
+							+ " (idtienda, fecha, motivo, usuario_autoriza, usuario_desactiva, minutos_bloqueo, fecha_hora_fin)"
+							+ " values (?,?,?,?,?,?,date_add(now(), interval ? minute))"
+							+ " on duplicate key update motivo = values(motivo), usuario_autoriza = values(usuario_autoriza),"
+							+ " usuario_desactiva = values(usuario_desactiva), fecha_hora = now(),"
+							+ " minutos_bloqueo = values(minutos_bloqueo), fecha_hora_fin = values(fecha_hora_fin)"
+					: "insert into campana_15min_tienda_desactivada_dia"
+							+ " (idtienda, fecha, motivo, usuario_autoriza, usuario_desactiva, minutos_bloqueo, fecha_hora_fin)"
+							+ " values (?,?,?,?,?,null,null)"
+							+ " on duplicate key update motivo = values(motivo), usuario_autoriza = values(usuario_autoriza),"
+							+ " usuario_desactiva = values(usuario_desactiva), fecha_hora = now(),"
+							+ " minutos_bloqueo = null, fecha_hora_fin = null";
+			PreparedStatement pst = con1.prepareStatement(sql);
 			pst.setInt(1, idTienda);
 			pst.setString(2, fecha);
 			pst.setString(3, motivo == null ? "" : motivo);
 			pst.setString(4, usuarioAutoriza == null ? "" : usuarioAutoriza);
 			pst.setString(5, usuarioDesactiva == null ? "" : usuarioDesactiva);
+			if (minutosBloqueo > 0) {
+				pst.setInt(6, minutosBloqueo);
+			}
 			pst.executeUpdate();
 			pst.close();
 			con1.close();
@@ -101,6 +119,12 @@ public class Campana15MinTiendaDesactivadaDAO {
 		public int pedidosHoy = 0;
 
 		public String ultimoPedidoHoy = "";
+
+		public int minutosBloqueo = 0;
+
+		public String horaFin = "";
+
+		public int minutosRestantes = 0;
 	}
 
 	/** Monitoreo en vivo de todas las tiendas activas: prendido/apagado hoy y pedidos 15 min de hoy. */
@@ -112,11 +136,15 @@ public class Campana15MinTiendaDesactivadaDAO {
 		try {
 			String sql = "select t.idtienda, t.nombre,"
 					+ " d.motivo, d.usuario_autoriza, d.usuario_desactiva, d.fecha_hora as fecha_hora_desact,"
+					+ " coalesce(d.minutos_bloqueo, 0) as minutos_bloqueo,"
+					+ " coalesce(date_format(d.fecha_hora_fin, '%H:%i'), '') as hora_fin,"
+					+ " timestampdiff(second, now(), d.fecha_hora_fin) as seg_restantes,"
 					+ " coalesce(ap.pedidos_hoy, 0) as pedidos_hoy,"
 					+ " coalesce(ap.ultimo_pedido, '') as ultimo_pedido"
 					+ " from tienda t"
 					+ " left join campana_15min_tienda_desactivada_dia d"
 					+ "   on d.idtienda = t.idtienda and d.fecha = curdate()"
+					+ "   and (d.fecha_hora_fin is null or d.fecha_hora_fin > now())"
 					+ " left join ("
 					+ "   select idtienda, count(*) as pedidos_hoy, max(fecha_hora_inicio) as ultimo_pedido"
 					+ "   from campana_15min_aplicado"
@@ -138,6 +166,12 @@ public class Campana15MinTiendaDesactivadaDAO {
 				m.usuarioAutoriza = rs.getString("usuario_autoriza") == null ? "" : rs.getString("usuario_autoriza");
 				m.usuarioDesactiva = rs.getString("usuario_desactiva") == null ? "" : rs.getString("usuario_desactiva");
 				m.fechaHoraDesactivacion = fhDesact == null ? "" : fhDesact;
+				m.minutosBloqueo = rs.getInt("minutos_bloqueo");
+				m.horaFin = rs.getString("hora_fin") == null ? "" : rs.getString("hora_fin");
+				int segRest = rs.getInt("seg_restantes");
+				if (m.desactivadaHoy && m.minutosBloqueo > 0 && !rs.wasNull() && segRest > 0) {
+					m.minutosRestantes = (int) Math.ceil(segRest / 60.0);
+				}
 				m.pedidosHoy = rs.getInt("pedidos_hoy");
 				m.ultimoPedidoHoy = rs.getString("ultimo_pedido") == null ? "" : rs.getString("ultimo_pedido");
 				lista.add(m);

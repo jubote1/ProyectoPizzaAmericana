@@ -407,12 +407,26 @@ function pintarMonitoreoTiendas()
             : '<span class="label label-success">PRENDIDO</span>';
         var filaClass = d.desactivada ? ' class="danger"' : '';
         var pedTxt = (d.pedidoshoy > 0) ? ('<strong>' + d.pedidoshoy + '</strong>') : '0';
+        var bloqueoTxt = '—';
+        if(d.desactivada)
+        {
+            if(d.minutosbloqueo > 0)
+            {
+                bloqueoTxt = '<span class="label label-warning">Por ' + d.minutosbloqueo + ' min</span><br>'
+                    + '<small>Faltan <strong>' + d.minutosrestantes + ' min</strong> (hasta ' + escaparTexto(d.horafin) + ')</small>';
+            }
+            else
+            {
+                bloqueoTxt = '<span class="label label-default">Todo el d&iacute;a</span>';
+            }
+        }
         filas += '<tr' + filaClass + '>'
             + '<td><strong>' + escaparTexto(d.tienda) + '</strong></td>'
             + '<td>' + badge + '</td>'
             + '<td>' + pedTxt + '</td>'
             + '<td>' + escaparTexto(d.ultimopedidohoy || '—') + '</td>'
             + '<td>' + escaparTexto(d.motivo || '—') + '</td>'
+            + '<td>' + bloqueoTxt + '</td>'
             + '<td>' + escaparTexto(d.usuarioautoriza || '—') + '</td>'
             + '<td>' + escaparTexto(d.fechahoradesactivacion || '—') + '</td>'
             + '</tr>';
