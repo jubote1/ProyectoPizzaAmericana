@@ -541,6 +541,28 @@ public class PromocionesCtrl {
 	 */
 	public String retornarOfertaCodigoPromocional(String codigoPromocional, String canal)
 	{
+		//EL CODIGO LLEGA COMO VENGA: pegado del correo o del WhatsApp se trae
+		//espacios y saltos de linea, y la consulta no los perdona ADELANTE.
+		//Comprobado el 2026-12-05 contra el servicio en vivo con un codigo bueno:
+		//  el codigo tal cual -> OK   minusculas -> OK   espacio al final -> OK
+		//  espacio ADELANTE -> NOK   salto de linea -> NOK
+		//Por eso un asesor que PEGA el codigo recibe "no existe" y quien lo ESCRIBE
+		//a mano no. Se limpia aqui, que es por donde pasan todos los que llaman.
+		if(codigoPromocional != null)
+		{
+			//trim() quita espacios, saltos de linea y tabuladores de los dos extremos.
+			codigoPromocional = codigoPromocional.trim();
+		}
+		//UN CODIGO EN BLANCO NO ES UN CODIGO. Si se deja pasar, la consulta
+		//encuentra las filas de oferta_cliente que tienen el codigo vacio -el
+		//2026-12-05 habia cinco- y devuelve la oferta de OTRO cliente como valida.
+		if(codigoPromocional == null || codigoPromocional.isEmpty())
+		{
+			JSONObject vacio = new JSONObject();
+			vacio.put("respuesta", "NOK");
+			vacio.put("motivo", "Escriba el codigo promocional.");
+			return(vacio.toJSONString());
+		}
 		//Preparamos la respuesta del JSON
 		JSONObject ofertaJSON = new JSONObject();
 
@@ -592,9 +614,12 @@ public class PromocionesCtrl {
 			OfertaCliente ofertaCliente = OfertaClienteDAO.retornarOfertaCodigoPromocional(codigoPromocional);
 			//Variable en la que marcaremos si la oferta est� vigente
 			boolean vigente = false;
+			//Por que NO sirve, para que la pantalla lo diga en vez de "no existe".
+			String motivoNoVigente = "";
 			if(ofertaCliente.getIdOfertaCliente() == 0)
 			{
 				ofertaJSON.put("respuesta", "NOK");
+				ofertaJSON.put("motivo", "El codigo no existe. Revise que este completo y sin espacios.");
 			}
 			else
 			{
@@ -622,6 +647,7 @@ public class PromocionesCtrl {
 					if(fechaActual.compareTo(new Date(fechaCaducidad.getTime() + 86399999L)) > 0)
 					{
 						vigente = false;
+						motivoNoVigente = "El codigo vencio el " + ofertaCliente.getFechaCaducidad() + ".";
 					}else
 					{
 						//Posteriormente incluiremos la validaci�n de la hora si es que existe
@@ -639,6 +665,8 @@ public class PromocionesCtrl {
 							}else
 							{
 								vigente = false;
+								motivoNoVigente = "El codigo solo sirve entre las " + horaInicialOferta
+										+ " y las " + horaFinalOferta + " horas.";
 							}
 						}
 						
@@ -672,6 +700,15 @@ public class PromocionesCtrl {
 					ofertaJSON.put("redparcial", "N");
 					ofertaJSON.put("saldo", 0);
 					ofertaJSON.put("respuesta", "VEN");
+					//VEN cubria dos cosas distintas -vencido y ya usado- y la pantalla
+					//decia "esta vencido" en los dos casos. El motivo las separa.
+					if(!ofertaCliente.getUtilizada().equals(new String("N")))
+					{
+						ofertaJSON.put("motivo", "Este codigo ya fue utilizado.");
+					}else if(!motivoNoVigente.isEmpty())
+					{
+						ofertaJSON.put("motivo", motivoNoVigente);
+					}
 				}
 				ofertaJSON.put("idoferta", ofertaCliente.getIdOferta());
 				ofertaJSON.put("idofertacliente", ofertaCliente.getIdOfertaCliente());
