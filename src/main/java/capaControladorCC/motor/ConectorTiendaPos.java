@@ -489,7 +489,9 @@ public class ConectorTiendaPos {
 		mapPedido.put("indicadoract", cliente == null || cliente.getMemcode() == 0);
 		mapPedido.put("valorformapago", (idFormaPagoTienda == 1 && valorFormaPago > 0) ? valorFormaPago : resultado.total);
 		mapPedido.put("idformapagotienda", idFormaPagoTienda > 0 ? idFormaPagoTienda : 1);
-		mapPedido.put("usuariopedido", usuario != null && !usuario.trim().isEmpty() ? usuario : "MOTOR");
+		// Las tiendas locales hacen INNER JOIN contra tiendaamericana.usuario(nombre):
+		// solo existe "CONTACT" para pedidos del Contact Center; el usuario real del asesor queda en pizzaamericana.pedido.
+		mapPedido.put("usuariopedido", "CONTACT");
 		mapPedido.put("tiempopedido", (int) tiempoPedido);
 
 		String idAltCalculado = (idPedidoAlt != null && !idPedidoAlt.trim().isEmpty())
