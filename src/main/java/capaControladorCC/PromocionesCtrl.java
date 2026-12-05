@@ -541,6 +541,18 @@ public class PromocionesCtrl {
 	 */
 	public String retornarOfertaCodigoPromocional(String codigoPromocional, String canal)
 	{
+		//EL CODIGO LLEGA COMO VENGA: pegado del correo o del WhatsApp se trae
+		//espacios y saltos de linea, y la consulta no los perdona ADELANTE.
+		//Comprobado el 2026-12-05 contra el servicio en vivo con un codigo bueno:
+		//  el codigo tal cual -> OK   minusculas -> OK   espacio al final -> OK
+		//  espacio ADELANTE -> NOK   salto de linea -> NOK
+		//Por eso un asesor que PEGA el codigo recibe "no existe" y quien lo ESCRIBE
+		//a mano no. Se limpia aqui, que es por donde pasan todos los que llaman.
+		if(codigoPromocional != null)
+		{
+			//trim() quita espacios, saltos de linea y tabuladores de los dos extremos.
+			codigoPromocional = codigoPromocional.trim();
+		}
 		//Preparamos la respuesta del JSON
 		JSONObject ofertaJSON = new JSONObject();
 
