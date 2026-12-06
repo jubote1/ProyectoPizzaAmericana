@@ -3,6 +3,15 @@ package capaDAOCC;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.apache.log4j.Logger;
 
@@ -45,6 +54,7 @@ public class RedencionManualDAO {
 	/** Lo que hay que saberse del cliente antes de tocarle los puntos. */
 	public static class Cliente {
 		public boolean existe;
+		public boolean existeEnCliente;
 		public String correo = "";
 		public String nombre = "";
 		public String activo = "";
@@ -83,22 +93,51 @@ public class RedencionManualDAO {
 			rs.close();
 			ps.close();
 
-			if (cliente.existe) {
-				//El mismo correo puede estar en varias fichas. Se toma la mas
-				//reciente con nombre, que es la que el cliente esta usando.
-				final PreparedStatement psn = cn.prepareStatement(
-						"SELECT nombre, apellido FROM cliente"
-						+ " WHERE email = ? AND nombre IS NOT NULL AND nombre <> ''"
-						+ " ORDER BY idcliente DESC LIMIT 1");
-				psn.setString(1, cliente.correo);
-				final ResultSet rsn = psn.executeQuery();
-				if (rsn.next()) {
-					final String nombre = rsn.getString("nombre") == null ? "" : rsn.getString("nombre").trim();
-					final String apellido = rsn.getString("apellido") == null ? "" : rsn.getString("apellido").trim();
-					cliente.nombre = (nombre + " " + apellido).trim();
+			//Buscar tambien nombre y existencia en cliente / crm.persona aunque no tenga puntos aun
+			final PreparedStatement psn = cn.prepareStatement(
+					"SELECT nombre, apellido FROM cliente"
+					+ " WHERE LOWER(TRIM(email)) = LOWER(?) AND nombre IS NOT NULL AND nombre <> ''"
+					+ " ORDER BY idcliente DESC LIMIT 1");
+			psn.setString(1, cliente.correo);
+			final ResultSet rsn = psn.executeQuery();
+			if (rsn.next()) {
+				cliente.existeEnCliente = true;
+				final String nombre = rsn.getString("nombre") == null ? "" : rsn.getString("nombre").trim();
+				final String apellido = rsn.getString("apellido") == null ? "" : rsn.getString("apellido").trim();
+				cliente.nombre = (nombre + " " + apellido).trim();
+			}
+			rsn.close();
+			psn.close();
+
+			if (!cliente.existeEnCliente) {
+				final PreparedStatement psc = cn.prepareStatement(
+						"SELECT 1 FROM cliente WHERE LOWER(TRIM(email)) = LOWER(?) OR LOWER(TRIM(email_facturacion)) = LOWER(?) LIMIT 1");
+				psc.setString(1, cliente.correo);
+				psc.setString(2, cliente.correo);
+				final ResultSet rsc = psc.executeQuery();
+				if (rsc.next()) {
+					cliente.existeEnCliente = true;
 				}
-				rsn.close();
-				psn.close();
+				rsc.close();
+				psc.close();
+			}
+
+			if (!cliente.existeEnCliente) {
+				try (PreparedStatement psp = cn.prepareStatement(
+						"SELECT nombre, apellido FROM crm.persona WHERE LOWER(TRIM(email)) = LOWER(?) LIMIT 1")) {
+					psp.setString(1, cliente.correo);
+					try (ResultSet rsp = psp.executeQuery()) {
+						if (rsp.next()) {
+							cliente.existeEnCliente = true;
+							final String n = rsp.getString("nombre") == null ? "" : rsp.getString("nombre").trim();
+							final String a = rsp.getString("apellido") == null ? "" : rsp.getString("apellido").trim();
+							if (cliente.nombre.isEmpty()) {
+								cliente.nombre = (n + " " + a).trim();
+							}
+						}
+					}
+				} catch (final Exception ignored) {
+				}
 			}
 		} catch (final Exception e) {
 			logger.error("RedencionManualDAO.consultar: " + e.toString());
@@ -197,6 +236,262 @@ public class RedencionManualDAO {
 			cerrar(cn);
 		}
 		return (tiendas);
+	}
+
+	public static class ResultadoCambioCorreo {
+		public boolean ok = false;
+		public String detalle = "";
+		public int filasCentralCliente = 0;
+		public int filasFidelizacion = 0;
+		public int filasCrm = 0;
+		public int tiendasOk = 0;
+		public int tiendasError = 0;
+		public int filasTiendas = 0;
+		public boolean puntosFusionados = false;
+	}
+
+	/**
+	 * Cambia el correo de un cliente en todo el ecosistema:
+	 * 1) Central (pizzaamericana.cliente: email, email_facturacion, email_correcto='S')
+	 * 2) Fidelizacion (cliente_fidelizacion -fusionando puntos si el nuevo ya existia-,
+	 *    fidelizacion_transaccion, fidelizacion_redencion, fidelizacion_redencion_detalle,
+	 *    fidelizacion_ajuste_manual, fidelizacion_reversa_solicitud, codigo_redencion_puntos, cliente_no_fidelizacion)
+	 * 3) CRM / Datamart de clientes (crm.persona, crm.persona_resumen, crm.stage_cliente_tienda)
+	 * 4) Todas las tiendas activas en paralelo (tiendaamericana.cliente: email y email_facturacion).
+	 */
+	public static ResultadoCambioCorreo cambiarCorreoGlobal(final String correoAnteriorRaw,
+			final String correoNuevoRaw, final String motivo, final String usuario) {
+		final Logger logger = Logger.getLogger("log_file");
+		final ResultadoCambioCorreo res = new ResultadoCambioCorreo();
+		final String correoViejo = correoAnteriorRaw == null ? "" : correoAnteriorRaw.trim().toLowerCase();
+		final String correoNuevo = correoNuevoRaw == null ? "" : correoNuevoRaw.trim().toLowerCase();
+		if (correoViejo.isEmpty() || correoNuevo.isEmpty()) {
+			res.detalle = "Debe indicar correo anterior y correo nuevo.";
+			return res;
+		}
+		final ConexionBaseDatos con = new ConexionBaseDatos();
+		Connection cn = null;
+		final List<String[]> tiendas = new ArrayList<>();
+		try {
+			cn = con.obtenerConexionBDPrincipal();
+			if (cn == null) {
+				res.detalle = "No hubo conexion con la base de datos central.";
+				return res;
+			}
+			cn.setAutoCommit(false);
+
+			// 0. Recolectar idpersona ligados al correo viejo antes de actualizar
+			final Set<Long> idsPersona = new HashSet<>();
+			try (PreparedStatement psId = cn.prepareStatement(
+					"SELECT DISTINCT idpersona FROM cliente WHERE idpersona IS NOT NULL AND (LOWER(TRIM(email)) = ? OR LOWER(TRIM(email_facturacion)) = ?)")) {
+				psId.setString(1, correoViejo);
+				psId.setString(2, correoViejo);
+				try (ResultSet rsId = psId.executeQuery()) {
+					while (rsId.next()) {
+						final long idp = rsId.getLong(1);
+						if (idp > 0) {
+							idsPersona.add(idp);
+						}
+					}
+				}
+			}
+
+			// 1. Central: pizzaamericana.cliente (email_norm es VIRTUAL GENERATED, se actualiza solo)
+			try (PreparedStatement ps1 = cn.prepareStatement(
+					"UPDATE cliente SET email = ?, email_correcto = 'S' WHERE LOWER(TRIM(email)) = ?")) {
+				ps1.setString(1, correoNuevo);
+				ps1.setString(2, correoViejo);
+				res.filasCentralCliente += ps1.executeUpdate();
+			}
+			try (PreparedStatement ps2 = cn.prepareStatement(
+					"UPDATE cliente SET email_facturacion = ? WHERE LOWER(TRIM(email_facturacion)) = ?")) {
+				ps2.setString(1, correoNuevo);
+				ps2.setString(2, correoViejo);
+				res.filasCentralCliente += ps2.executeUpdate();
+			}
+
+			// 2. Fidelizacion: manejar PK en cliente_fidelizacion (fusionar puntos si el correo nuevo ya existe)
+			boolean existeViejoFid = false;
+			double puntosViejos = 0;
+			try (PreparedStatement psOld = cn.prepareStatement(
+					"SELECT puntos_vigentes FROM cliente_fidelizacion WHERE LOWER(TRIM(correo)) = ? FOR UPDATE")) {
+				psOld.setString(1, correoViejo);
+				try (ResultSet rsOld = psOld.executeQuery()) {
+					if (rsOld.next()) {
+						existeViejoFid = true;
+						puntosViejos = rsOld.getDouble("puntos_vigentes");
+					}
+				}
+			}
+			if (existeViejoFid) {
+				boolean existeNuevoFid = false;
+				try (PreparedStatement psNew = cn.prepareStatement(
+						"SELECT 1 FROM cliente_fidelizacion WHERE LOWER(TRIM(correo)) = ? FOR UPDATE")) {
+					psNew.setString(1, correoNuevo);
+					try (ResultSet rsNew = psNew.executeQuery()) {
+						existeNuevoFid = rsNew.next();
+					}
+				}
+				if (existeNuevoFid) {
+					try (PreparedStatement psMerge = cn.prepareStatement(
+							"UPDATE cliente_fidelizacion SET puntos_vigentes = puntos_vigentes + ?, activo = 'S' WHERE LOWER(TRIM(correo)) = ?")) {
+						psMerge.setDouble(1, puntosViejos);
+						psMerge.setString(2, correoNuevo);
+						res.filasFidelizacion += psMerge.executeUpdate();
+					}
+					try (PreparedStatement psDel = cn.prepareStatement(
+							"DELETE FROM cliente_fidelizacion WHERE LOWER(TRIM(correo)) = ?")) {
+						psDel.setString(1, correoViejo);
+						psDel.executeUpdate();
+					}
+					res.puntosFusionados = true;
+				} else {
+					try (PreparedStatement psUpdFid = cn.prepareStatement(
+							"UPDATE cliente_fidelizacion SET correo = ? WHERE LOWER(TRIM(correo)) = ?")) {
+						psUpdFid.setString(1, correoNuevo);
+						psUpdFid.setString(2, correoViejo);
+						res.filasFidelizacion += psUpdFid.executeUpdate();
+					}
+				}
+			}
+
+			final String[] tablasCorreoFid = new String[] {
+					"fidelizacion_transaccion",
+					"fidelizacion_redencion",
+					"fidelizacion_redencion_detalle",
+					"fidelizacion_ajuste_manual",
+					"fidelizacion_reversa_solicitud",
+					"codigo_redencion_puntos",
+					"cliente_no_fidelizacion"
+			};
+			for (final String tbl : tablasCorreoFid) {
+				try (PreparedStatement psTbl = cn.prepareStatement(
+						"UPDATE " + tbl + " SET correo = ? WHERE LOWER(TRIM(correo)) = ?")) {
+					psTbl.setString(1, correoNuevo);
+					psTbl.setString(2, correoViejo);
+					res.filasFidelizacion += psTbl.executeUpdate();
+				} catch (final Exception ignored) {
+				}
+			}
+
+			// 3. CRM / Datamart de clientes
+			try (PreparedStatement psCrm1 = cn.prepareStatement(
+					"UPDATE crm.persona SET email = ? WHERE LOWER(TRIM(email)) = ?")) {
+				psCrm1.setString(1, correoNuevo);
+				psCrm1.setString(2, correoViejo);
+				res.filasCrm += psCrm1.executeUpdate();
+			} catch (final Exception ignored) {
+			}
+			try (PreparedStatement psCrm2 = cn.prepareStatement(
+					"UPDATE crm.persona_resumen SET email = ? WHERE LOWER(TRIM(email)) = ?")) {
+				psCrm2.setString(1, correoNuevo);
+				psCrm2.setString(2, correoViejo);
+				res.filasCrm += psCrm2.executeUpdate();
+			} catch (final Exception ignored) {
+			}
+			for (final Long idp : idsPersona) {
+				try (PreparedStatement psId1 = cn.prepareStatement(
+						"UPDATE crm.persona SET email = ? WHERE idpersona = ? AND (email IS NULL OR LOWER(TRIM(email)) = '' OR LOWER(TRIM(email)) = ?)")) {
+					psId1.setString(1, correoNuevo);
+					psId1.setLong(2, idp);
+					psId1.setString(3, correoViejo);
+					res.filasCrm += psId1.executeUpdate();
+				} catch (final Exception ignored) {
+				}
+				try (PreparedStatement psId2 = cn.prepareStatement(
+						"UPDATE crm.persona_resumen SET email = ? WHERE idpersona = ? AND (email IS NULL OR LOWER(TRIM(email)) = '' OR LOWER(TRIM(email)) = ?)")) {
+					psId2.setString(1, correoNuevo);
+					psId2.setLong(2, idp);
+					psId2.setString(3, correoViejo);
+					res.filasCrm += psId2.executeUpdate();
+				} catch (final Exception ignored) {
+				}
+			}
+			try (PreparedStatement psStage = cn.prepareStatement(
+					"UPDATE crm.stage_cliente_tienda SET email = ? WHERE LOWER(TRIM(email)) = ?")) {
+				psStage.setString(1, correoNuevo);
+				psStage.setString(2, correoViejo);
+				res.filasCrm += psStage.executeUpdate();
+			} catch (final Exception ignored) {
+			}
+
+			// Cargar lista de tiendas activas para propagar en paralelo
+			try (PreparedStatement psT = cn.prepareStatement(
+					"SELECT idtienda, nombre, hosbd FROM tienda WHERE COALESCE(funcional,'S')='S' AND hosbd IS NOT NULL AND TRIM(hosbd)<>'' AND UPPER(COALESCE(nombre,'')) NOT LIKE '%BODEGA%'");
+					ResultSet rsT = psT.executeQuery()) {
+				while (rsT.next()) {
+					tiendas.add(new String[] { rsT.getString("nombre"), rsT.getString("hosbd").trim() });
+				}
+			}
+
+			cn.commit();
+			res.ok = true;
+			logger.info("Cambio global de correo por " + usuario + ": " + correoViejo + " -> " + correoNuevo
+					+ " | motivo=" + motivo + " | central=" + res.filasCentralCliente
+					+ " | fid=" + res.filasFidelizacion + " | crm=" + res.filasCrm);
+		} catch (final Exception e) {
+			try {
+				if (cn != null) {
+					cn.rollback();
+				}
+			} catch (final Exception ignored) {
+			}
+			logger.error("RedencionManualDAO.cambiarCorreoGlobal: " + e.toString());
+			res.detalle = "Error actualizando correo en central/CRM: " + e.getMessage();
+			cerrar(cn);
+			return res;
+		}
+		cerrar(cn);
+
+		// 4. Propagar en paralelo a todas las tiendas (best-effort con timeout corto)
+		if (!tiendas.isEmpty()) {
+			final AtomicInteger okCnt = new AtomicInteger(0);
+			final AtomicInteger errCnt = new AtomicInteger(0);
+			final AtomicInteger filasTCnt = new AtomicInteger(0);
+			final ExecutorService pool = Executors.newFixedThreadPool(Math.min(tiendas.size(), 8));
+			final List<Callable<Void>> tareas = new ArrayList<>();
+			for (final String[] t : tiendas) {
+				tareas.add(() -> {
+					Connection conT = null;
+					try {
+						conT = new ConexionBaseDatos().obtenerConexionBDTiendaRemota(t[1]);
+						if (conT == null) {
+							errCnt.incrementAndGet();
+							return null;
+						}
+						try (PreparedStatement psUpT = conT.prepareStatement(
+								"UPDATE cliente SET email = ?,"
+								+ " email_facturacion = CASE WHEN LOWER(TRIM(COALESCE(email_facturacion,''))) = ? THEN ? ELSE email_facturacion END"
+								+ " WHERE LOWER(TRIM(COALESCE(email,''))) = ? OR LOWER(TRIM(COALESCE(email_facturacion,''))) = ?")) {
+							psUpT.setQueryTimeout(3);
+							psUpT.setString(1, correoNuevo);
+							psUpT.setString(2, correoViejo);
+							psUpT.setString(3, correoNuevo);
+							psUpT.setString(4, correoViejo);
+							psUpT.setString(5, correoViejo);
+							filasTCnt.addAndGet(psUpT.executeUpdate());
+						}
+						okCnt.incrementAndGet();
+					} catch (final Exception exT) {
+						errCnt.incrementAndGet();
+					} finally {
+						cerrar(conT);
+					}
+					return null;
+				});
+			}
+			try {
+				pool.invokeAll(tareas, 5, TimeUnit.SECONDS);
+				pool.shutdownNow();
+			} catch (final Exception ignored) {
+			}
+			res.tiendasOk = okCnt.get();
+			res.tiendasError = errCnt.get();
+			res.filasTiendas = filasTCnt.get();
+		}
+
+		res.detalle = "Correo actualizado de " + correoViejo + " a " + correoNuevo + ".";
+		return res;
 	}
 
 	private static String recortar(final String texto, final int largo) {

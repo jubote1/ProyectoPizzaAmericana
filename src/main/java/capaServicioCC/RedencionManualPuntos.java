@@ -75,6 +75,15 @@ public class RedencionManualPuntos extends HttpServlet {
 			return;
 		}
 		try {
+			final String que = texto(request, "que");
+			if ("cambiarCorreo".equals(que)) {
+				out.write(new RedencionManualCtrl().cambiarCorreo(
+						texto(request, "correoanterior"),
+						texto(request, "correonuevo"),
+						texto(request, "motivo"),
+						usuario.getNombreUsuario()));
+				return;
+			}
 			//Un valor que no se entiende llega como -1 y el controlador lo
 			//rechaza. NO se convierte en cero: un cero aqui seria una redencion
 			//de nada que igual le manda un correo al cliente.
