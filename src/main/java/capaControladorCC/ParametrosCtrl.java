@@ -1059,7 +1059,12 @@ public class ParametrosCtrl {
 				Parametro parametro = ParametrosDAO.obtenerParametro(valorParametro);
 				ResultadoJSON.put("valortexto", parametro.getValorTexto());
 				ResultadoJSON.put("valornumerico", parametro.getValorNumerico());
-				System.out.println(ResultadoJSON.toJSONString());
+				//OJO: aqui habia un System.out.println del JSON COMPLETO. En esta tabla viven
+				//las claves de correo y las llaves de Wompi, asi que ese println dejaba los
+				//secretos escritos en el log de Tomcat, donde los ve cualquiera que lea el
+				//archivo o lo reciba en un respaldo. Se deja solo el nombre pedido, que es lo
+				//unico util para rastrear: el valor nunca se escribe.
+				System.out.println("obtenerParametro: " + valorParametro);
 				return ResultadoJSON.toJSONString();
 			}
 			
