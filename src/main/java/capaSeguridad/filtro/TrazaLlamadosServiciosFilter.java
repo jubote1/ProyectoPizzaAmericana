@@ -165,16 +165,39 @@ public class TrazaLlamadosServiciosFilter implements Filter {
 			nombres.setLength(0);
 		}
 
+		//De donde viene DE VERDAD.
+		//
+		//getRemoteAddr() por si solo no sirve aqui: el central esta detras de un proxy, asi
+		//que TODAS las peticiones llegan con la misma direccion. Comprobado el 2026-12-06: una
+		//llamada hecha desde 172.19.0.196 quedo anotada como 172.19.0.254, igual que las del
+		//navegador de otra maquina. Con eso, la columna de IP no distingue a nadie.
+		//
+		//El proxy pone al cliente real en X-Forwarded-For (el primero de la lista; los
+		//siguientes son otros saltos). Si no viene el encabezado, se usa lo que haya.
+		String origenIp = req.getHeader("X-Forwarded-For");
+		if (origenIp != null && origenIp.trim().length() > 0) {
+			final int coma = origenIp.indexOf(',');
+			if (coma > 0) {
+				origenIp = origenIp.substring(0, coma);
+			}
+			origenIp = origenIp.trim() + " (via " + req.getRemoteAddr() + ")";
+		} else {
+			origenIp = req.getRemoteAddr();
+		}
+
 		System.out.println("TRAZASVC|" + ruta + "|" + req.getMethod() + "|" + origen + "|" + quien + "|"
-				+ req.getRemoteAddr() + "|" + nombres);
+				+ origenIp + "|" + nombres);
 	}
 
 	/** Lo que no interesa: es la mayoria del trafico y no dice nada de quien usa que servicio. */
 	private boolean esEstatico(final String ruta) {
 		final String r = ruta.toLowerCase();
+		//Los .mp3 y .json se agregaron despues de ver el log del 6-dic: el sonido de la
+		//campanita y tiendas.json salian en cada pantalla y solo hacian ruido.
 		return r.endsWith(".js") || r.endsWith(".css") || r.endsWith(".png") || r.endsWith(".jpg")
 				|| r.endsWith(".jpeg") || r.endsWith(".gif") || r.endsWith(".ico") || r.endsWith(".svg")
 				|| r.endsWith(".woff") || r.endsWith(".woff2") || r.endsWith(".ttf") || r.endsWith(".map")
-				|| r.endsWith(".html") || r.endsWith(".htm");
+				|| r.endsWith(".html") || r.endsWith(".htm") || r.endsWith(".mp3") || r.endsWith(".wav")
+				|| r.endsWith(".json");
 	}
 }
