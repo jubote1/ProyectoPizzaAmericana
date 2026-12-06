@@ -5098,7 +5098,7 @@ function validarCodigoPromocion()
     //Capturamos el código promocional que vamos a validar
     var codigoPromocional = $('#codigopromocional').val();
     $.ajax({ 
-                url: server + 'GetValidarCodigoPromocional?codigopromocional='+ codigoPromocional , 
+                url: server + 'GetValidarCodigoPromocional?codigopromocional='+ codigoPromocional + '&canal=C' , 
                 dataType: 'json',
                 type: 'get', 
                 async: false, 
@@ -5158,7 +5158,7 @@ function incluirCodigo()
     //Capturamos el código promocional que vamos a validar
     var codigoPromocional = $('#codigopromocional').val();
     $.ajax({ 
-                url: server + 'GetValidarCodigoPromocional?codigopromocional='+ codigoPromocional, 
+                url: server + 'GetValidarCodigoPromocional?codigopromocional='+ codigoPromocional + '&canal=C', 
                 dataType: 'json',
                 type: 'get', 
                 async: false, 
