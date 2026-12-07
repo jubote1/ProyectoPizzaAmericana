@@ -4383,15 +4383,22 @@ public class PedidoDAO {
 		{
 			Statement stm = con1.createStatement();
 			// Actualizamos la tabla pedido con el numero pedido pixel y le ponemos estado al pedido = 1, indicando que ya fue enviado a la tienda.
-			String update = "update pedido set fechapagovirtual = CURRENT_TIMESTAMP(), tipopago = '" + tipoPago + "'   where idlink = '"+ idLink + "'";
+			String update = "update pedido set fechapagovirtual = CURRENT_TIMESTAMP(), tipopago = ?   where idlink = ?";
 			logger.info(update);
 			int idPedidoAct = 0;
-			int actualizados = stm.executeUpdate(update);
+			//Con parametros (?): idLink y tipoPago vienen del JSON del webhook de Wompi, que llega de internet.
+			PreparedStatement psUpd = con1.prepareStatement(update);
+			psUpd.setString(1, tipoPago);
+			psUpd.setString(2, idLink);
+			int actualizados = psUpd.executeUpdate();
+			psUpd.close();
 			if(actualizados > 0)
 			{
 				respuesta = true;
-				String consulta = "select idpedido from pedido where idlink = '" + idLink +"'";
-				ResultSet rs = stm.executeQuery(consulta);
+				String consulta = "select idpedido from pedido where idlink = ?";
+				PreparedStatement psC = con1.prepareStatement(consulta);
+				psC.setString(1, idLink);
+				ResultSet rs = psC.executeQuery();
 				while(rs.next())
 				{
 					idPedido = rs.getInt(1);
@@ -4402,8 +4409,10 @@ public class PedidoDAO {
 			if(!respuesta)
 			{
 				//Realizamos la consulta en la tabla de links para tomar el pedido a que corresponde
-				String consulta = "select idpedido from pedido_idlink where idlink = '" + idLink +"'";
-				ResultSet rs = stm.executeQuery(consulta);
+				String consulta = "select idpedido from pedido_idlink where idlink = ?";
+				PreparedStatement psD = con1.prepareStatement(consulta);
+				psD.setString(1, idLink);
+				ResultSet rs = psD.executeQuery();
 				while(rs.next())
 				{
 					idPedidoAct = rs.getInt(1);
@@ -4413,8 +4422,12 @@ public class PedidoDAO {
 				if(idPedidoAct > 0)
 				{
 					//Realizamos la actualizaci�n y validamos si hubo o no actualizaci�n para realizar la notificaci�n
-					update = "update pedido set fechapagovirtual = CURRENT_TIMESTAMP(), tipopago = '" + tipoPago + "'   where idpedido = " + idPedidoAct ;
-					actualizados = stm.executeUpdate(update);
+					update = "update pedido set fechapagovirtual = CURRENT_TIMESTAMP(), tipopago = ?   where idpedido = ?";
+					PreparedStatement psE = con1.prepareStatement(update);
+					psE.setString(1, tipoPago);
+					psE.setInt(2, idPedidoAct);
+					actualizados = psE.executeUpdate();
+					psE.close();
 					if(actualizados > 0)
 					{
 						respuesta = true;
@@ -4453,12 +4466,20 @@ public class PedidoDAO {
 			//Armamos la consulta seg�n como se pueda en la tabla pedido y como se haya realizado la actualizaci�n del pedido
 			if(idPedidoAct > 0)
 			{
-				consultaPedido = "select idestadopedido from pedido where idpedido = " + idPedidoAct;
+				consultaPedido = "select idestadopedido from pedido where idpedido = ?";
 			}else
 			{
-				consultaPedido = "select idestadopedido from pedido where idlink = '" + idLink + "'";
+				consultaPedido = "select idestadopedido from pedido where idlink = ?";
 			}
-			ResultSet rs1 = stm.executeQuery(consultaPedido);
+			PreparedStatement psF = con1.prepareStatement(consultaPedido);
+			if(idPedidoAct > 0)
+			{
+				psF.setInt(1, idPedidoAct);
+			}else
+			{
+				psF.setString(1, idLink);
+			}
+			ResultSet rs1 = psF.executeQuery();
 			if(rs1.next())
 			{
 				idEstadoPedido = rs1.getInt(1);

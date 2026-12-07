@@ -1,6 +1,7 @@
 package capaDAOCC;
 
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
 
@@ -21,9 +22,12 @@ public class PedidoLinkWompiDAO {
 		try
 		{
 			Statement stm = con1.createStatement();
-			String consulta = "select * from pedido_link_wompi where link = '"+ link+ "'";
+			//Con parametro (?): link sale del JSON del webhook de Wompi (Mr. Tamal), que llega de internet.
+			String consulta = "select * from pedido_link_wompi where link = ?";
 			logger.info(consulta);
-			ResultSet rs = stm.executeQuery(consulta);
+			PreparedStatement ps = con1.prepareStatement(consulta);
+			ps.setString(1, link);
+			ResultSet rs = ps.executeQuery();
 			String tienda;
 			int idTienda;
 			String pedido;
