@@ -103,10 +103,18 @@ public class OfertaClienteDAO {
 		Connection con1 = con.obtenerConexionBDPrincipal();
 		try
 		{
-			Statement stm = con1.createStatement();
-			String consulta = "select a.*, b.nombre_oferta from oferta_cliente a, oferta b where a.idoferta = b.idoferta and utilizada = 'N' and idcliente = " + idCliente;
-			logger.info(consulta);
-			ResultSet rs = stm.executeQuery(consulta);
+			String consulta = "select a.*, b.nombre_oferta from oferta_cliente a"
+					+ " join oferta b on a.idoferta = b.idoferta"
+					+ " where a.utilizada = 'N' and coalesce(a.anulada, 'N') <> 'S' and a.idcliente = ?"
+					+ " and ((a.fecha_caducidad is not null and a.fecha_caducidad >= curdate())"
+					+ "      or (a.fecha_caducidad is null and a.ingreso_oferta >= date_sub(curdate(), interval 60 day)))"
+					+ " and coalesce(b.habilitado, 'S') = 'S'"
+					+ " and (b.fecha_desde is null or b.fecha_desde <= curdate())"
+					+ " and (b.fecha_hasta is null or b.fecha_hasta >= curdate())"
+					+ " order by a.ingreso_oferta desc";
+			PreparedStatement stm = con1.prepareStatement(consulta);
+			stm.setInt(1, idCliente);
+			ResultSet rs = stm.executeQuery();
 			int idOfertaCliente;
 			int idOferta;
 			String utilizada;
@@ -116,7 +124,7 @@ public class OfertaClienteDAO {
 			String observacion = "";
 			String usuarioIngreso = "";
 			int PQRS = 0;
-			OfertaCliente ofertaTemp = new OfertaCliente(0,0,0,"", PQRS,"","", observacion, "");
+			OfertaCliente ofertaTemp;
 			while(rs.next()){
 				idOfertaCliente = rs.getInt("idofertacliente");
 				idOferta = rs.getInt("idoferta");
@@ -129,6 +137,10 @@ public class OfertaClienteDAO {
 				usuarioIngreso = rs.getString("usuario_ingreso");
 				ofertaTemp = new OfertaCliente(idOfertaCliente, idOferta, idCliente, utilizada, PQRS, ingresoOferta, usoOferta, observacion, usuarioIngreso);
 				ofertaTemp.setNombreOferta(nombreOferta);
+				ofertaTemp.setCodigoPromocion(OfertaClienteDAO.textoSeguro(rs.getString("codigo_promocion")));
+				ofertaTemp.setFechaCaducidad(OfertaClienteDAO.textoSeguro(rs.getString("fecha_caducidad")));
+				ofertaTemp.setFechaMensaje(OfertaClienteDAO.textoSeguro(rs.getString("fecha_mensaje")));
+				ofertaTemp.setSaldo(rs.getDouble("saldo"));
 				ofertas.add(ofertaTemp);
 			}
 			rs.close();
