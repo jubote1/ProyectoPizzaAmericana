@@ -563,12 +563,14 @@ $("#fechapedido").change(function(){
         		var mensajeOferta = "<br>";
         		var obs = "";
         		for(var i = 0; i < data1.length;i++){
-        			obs = data1[i].observacion;
-        			if(obs == null || obs == 'null')
-        			{
-        				obs = "";
-        			}
-        			mensajeOferta += data1[i].nombreoferta + "(" + obs + ")" + "<br>";
+        			obs = (data1[i].observacion && data1[i].observacion !== 'null') ? $.trim(data1[i].observacion) : "";
+        			var cod = (data1[i].codigopromocion && data1[i].codigopromocion !== 'null') ? $.trim(data1[i].codigopromocion) : "";
+        			var cad = (data1[i].fechacaducidad && data1[i].fechacaducidad !== 'null') ? $.trim(data1[i].fechacaducidad) : "";
+        			var linea = "<b>" + data1[i].nombreoferta + "</b>";
+        			if(cod !== "") { linea += " [C&oacute;d: " + cod + "]"; }
+        			if(obs !== "") { linea += " (" + obs + ")"; }
+        			if(cad !== "") { linea += " <small class='text-muted'>- Vence: " + cad + "</small>"; }
+        			mensajeOferta += linea + "<br>";
         		}
         			$.confirm(
         			{

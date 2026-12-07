@@ -288,6 +288,15 @@
                         <div class="text-truncate text-muted mt-1" id="lblDirComanda" style="font-size: 0.78rem;">
                             <i class="fas fa-map-pin mr-1"></i>Mostrador Directo
                         </div>
+                        <div id="boxInfoClienteComanda" class="mt-2 pt-2 border-top" style="display: none; font-size: 0.78rem;">
+                            <div id="resumenUltimoPedidoComanda" class="text-dark"></div>
+                            <div id="resumenBadgesClienteComanda" class="d-flex flex-wrap align-items-center justify-content-between mt-1" style="gap: 4px;">
+                                <div id="badgesClienteComanda" class="d-flex flex-wrap" style="gap: 4px;"></div>
+                                <button type="button" id="btnVerHistorialClientePOS" class="btn btn-xs btn-outline-primary py-0 px-2" style="font-size: 0.73rem;" onclick="abrirModalHistorialClientePOS()">
+                                    <i class="fas fa-history mr-1"></i>Ver historial y ofertas
+                                </button>
+                            </div>
+                        </div>
                     </div>
 
                     <!-- Badge Marcación / Plataforma Externa Activa -->
@@ -1928,6 +1937,31 @@
             </div>
         </div>
     </div>
+
+    <!-- Modal Historial de Pedidos y Ofertas Vigentes del Cliente -->
+    <div class="modal fade" id="modalHistorialClientePOS" tabindex="-1" role="dialog" aria-labelledby="lblModalHistorialClientePOS" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable" role="document">
+            <div class="modal-content">
+                <div class="modal-header bg-dark text-white py-2">
+                    <h6 class="modal-title" id="lblModalHistorialClientePOS">
+                        <i class="fas fa-user-clock mr-2"></i>Historial y Ofertas Vigentes del Cliente
+                    </h6>
+                    <button type="button" class="close text-white" data-dismiss="modal" aria-label="Cerrar">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+                <div class="modal-body" id="cuerpoModalHistorialClientePOS" style="font-size: 0.88rem;">
+                    <div class="text-center text-muted py-3">
+                        <i class="fas fa-spinner fa-spin mr-1"></i>Cargando información del cliente...
+                    </div>
+                </div>
+                <div class="modal-footer py-2">
+                    <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Cerrar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- jQuery va PRIMERO: lo necesitan Bootstrap y todo tomapedidospos.js.
          Se sirve desde el propio servidor, no desde un CDN, para que la pantalla
          de toma de pedidos no dependa de que haya internet. -->
@@ -1935,6 +1969,6 @@
     <script type="text/javascript" src="js/bootstrap.min.js"></script>
     <script type="text/javascript" src="js/jquery-confirm.min.js"></script>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <script type="text/javascript" src="js/tomapedidospos.js?v=20261205_01"></script>
+    <script type="text/javascript" src="js/tomapedidospos.js?v=20261207_01"></script>
 </body>
 </html>

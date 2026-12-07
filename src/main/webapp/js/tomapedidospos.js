@@ -744,6 +744,7 @@ function seleccionarClienteDeTabla(cli) {
     consultarAlertaCliente(clienteActual.telefono);
     consultarPedidosDuplicadosHoy(clienteActual.telefono, clienteActual.idcliente, "CONSULTA");
     consultarFidelizacionCliente(clienteActual.email);
+    cargarContextoHistoricoYOfertasCliente(clienteActual.idcliente);
 
     // Política de Tratamiento de Datos (Habeas Data)
     var tienePol = (cli.politicadatos === "S" || cli.politica_datos === "S" || cli.politicadatos === undefined);
@@ -825,6 +826,7 @@ function establecerClienteGenerico() {
     $("#cliObservacion").val("");
     $("#chkFacturaElectronica").prop("checked", false).trigger("change");
     $("#contenedorTablaClientes").hide();
+    limpiarContextoHistoricoYOfertasCliente();
     actualizarEstadoUbicacionUI();
     actualizarResumenClienteComanda();
     cotizarEnVivo();
@@ -4899,4 +4901,287 @@ function initGestionExoneracionDomicilio() {
         domicilioExonerado.justificacion = "";
         cotizarEnVivo();
     });
+}
+
+/* =========================================================================
+   HISTORIAL DE PEDIDOS, NOTIFICACIONES Y OFERTAS VIGENTES DEL CLIENTE
+   ========================================================================= */
+var contextoClientePOS = {
+    idcliente: 0,
+    ofertas: [],
+    notificaciones: null,
+    ultimosPedidos: [],
+    detallesPorPedido: {},
+    cargando: false
+};
+
+function escHtmlClientePOS(txt) {
+    return String(txt === null || txt === undefined ? "" : txt)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
+function limpiarContextoHistoricoYOfertasCliente() {
+    contextoClientePOS = {
+        idcliente: 0,
+        ofertas: [],
+        notificaciones: null,
+        ultimosPedidos: [],
+        detallesPorPedido: {},
+        cargando: false
+    };
+    $("#resumenUltimoPedidoComanda").empty();
+    $("#badgesClienteComanda").empty();
+    $("#boxInfoClienteComanda").hide();
+}
+
+function cargarContextoHistoricoYOfertasCliente(idCliente) {
+    var idNum = parseInt(idCliente, 10) || 0;
+    if (idNum <= 0) {
+        limpiarContextoHistoricoYOfertasCliente();
+        return;
+    }
+
+    contextoClientePOS = {
+        idcliente: idNum,
+        ofertas: [],
+        notificaciones: null,
+        ultimosPedidos: [],
+        detallesPorPedido: {},
+        cargando: true
+    };
+
+    $("#resumenUltimoPedidoComanda").html("<span class='text-muted'><i class='fas fa-spinner fa-spin mr-1'></i>Consultando historial y ofertas...</span>");
+    $("#badgesClienteComanda").empty();
+    $("#boxInfoClienteComanda").show();
+
+    var reqOfertas = $.ajax({
+        url: "CRUDOfertaCliente?idoperacion=6&idcliente=" + idNum,
+        type: "GET",
+        dataType: "json"
+    });
+
+    var reqNotif = $.ajax({
+        url: "ObtenerNotificacionesCliente?idcliente=" + idNum,
+        type: "GET",
+        dataType: "json"
+    });
+
+    var reqPedidos = $.ajax({
+        url: "ConsultaUltimosPedidosCliente?idcliente=" + idNum,
+        type: "GET",
+        dataType: "json"
+    });
+
+    $.when(reqOfertas, reqNotif, reqPedidos).always(function (resOfertas, resNotif, resPedidos) {
+        if (contextoClientePOS.idcliente !== idNum) return;
+
+        var ofertas = (resOfertas && Array.isArray(resOfertas[0])) ? resOfertas[0] : (Array.isArray(resOfertas) ? resOfertas : []);
+        var notif = (resNotif && resNotif[0] && typeof resNotif[0] === "object" && !Array.isArray(resNotif[0]) && resNotif[1] === "success")
+            ? resNotif[0]
+            : ((resNotif && !Array.isArray(resNotif) && resNotif.ultimopedido !== undefined) ? resNotif : null);
+        var pedidos = (resPedidos && Array.isArray(resPedidos[0])) ? resPedidos[0] : (Array.isArray(resPedidos) ? resPedidos : []);
+
+        contextoClientePOS.ofertas = ofertas;
+        contextoClientePOS.notificaciones = notif;
+        contextoClientePOS.ultimosPedidos = pedidos;
+
+        if (!pedidos || pedidos.length === 0) {
+            contextoClientePOS.cargando = false;
+            renderResumenComandaClientePOS();
+            return;
+        }
+
+        var promesasDetalle = [];
+        $.each(pedidos, function (_, ped) {
+            if (!ped || !ped.idpedido) return;
+            var pDet = $.ajax({
+                url: "ConsultarDetallePedido?numeropedido=" + ped.idpedido,
+                type: "GET",
+                dataType: "json"
+            }).done(function (detData) {
+                if (contextoClientePOS.idcliente === idNum) {
+                    contextoClientePOS.detallesPorPedido[ped.idpedido] = Array.isArray(detData) ? detData : [];
+                }
+            }).fail(function () {
+                if (contextoClientePOS.idcliente === idNum) {
+                    contextoClientePOS.detallesPorPedido[ped.idpedido] = [];
+                }
+            });
+            promesasDetalle.push(pDet);
+        });
+
+        $.when.apply($, promesasDetalle).always(function () {
+            if (contextoClientePOS.idcliente !== idNum) return;
+            contextoClientePOS.cargando = false;
+            renderResumenComandaClientePOS();
+        });
+    });
+}
+
+function formatearLineaDetalleHistorialPOS(d) {
+    var cant = d.cantidad ? (d.cantidad + "x ") : "";
+    var prod = escHtmlClientePOS(d.nombreproducto || "Producto");
+    var esp = [];
+    if (d.especialidad1) esp.push(escHtmlClientePOS(d.especialidad1) + (d.modespecialidad1 ? " (" + escHtmlClientePOS(d.modespecialidad1) + ")" : ""));
+    if (d.especialidad2) esp.push(escHtmlClientePOS(d.especialidad2) + (d.modespecialidad2 ? " (" + escHtmlClientePOS(d.modespecialidad2) + ")" : ""));
+    var desc = cant + prod + (esp.length > 0 ? " [" + esp.join(" / ") + "]" : "");
+    if (d.observacion && String(d.observacion).trim() !== "") {
+        desc += " <span class='text-muted'>(" + escHtmlClientePOS(d.observacion) + ")</span>";
+    }
+    return desc;
+}
+
+function renderResumenComandaClientePOS() {
+    var pedidos = contextoClientePOS.ultimosPedidos || [];
+    var ofertas = contextoClientePOS.ofertas || [];
+    var notif = contextoClientePOS.notificaciones || {};
+
+    var htmlResumen = "";
+    if (pedidos.length > 0) {
+        var ultimo = pedidos[0];
+        var fechaTexto = ultimo.fechainsercion || notif.ultimopedido || "Reciente";
+        var tiendaTexto = ultimo.tienda || "Tienda";
+        var pagoTexto = ultimo.formapago || notif.formapago || "";
+        var totalTexto = ultimo.totalneto ? ("$" + formatearPesos(ultimo.totalneto)) : "";
+        htmlResumen += "<div><i class='fas fa-receipt text-info mr-1'></i><b>Último pedido:</b> #" + escHtmlClientePOS(ultimo.idpedido)
+            + " · " + escHtmlClientePOS(fechaTexto) + " · " + escHtmlClientePOS(tiendaTexto)
+            + (totalTexto ? " · <b>" + escHtmlClientePOS(totalTexto) + "</b>" : "")
+            + (pagoTexto ? " (" + escHtmlClientePOS(pagoTexto) + ")" : "")
+            + "</div>";
+
+        var detalles = contextoClientePOS.detallesPorPedido[ultimo.idpedido] || [];
+        if (detalles.length > 0) {
+            var itemsTxt = [];
+            $.each(detalles.slice(0, 3), function (_, d) {
+                itemsTxt.push(formatearLineaDetalleHistorialPOS(d));
+            });
+            if (detalles.length > 3) {
+                itemsTxt.push("+" + (detalles.length - 3) + " más");
+            }
+            htmlResumen += "<div class='text-muted text-truncate mt-1' title='Ver detalle completo en historial'>"
+                + "<i class='fas fa-pizza-slice mr-1'></i>" + itemsTxt.join(" · ")
+                + "</div>";
+        }
+    } else if (notif && notif.ultimopedido) {
+        htmlResumen += "<div><i class='fas fa-clock text-info mr-1'></i><b>Último pedido:</b> "
+            + escHtmlClientePOS(notif.ultimopedido)
+            + (notif.formapago ? " (" + escHtmlClientePOS(notif.formapago) + ")" : "")
+            + "</div>";
+    } else {
+        htmlResumen += "<div class='text-muted'><i class='fas fa-info-circle mr-1'></i>Cliente sin pedidos recientes registrados.</div>";
+    }
+
+    var badgesHtml = "";
+    if (ofertas.length > 0) {
+        badgesHtml += "<span class='badge badge-success px-2 py-1' style='cursor:pointer;' onclick='abrirModalHistorialClientePOS()'>"
+            + "<i class='fas fa-gift mr-1'></i>" + ofertas.length + " oferta" + (ofertas.length === 1 ? "" : "s") + " vigente" + (ofertas.length === 1 ? "" : "s")
+            + "</span>";
+    } else {
+        badgesHtml += "<span class='badge badge-light border text-muted px-2 py-1'>Sin ofertas vigentes</span>";
+    }
+
+    if (notif && notif.pqrs && String(notif.pqrs).trim() !== "" && String(notif.pqrs).toUpperCase() !== "NO") {
+        badgesHtml += "<span class='badge badge-warning px-2 py-1'><i class='fas fa-exclamation-triangle mr-1'></i>PQRS: " + escHtmlClientePOS(notif.pqrs) + "</span>";
+    }
+
+    $("#resumenUltimoPedidoComanda").html(htmlResumen);
+    $("#badgesClienteComanda").html(badgesHtml);
+    $("#boxInfoClienteComanda").show();
+}
+
+function aplicarCodigoOfertaDesdeModalPOS(codigo) {
+    if (!codigo) return;
+    $("#txtCodigoCupon").val(codigo);
+    $("#modalHistorialClientePOS").modal("hide");
+    if (typeof aplicarCodigoCupon === "function") {
+        aplicarCodigoCupon();
+    }
+}
+
+function abrirModalHistorialClientePOS() {
+    var ofertas = contextoClientePOS.ofertas || [];
+    var pedidos = contextoClientePOS.ultimosPedidos || [];
+    var notif = contextoClientePOS.notificaciones || {};
+
+    var html = "";
+
+    // Sección 1: Resumen / Notificaciones del cliente
+    html += "<div class='alert alert-light border py-2 mb-3'>";
+    html += "<div class='d-flex flex-wrap justify-content-between align-items-center' style='gap:8px;'>";
+    html += "<div><b><i class='fas fa-user mr-1 text-primary'></i>" + escHtmlClientePOS(clienteActual.nombres || "Cliente") + "</b>"
+        + (clienteActual.telefono ? " · Tel: " + escHtmlClientePOS(clienteActual.telefono) : "") + "</div>";
+    if (notif && (notif.ultimopedido || notif.tiempopedido)) {
+        html += "<div class='text-muted small'>Último pedido: <b>" + escHtmlClientePOS(notif.ultimopedido || "-") + "</b>"
+            + (notif.tiempopedido ? " · Tiempo: " + escHtmlClientePOS(notif.tiempopedido) + " min" : "") + "</div>";
+    }
+    html += "</div>";
+    if (notif && notif.pqrs && String(notif.pqrs).trim() !== "" && String(notif.pqrs).toUpperCase() !== "NO") {
+        html += "<div class='mt-2 text-warning font-weight-bold'><i class='fas fa-exclamation-triangle mr-1'></i>PQRS registrado: " + escHtmlClientePOS(notif.pqrs) + "</div>";
+    }
+    html += "</div>";
+
+    // Sección 2: Ofertas vigentes
+    html += "<h6 class='font-weight-bold mb-2'><i class='fas fa-gift text-success mr-1'></i>Ofertas vigentes (" + ofertas.length + ")</h6>";
+    if (ofertas.length === 0) {
+        html += "<p class='text-muted small mb-3'>Este cliente no tiene ofertas vigentes pendientes por utilizar.</p>";
+    } else {
+        html += "<div class='list-group mb-3'>";
+        $.each(ofertas, function (_, of) {
+            var cod = of.codigopromocion ? String(of.codigopromocion).trim() : "";
+            var obs = of.observacion ? String(of.observacion).trim() : "";
+            var vence = of.fechacaducidad ? String(of.fechacaducidad).trim() : "";
+            var saldo = parseFloat(of.saldo) || 0;
+
+            html += "<div class='list-group-item py-2 d-flex justify-content-between align-items-center flex-wrap' style='gap:8px;'>";
+            html += "<div>";
+            html += "<div class='font-weight-bold text-dark'>" + escHtmlClientePOS(of.nombreoferta || "Oferta") + "</div>";
+            html += "<div class='small text-muted'>";
+            if (cod) html += "<span class='badge badge-info mr-1'>Cód: " + escHtmlClientePOS(cod) + "</span>";
+            if (vence) html += "<span class='mr-2'>Vence: " + escHtmlClientePOS(vence) + "</span>";
+            if (saldo > 0) html += "<span class='mr-2'>Saldo: $" + formatearPesos(saldo) + "</span>";
+            if (obs) html += "<span>" + escHtmlClientePOS(obs) + "</span>";
+            html += "</div></div>";
+            if (cod) {
+                html += "<button type='button' class='btn btn-sm btn-outline-success' onclick=\"aplicarCodigoOfertaDesdeModalPOS('" + escHtmlClientePOS(cod) + "')\">"
+                    + "<i class='fas fa-tag mr-1'></i>Aplicar código</button>";
+            }
+            html += "</div>";
+        });
+        html += "</div>";
+    }
+
+    // Sección 3: Últimos pedidos y qué pidió
+    html += "<h6 class='font-weight-bold mb-2'><i class='fas fa-history text-primary mr-1'></i>Últimos pedidos (" + pedidos.length + ")</h6>";
+    if (pedidos.length === 0) {
+        html += "<p class='text-muted small mb-0'>No se encontraron pedidos anteriores para este cliente.</p>";
+    } else {
+        $.each(pedidos, function (_, ped) {
+            var detalles = contextoClientePOS.detallesPorPedido[ped.idpedido] || [];
+            html += "<div class='card mb-2 border'>";
+            html += "<div class='card-header py-1 px-2 bg-light d-flex justify-content-between align-items-center flex-wrap' style='gap:6px;'>";
+            html += "<span><b>Pedido #" + escHtmlClientePOS(ped.idpedido) + "</b> · " + escHtmlClientePOS(ped.fechainsercion || "") + " · " + escHtmlClientePOS(ped.tienda || "") + "</span>";
+            html += "<span><span class='badge badge-secondary mr-1'>" + escHtmlClientePOS(ped.formapago || "") + "</span>"
+                + "<b class='text-success'>$" + formatearPesos(ped.totalneto || 0) + "</b></span>";
+            html += "</div>";
+            html += "<div class='card-body py-2 px-3'>";
+            if (detalles.length > 0) {
+                html += "<ul class='mb-0 pl-3 small'>";
+                $.each(detalles, function (_, d) {
+                    var valTxt = d.valortotal ? (" — <b>$" + formatearPesos(d.valortotal) + "</b>") : "";
+                    html += "<li>" + formatearLineaDetalleHistorialPOS(d) + valTxt + "</li>";
+                });
+                html += "</ul>";
+            } else {
+                html += "<span class='text-muted small'>Sin detalle de productos disponible.</span>";
+            }
+            html += "</div></div>";
+        });
+    }
+
+    $("#cuerpoModalHistorialClientePOS").html(html);
+    $("#modalHistorialClientePOS").modal("show");
 }
