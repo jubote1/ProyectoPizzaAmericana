@@ -207,6 +207,174 @@ public class EncuestaClienteDAO {
 		return (valor == null ? "" : valor);
 	}
 
+	/**
+	 * Senales de posible diligenciamiento masivo o anomalo para mostrar aviso en el reporte
+	 * (nunca bloquea ni oculta filas). Clave: "idtienda-idpedido".
+	 */
+	public static HashMap<String, String> obtenerSospechas(final String desde, final String hastaExclusivo,
+			final int idTienda) {
+		final HashMap<String, String> sospechas = new HashMap<String, String>();
+		final Logger logger = Logger.getLogger("log_file");
+		final ConexionBaseDatos con = new ConexionBaseDatos();
+		Connection con1 = null;
+		try {
+			con1 = con.obtenerConexionBDPrincipal();
+			marcarTelefonosRepetidos(con1, desde, hastaExclusivo, idTienda, sospechas, logger);
+			marcarEquiposRepetidosYFirmas(con1, desde, hastaExclusivo, idTienda, sospechas, logger);
+			marcarCanalCentral(con1, desde, hastaExclusivo, idTienda, sospechas, logger);
+		} catch (final Exception e) {
+			logger.error("EncuestaClienteDAO.obtenerSospechas: " + e.toString());
+		} finally {
+			cerrar(con1);
+		}
+		return (sospechas);
+	}
+
+	private static void agregarSospecha(final HashMap<String, String> mapa, final int idTienda, final int idPedido,
+			final String motivo) {
+		if (motivo == null || motivo.trim().length() == 0) {
+			return;
+		}
+		final String clave = idTienda + "-" + idPedido;
+		final String previo = mapa.get(clave);
+		if (previo == null || previo.length() == 0) {
+			mapa.put(clave, motivo);
+		} else if (previo.indexOf(motivo) < 0) {
+			mapa.put(clave, previo + " | " + motivo);
+		}
+	}
+
+	private static void marcarTelefonosRepetidos(final Connection con1, final String desde, final String hastaExclusivo,
+			final int idTienda, final HashMap<String, String> sospechas, final Logger logger) {
+		final String filtroTiendaGrp = idTienda > 0 ? " and e2.idtienda = ? " : "";
+		final String sql = "select e.idtienda, e.idpedido, grp.cuantas "
+				+ "from ( "
+				+ "  select e2.idtienda, date(e2.fecha_creacion) dia, c2.telefono, count(distinct e2.idpedido) cuantas "
+				+ "    from encuesta_servicio e2 "
+				+ "    join cliente_servicio c2 on c2.idpedido = e2.idpedido and c2.idtienda = e2.idtienda "
+				+ "   where e2.fecha_creacion >= ? and e2.fecha_creacion < ? " + filtroTiendaGrp
+				+ "     and c2.telefono is not null and trim(c2.telefono) <> '' and c2.telefono <> 'CLI-TIENDA' "
+				+ "   group by e2.idtienda, date(e2.fecha_creacion), c2.telefono "
+				+ "  having count(distinct e2.idpedido) >= 3 "
+				+ ") grp "
+				+ "join encuesta_servicio e on e.idtienda = grp.idtienda and date(e.fecha_creacion) = grp.dia "
+				+ "join cliente_servicio c on c.idpedido = e.idpedido and c.idtienda = e.idtienda and c.telefono = grp.telefono "
+				+ "where e.fecha_creacion >= ? and e.fecha_creacion < ? "
+				+ "group by e.idtienda, e.idpedido, grp.cuantas";
+		try (PreparedStatement ps = con1.prepareStatement(sql)) {
+			int idx = 1;
+			ps.setString(idx++, desde);
+			ps.setString(idx++, hastaExclusivo);
+			if (idTienda > 0) {
+				ps.setInt(idx++, idTienda);
+			}
+			ps.setString(idx++, desde);
+			ps.setString(idx++, hastaExclusivo);
+			try (ResultSet rs = ps.executeQuery()) {
+				while (rs.next()) {
+					agregarSospecha(sospechas, rs.getInt("idtienda"), rs.getInt("idpedido"),
+							"Mismo telefono (" + rs.getInt("cuantas") + " veces en el dia)");
+				}
+			}
+		} catch (final Exception e) {
+			logger.error("EncuestaClienteDAO.marcarTelefonosRepetidos: " + e.toString());
+		}
+	}
+
+	private static void marcarEquiposRepetidosYFirmas(final Connection con1, final String desde,
+			final String hastaExclusivo, final int idTienda, final HashMap<String, String> sospechas,
+			final Logger logger) {
+		final String filtroTienda = idTienda > 0 ? " and o2.idtienda = ? " : "";
+		final String llaveExpr = "concat(trim(substring_index(o2.ip_reenviada,',',1)),' / ',left(o2.navegador,80))";
+		final String llaveExprO = "concat(trim(substring_index(o.ip_reenviada,',',1)),' / ',left(o.navegador,80))";
+		final String sqlEquipo = "select o.idtienda, o.idpedido, grp.cuantas "
+				+ "from ( "
+				+ "  select o2.idtienda, date(o2.fecha) dia, " + llaveExpr + " llave, count(distinct o2.idpedido) cuantas "
+				+ "    from encuesta_origen o2 "
+				+ "   where o2.fecha >= ? and o2.fecha < ? " + filtroTienda
+				+ "     and o2.accion = 'ENCUESTA' "
+				+ "     and o2.ip_reenviada is not null and trim(o2.ip_reenviada) <> '' "
+				+ "     and o2.navegador is not null and o2.navegador not like 'WordPress/%' "
+				+ "   group by o2.idtienda, date(o2.fecha), " + llaveExpr + " "
+				+ "  having count(distinct o2.idpedido) >= 3 "
+				+ ") grp "
+				+ "join encuesta_origen o on o.idtienda = grp.idtienda and date(o.fecha) = grp.dia "
+				+ " and " + llaveExprO + " = grp.llave "
+				+ "where o.fecha >= ? and o.fecha < ? and o.accion = 'ENCUESTA' "
+				+ "group by o.idtienda, o.idpedido, grp.cuantas";
+		try (PreparedStatement ps = con1.prepareStatement(sqlEquipo)) {
+			int idx = 1;
+			ps.setString(idx++, desde);
+			ps.setString(idx++, hastaExclusivo);
+			if (idTienda > 0) {
+				ps.setInt(idx++, idTienda);
+			}
+			ps.setString(idx++, desde);
+			ps.setString(idx++, hastaExclusivo);
+			try (ResultSet rs = ps.executeQuery()) {
+				while (rs.next()) {
+					agregarSospecha(sospechas, rs.getInt("idtienda"), rs.getInt("idpedido"),
+							"Mismo equipo/IP (" + rs.getInt("cuantas") + " veces en el dia)");
+				}
+			}
+		} catch (final Exception e) {
+			logger.error("EncuestaClienteDAO.marcarEquiposRepetidos: " + e.toString());
+		}
+
+		final String filtroTiendaFirma = idTienda > 0 ? " and idtienda = ? " : "";
+		final String sqlFirma = "select idtienda, idpedido, firma_estado "
+				+ "from encuesta_origen "
+				+ "where fecha >= ? and fecha < ? " + filtroTiendaFirma
+				+ "  and accion = 'ENCUESTA' and firma_estado in ('INVALIDA', 'VENCIDA') "
+				+ "group by idtienda, idpedido, firma_estado";
+		try (PreparedStatement ps = con1.prepareStatement(sqlFirma)) {
+			int idx = 1;
+			ps.setString(idx++, desde);
+			ps.setString(idx++, hastaExclusivo);
+			if (idTienda > 0) {
+				ps.setInt(idx++, idTienda);
+			}
+			try (ResultSet rs = ps.executeQuery()) {
+				while (rs.next()) {
+					agregarSospecha(sospechas, rs.getInt("idtienda"), rs.getInt("idpedido"),
+							"QR con firma " + texto(rs.getString("firma_estado")).toLowerCase());
+				}
+			}
+		} catch (final Exception e) {
+			logger.error("EncuestaClienteDAO.marcarFirmas: " + e.toString());
+		}
+	}
+
+	private static void marcarCanalCentral(final Connection con1, final String desde, final String hastaExclusivo,
+			final int idTienda, final HashMap<String, String> sospechas, final Logger logger) {
+		final String filtroTienda = idTienda > 0 ? " and e.idtienda = ? " : "";
+		final String sql = "select e.idtienda, e.idpedido "
+				+ "from encuesta_servicio e "
+				+ "where e.fecha_creacion >= ? and e.fecha_creacion < ? " + filtroTienda
+				+ "  and lower(ifnull(e.tipo_atencion, '')) like '%punto de venta%' "
+				+ "  and exists (select 1 from pedido p "
+				+ "               where p.idtienda = e.idtienda and p.numposheader = e.idpedido "
+				+ "                 and p.fechapedido between date_sub(date(e.fecha_creacion), interval 2 day) "
+				+ "                                       and date(e.fecha_creacion)) "
+				+ "group by e.idtienda, e.idpedido";
+		try (PreparedStatement ps = con1.prepareStatement(sql)) {
+			int idx = 1;
+			ps.setString(idx++, desde);
+			ps.setString(idx++, hastaExclusivo);
+			if (idTienda > 0) {
+				ps.setInt(idx++, idTienda);
+			}
+			try (ResultSet rs = ps.executeQuery()) {
+				while (rs.next()) {
+					agregarSospecha(sospechas, rs.getInt("idtienda"), rs.getInt("idpedido"),
+							"Dice punto de venta pero es pedido del central");
+				}
+			}
+		} catch (final Exception e) {
+			logger.error("EncuestaClienteDAO.marcarCanalCentral: " + e.toString());
+		}
+	}
+
 	private static void cerrar(final Connection con1) {
 		try {
 			if (con1 != null) {

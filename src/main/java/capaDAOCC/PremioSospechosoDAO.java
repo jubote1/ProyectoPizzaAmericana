@@ -45,6 +45,11 @@ public class PremioSospechosoDAO {
     public static final String REGLA_NAVEGADOR = "NAVEGADOR";
     /** La encuesta dice "punto de venta" pero el pedido lo tomo el central. */
     public static final String REGLA_CANAL = "CANAL";
+    /** El QR traia firma o vencimiento pero llego con firma INVALIDA o VENCIDA. */
+    public static final String REGLA_FIRMA = "FIRMA_QR";
+
+    /** Toma la primera IP real reenviada en X-Forwarded-For antes de caer en o.ip (proxy). */
+    private static final String EXPR_IP_REAL = "coalesce(nullif(trim(substring_index(o.ip_reenviada,',',1)),''), nullif(trim(o.ip),''), '?')";
 
     private static final int UMBRAL_POR_DEFECTO = 5;
 
@@ -107,6 +112,7 @@ public class PremioSospechosoDAO {
             marcados += porTelefono(con, idTienda, idPedido, umbral);
             marcados += porNavegador(con, idTienda, idPedido, umbral);
             marcados += porCanal(con, idTienda, idPedido);
+            marcados += porFirmaAlterada(con, idTienda, idPedido);
         } catch (final Throwable t) {
             System.out.println("PremioSospechosoDAO: no se pudo revisar el premio - " + t);
         }
@@ -189,12 +195,12 @@ public class PremioSospechosoDAO {
         if (!reglaNavegadorPrendida(con)) {
             return 0;
         }
-        final String llaveSql = "concat(ifnull(o.ip,'?'),' / ',left(ifnull(o.navegador,'?'),60))";
+        final String llaveSql = "concat(" + EXPR_IP_REAL + ",' / ',left(ifnull(o.navegador,'?'),60))";
         String llave = null;
         String dia = null;
         try (PreparedStatement ps = con.prepareStatement("select " + llaveSql + ", date(o.fecha)"
                 + " from pizzaamericana.encuesta_origen o"
-                + " where o.idtienda = ? and o.idpedido = ? and o.ip is not null"
+                + " where o.idtienda = ? and o.idpedido = ? and (o.ip_reenviada is not null or o.ip is not null)"
                 + " order by o.fecha limit 1")) {
             ps.setInt(1, idTienda);
             ps.setInt(2, idPedido);
@@ -295,6 +301,33 @@ public class PremioSospechosoDAO {
     }
 
     /**
+     * Marca premios cuya encuesta llego con firma QR alterada o vencida. No toca
+     * SIN_FIRMA (tiquetes viejos) ni SIN_CLAVE.
+     */
+    private static int porFirmaAlterada(final Connection con, final int idTienda, final int idPedido)
+            throws Exception {
+        String estado = null;
+        try (PreparedStatement ps = con.prepareStatement(
+                "select o.firma_estado from pizzaamericana.encuesta_origen o"
+                        + " where o.idtienda = ? and o.idpedido = ?"
+                        + "   and o.firma_estado in ('INVALIDA', 'VENCIDA')"
+                        + " order by o.fecha desc limit 1")) {
+            ps.setInt(1, idTienda);
+            ps.setInt(2, idPedido);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    estado = rs.getString(1);
+                }
+            }
+        }
+        if (estado == null) {
+            return 0;
+        }
+        return marcarPedido(con, REGLA_FIRMA, idTienda, idPedido,
+                "QR con firma " + estado.toLowerCase() + " en " + nombreTienda(con, idTienda));
+    }
+
+    /**
      * La misma regla de canal, pero barriendo de una vez todos los premios
      * PENDIENTES de los ultimos dias. La usa el proceso por lote, y sirve para
      * dos cosas: alcanzar los premios que nacieron antes de que esto existiera,
@@ -378,7 +411,7 @@ public class PremioSospechosoDAO {
                         + "    and c.telefono = ? and date(e.fecha_creacion) = ?)"
                 : " and exists (select 1 from pizzaamericana.encuesta_origen o"
                         + "  where o.idtienda = r.idtienda and o.idpedido = r.idpedido"
-                        + "    and concat(ifnull(o.ip,'?'),' / ',left(ifnull(o.navegador,'?'),60)) = ?"
+                        + "    and concat(" + EXPR_IP_REAL + ",' / ',left(ifnull(o.navegador,'?'),60)) = ?"
                         + "    and date(o.fecha) = ?)";
         final String sql = "insert ignore into pizzaamericana.premio_sospechoso (idresultado, regla, motivo)"
                 + " select r.idresultado, ?, ?"

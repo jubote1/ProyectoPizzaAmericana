@@ -31,6 +31,19 @@ import capaSeguridad.TokenRoulette;
 
 public class EncuestaCtrl {
 	private static final SecureRandom random = new SecureRandom();
+	private static final int NUM_LOCKS = 256;
+	private static final Object[] PEDIDO_LOCKS = new Object[NUM_LOCKS];
+
+	static {
+		for (int i = 0; i < NUM_LOCKS; i++) {
+			PEDIDO_LOCKS[i] = new Object();
+		}
+	}
+
+	private static Object lockDePedido(int idTienda, int idPedido) {
+		int hash = (idTienda * 31) ^ idPedido;
+		return PEDIDO_LOCKS[hash & (NUM_LOCKS - 1)];
+	}
 
 	public EncuestaCtrl() {
 		
@@ -158,6 +171,7 @@ public class EncuestaCtrl {
 
 	public String insertarEncuestaServicioWb(EncuestaServicio encuesta) {
 
+	    synchronized (lockDePedido(encuesta.getIdtienda(), encuesta.getIdpedido())) {
 	    JSONObject respuesta = new JSONObject();
 
 	    boolean existe = EmpleadoEncuestaDAO.existeEncuestaPedido(
@@ -239,6 +253,7 @@ public class EncuestaCtrl {
 	    );
 
 	    return respuesta.toJSONString();
+	    }
 	}
 
 	public static String resultadoRuleta(EncuestaServicio encuesta) {
@@ -252,6 +267,7 @@ public class EncuestaCtrl {
 	        return respuesta.toJSONString();
 	    }
 
+	    synchronized (lockDePedido(encuesta.getIdtienda(), encuesta.getIdpedido())) {
 	    try {
 	        // Verificar si este pedido ya tiene un resultado registrado en la ruleta
 	        // (p. ej. si la petición anterior guardó en BD pero el cliente sufrió un timeout o corte de conexión)
@@ -282,6 +298,12 @@ public class EncuestaCtrl {
 	            respuesta.put("option_type", premioPrevio);
 	            respuesta.put("message", "Resultado registrado exitosamente");
 
+	            return respuesta.toJSONString();
+	        }
+
+	        if (!EmpleadoEncuestaDAO.existeEncuestaPedido(encuesta.getIdpedido(), encuesta.getIdtienda())) {
+	            respuesta.put("success", false);
+	            respuesta.put("message", "Primero debes diligenciar la encuesta antes de girar la ruleta.");
 	            return respuesta.toJSONString();
 	        }
 
@@ -379,6 +401,7 @@ public class EncuestaCtrl {
 	        System.out.println("Error: " + e.getMessage());
 
 	        return respuesta.toJSONString();
+	    }
 	    }
 	}
 	

@@ -23,6 +23,7 @@ import capaControladorCC.ClienteCtrl;
 import capaControladorCC.EncuestaCtrl;
 import capaControladorCC.PedidoCtrl;
 import capaControladorCC.VacanteCtrl;
+import capaDAOCC.EmpleadoEncuestaDAO;
 import capaDAOCC.EncuestaOrigenDAO;
 import capaDAOCC.ParametrosDAO;
 import capaDAOCC.PremioSospechosoDAO;
@@ -62,6 +63,8 @@ public class EncuestaServicioWb extends HttpServlet {
     private PedidoCtrl pedidoCtrl;
     private ClienteCtrl clienteCtrl;
     private static final Logger logger = Logger.getLogger(EncuestaServicioWb.class.getName());
+    private static final String PARAM_QR_MODO = "QRENCUESTA_MODO";
+    private static final String MODO_EXIGE = "EXIGE";
 
     @Override
     public void init() throws ServletException {
@@ -113,6 +116,15 @@ public class EncuestaServicioWb extends HttpServlet {
         return null;
     }
 
+    private static boolean esModoExigeFirmaQR() {
+        try {
+            final String modo = ParametrosDAO.retornarValorAlfanumerico(PARAM_QR_MODO);
+            return modo != null && MODO_EXIGE.equalsIgnoreCase(modo.trim());
+        } catch (final Throwable t) {
+            return false;
+        }
+    }
+
     private static String primero(final String... valores) {
         for (final String v : valores) {
             if (v != null && !v.trim().isEmpty()) {
@@ -145,6 +157,14 @@ public class EncuestaServicioWb extends HttpServlet {
 
             Gson gson = new Gson();
             EncuestaServicio encuesta = gson.fromJson(json, EncuestaServicio.class);
+
+            if (encuesta == null || encuesta.getIdtienda() <= 0 || encuesta.getIdpedido() <= 0) {
+                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                response.setContentType("application/json");
+                response.setCharacterEncoding("UTF-8");
+                response.getWriter().write("{\"success\": false, \"message\": \"Datos de pedido o tienda inválidos.\"}");
+                return;
+            }
 
             JsonObject jsonObj = JsonParser.parseString(json).getAsJsonObject();
             String accion = jsonObj.has("type") ? jsonObj.get("type").getAsString() : "survey";
@@ -179,6 +199,28 @@ public class EncuestaServicioWb extends HttpServlet {
                     break;
                 default:
                 {
+                	if (FirmaEncuestaQR.INVALIDA.equals(firmaEstado)) {
+                		respuesta = "{\"success\": false, \"message\": \"El enlace de la encuesta no es válido o fue alterado.\"}";
+                		break;
+                	}
+                	final boolean yaExiste = EmpleadoEncuestaDAO.existeEncuestaPedido(
+                			encuesta.getIdpedido(), encuesta.getIdtienda());
+                	if (!yaExiste) {
+                		if (esModoExigeFirmaQR()) {
+                			if (FirmaEncuestaQR.VENCIDA.equals(firmaEstado)) {
+                				respuesta = "{\"success\": false, \"message\": \"Este código QR ya venció y no puede usarse para responder la encuesta.\"}";
+                				break;
+                			}
+                			if (FirmaEncuestaQR.SIN_FIRMA.equals(firmaEstado)) {
+                				respuesta = "{\"success\": false, \"message\": \"Esta encuesta requiere un código QR válido del tiquete.\"}";
+                				break;
+                			}
+                		}
+                		if (encuesta.getRespuesta() == null || encuesta.getRespuesta().isEmpty()) {
+                			respuesta = "{\"success\": false, \"message\": \"Debes responder las preguntas de la encuesta antes de enviarla.\"}";
+                			break;
+                		}
+                	}
                 	//Revisamos si el pedido fue tomado dentro de los pedidos en línea con el objetivo de recuperar los datos del cliente
                 	if(Objects.isNull(encuesta.getNombre_cliente()))
                 	{
