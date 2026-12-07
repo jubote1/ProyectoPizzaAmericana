@@ -1,6 +1,7 @@
 package capaDAOCC;
 
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.ArrayList;
@@ -18,10 +19,17 @@ public class LogEventoWompiDAO {
 		Connection con1 = con.obtenerConexionBDPrincipal();
 		try
 		{
-			Statement stm = con1.createStatement();
-			String insert = "insert into log_evento_wompi (id_link, evento, estado, datos) values ('" + evento.getIndLink() + "', '" + evento.getEvento() + "' , '" + evento.getEstado() + "' , '" + evento.getDatosJSON() + "')"; 
-			logger.info(insert);
-			stm.executeUpdate(insert, Statement.RETURN_GENERATED_KEYS);
+			//Con parametros (?): este servicio lo llama Wompi desde internet y antes el link, el evento, el estado y el
+			//cuerpo entero iban pegados al SQL, asi que quien mandara un JSON armado a mano podia inyectar SQL.
+			String insert = "insert into log_evento_wompi (id_link, evento, estado, datos) values (?, ?, ?, ?)";
+			//Ya no se escribe el cuerpo en el log de Tomcat: trae correo y telefono del cliente.
+			logger.info("insertarLogEventoWompi: evento=" + evento.getEvento() + " estado=" + evento.getEstado());
+			PreparedStatement stm = con1.prepareStatement(insert, Statement.RETURN_GENERATED_KEYS);
+			stm.setString(1, evento.getIndLink());
+			stm.setString(2, evento.getEvento());
+			stm.setString(3, evento.getEstado());
+			stm.setString(4, evento.getDatosJSON());
+			stm.executeUpdate();
 			ResultSet rs = stm.getGeneratedKeys();
 			if (rs.next()){
 				idEventoIns =rs.getInt(1);
@@ -51,9 +59,11 @@ public class LogEventoWompiDAO {
 		ArrayList<LogEventoWompi> eventos = new ArrayList();
 		try
 		{
-			Statement stm = con1.createStatement();
-			String select = "SELECT * FROM log_evento_wompi WHERE id_link = '" + idLink +"'"; 
-			ResultSet rs = stm.executeQuery(select);
+			//Con parametro (?): idlink llega por la URL de un servicio abierto a internet.
+			String select = "SELECT * FROM log_evento_wompi WHERE id_link = ?";
+			PreparedStatement stm = con1.prepareStatement(select);
+			stm.setString(1, idLink);
+			ResultSet rs = stm.executeQuery();
 			LogEventoWompi eventoTemp;
 			String fechaHora;
 			String evento;

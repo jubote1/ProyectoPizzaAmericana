@@ -1,6 +1,7 @@
 package capaDAOCC;
 
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.text.DateFormat;
@@ -57,10 +58,17 @@ public class PedidoPagoVirtualConsolidadoDAO {
 		try
 		{
 			Statement stm = con1.createStatement();
-			String insert = "insert into pedido_pago_virtual_consolidado (idpedidotienda, idtienda, valor_pago_virtual, valor_pedido, idlink, estado, notificado, tipopago, fechapagovirtual) values (" + idPedidoTienda + " , " + idTienda + " , " + valorPagoVirtual + " , " + valorPedido +" , '" + idLink + "' , 'PAGADO'"+ ",'S'" + ",'"+ tipoPago + "'," +"NOW()" +")"; 
-			System.out.println(insert);
-			stm.executeUpdate(insert, Statement.RETURN_GENERATED_KEYS);
-			ResultSet rs = stm.getGeneratedKeys();
+			//Con parametros (?): idLink y tipoPago salen del JSON del webhook de Wompi, que llega de internet.
+			String insert = "insert into pedido_pago_virtual_consolidado (idpedidotienda, idtienda, valor_pago_virtual, valor_pedido, idlink, estado, notificado, tipopago, fechapagovirtual) values (?, ?, ?, ?, ?, 'PAGADO', 'S', ?, NOW())";
+			PreparedStatement psI = con1.prepareStatement(insert, Statement.RETURN_GENERATED_KEYS);
+			psI.setInt(1, idPedidoTienda);
+			psI.setInt(2, idTienda);
+			psI.setDouble(3, valorPagoVirtual);
+			psI.setDouble(4, valorPedido);
+			psI.setString(5, idLink);
+			psI.setString(6, tipoPago);
+			psI.executeUpdate();
+			ResultSet rs = psI.getGeneratedKeys();
 			if (rs.next()){
 				idPedidoVirtual=rs.getInt(1);
 				
@@ -97,11 +105,15 @@ public class PedidoPagoVirtualConsolidadoDAO {
 		{
 			Statement stm = con1.createStatement();
 			// Actualizamos la tabla pedido con el numero pedido pixel y le ponemos estado al pedido = 1, indicando que ya fue enviado a la tienda.
-			String update = "update pedido_pago_virtual_consolidado set fechapagovirtual = CURRENT_TIMESTAMP(), tipopago = '" + tipoPago + "' , estado = 'PAGADO' where idlink = '"+ idLink + "'";
-			System.out.println(update);
+			//Con parametros (?): idLink y tipoPago salen del JSON del webhook de Wompi, que llega de internet.
+			String update = "update pedido_pago_virtual_consolidado set fechapagovirtual = CURRENT_TIMESTAMP(), tipopago = ? , estado = 'PAGADO' where idlink = ?";
 			logger.info(update);
 			int idPedidoAct = 0;
-			int actualizados = stm.executeUpdate(update);
+			PreparedStatement psV = con1.prepareStatement(update);
+			psV.setString(1, tipoPago);
+			psV.setString(2, idLink);
+			int actualizados = psV.executeUpdate();
+			psV.close();
 			if(actualizados > 0)
 			{
 				respuesta = true;
