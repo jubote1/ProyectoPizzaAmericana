@@ -1053,12 +1053,21 @@ public class PedidoDAO {
 		{
 			Statement stm = con1.createStatement();
 			// Actualizamos la tabla pedido con el numero pedido pixel y le ponemos estado al pedido = 1, indicando que ya fue enviado a la tienda.
-			String update = "update pedido set idlink = '" + idLink + "'  where idpedido = "+ idpedido;
-			logger.info(update);
-			stm.executeUpdate(update);
+			//Con parametros (?) desde el 2026-12-07: idLink llegaba por la URL de RealizarNotificacionWompi.
+			String update = "update pedido set idlink = ?  where idpedido = ?";
+			logger.info(update + " [" + idpedido + "]");
+			java.sql.PreparedStatement psU = con1.prepareStatement(update);
+			psU.setString(1, idLink);
+			psU.setInt(2, idpedido);
+			psU.executeUpdate();
+			psU.close();
 			//Posteriormente guardamos en la tabla de links por pago
-			String insert = "insert into pedido_idlink (idpedido, idlink) values (" + idpedido + ", '" + idLink + "')";
-			stm.executeUpdate(insert);
+			String insert = "insert into pedido_idlink (idpedido, idlink) values (?, ?)";
+			java.sql.PreparedStatement psI = con1.prepareStatement(insert);
+			psI.setInt(1, idpedido);
+			psI.setString(2, idLink);
+			psI.executeUpdate();
+			psI.close();
 			stm.close();
 			con1.close();
 		}

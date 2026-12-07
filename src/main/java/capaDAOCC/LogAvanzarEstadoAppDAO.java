@@ -20,10 +20,16 @@ public class LogAvanzarEstadoAppDAO {
 		try
 		{
 			Statement stm = con1.createStatement();
-			String insert = "insert into log_avanzar_estado_app (idtienda, idpedidotienda,claveusuario,observacion) values (" + idTienda +"," + idPedidoTienda + ", '" + claveUsuario +"' , '" + observacion + "')"; 
+			//Con parametros (?) desde el 2026-12-07: la clave y la observacion llegan de la app del domiciliario, sin sesion.
+			String insert = "insert into log_avanzar_estado_app (idtienda, idpedidotienda,claveusuario,observacion) values (?, ?, ?, ?)";
 			logger.info(insert);
-			stm.executeUpdate(insert, Statement.RETURN_GENERATED_KEYS);
-			ResultSet rs = stm.getGeneratedKeys();
+			java.sql.PreparedStatement ps = con1.prepareStatement(insert, Statement.RETURN_GENERATED_KEYS);
+			ps.setInt(1, idTienda);
+			ps.setInt(2, idPedidoTienda);
+			ps.setString(3, claveUsuario);
+			ps.setString(4, observacion);
+			ps.executeUpdate();
+			ResultSet rs = ps.getGeneratedKeys();
 			if (rs.next()){
 				idEventoIns =rs.getInt(1);
 				logger.info("Id log  en bd " + idEventoIns);
@@ -52,9 +58,14 @@ public class LogAvanzarEstadoAppDAO {
 		try
 		{
 			Statement stm = con1.createStatement();
-			String update = "update log_avanzar_estado_app set respuesta = '" + respuesta +"' , fecha_respuesta = NOW() where idlog = " + idLog; 
+			//Con parametros (?) desde el 2026-12-07.
+			String update = "update log_avanzar_estado_app set respuesta = ? , fecha_respuesta = NOW() where idlog = ?";
 			logger.info(update);
-			stm.executeUpdate(update);
+			java.sql.PreparedStatement ps = con1.prepareStatement(update);
+			ps.setString(1, respuesta);
+			ps.setInt(2, idLog);
+			ps.executeUpdate();
+			ps.close();
 			stm.close();
 			con1.close();
 		}

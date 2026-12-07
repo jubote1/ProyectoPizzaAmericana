@@ -23,9 +23,12 @@ public class GeneralDAO {
 		try
 		{
 			Statement stm = con1.createStatement();
-			String consulta = "select correo from parametros_correo where valorparametro = '" +parametro+"'";
+			//Con parametros (?) desde el 2026-12-07.
+			String consulta = "select correo from parametros_correo where valorparametro = ?";
 			logger.info(consulta);
-			ResultSet rs = stm.executeQuery(consulta);
+			java.sql.PreparedStatement ps = con1.prepareStatement(consulta);
+			ps.setString(1, parametro);
+			ResultSet rs = ps.executeQuery();
 			
 			while(rs.next()){
 				String correo = rs.getString("correo");

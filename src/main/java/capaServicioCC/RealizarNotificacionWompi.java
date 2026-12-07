@@ -58,7 +58,16 @@ public class RealizarNotificacionWompi extends HttpServlet {
 	 */
 	protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
 		// TODO Auto-generated method stub
-		response.addHeader("Access-Control-Allow-Origin", "*");
+		//Desde el 2026-12-07 exige sesion. Era publico: cualquiera podia cambiarle el link de pago a un pedido
+		//ajeno (y el idlink iba pegado al SQL) y hacer que al cliente le llegara un link que no es de Pizza
+		//Americana. Solo lo llaman pantallas del central (revisado: ni POS ni Servicios). Se quito el CORS abierto.
+		javax.servlet.http.HttpSession sesion = request.getSession(false);
+		if (sesion == null || !(sesion.getAttribute("usuario") instanceof capaModeloCC.Usuario)) {
+			response.setStatus(401);
+			response.setContentType("application/json");
+			response.getWriter().write("[{\"respuesta\":\"SIN_SESION\"}]");
+			return;
+		}
 		try{
 			String idLink = "";
 			int idCliente = 0;
@@ -88,7 +97,6 @@ public class RealizarNotificacionWompi extends HttpServlet {
 			{
 				idPedido = 0;
 			}
-			response.addHeader("Access-Control-Allow-Origin", "*");
 			response.setContentType("application/json");
 			PedidoCtrl pedCtrl = new PedidoCtrl();
 			String respuesta = pedCtrl.realizarNotificacionWompi(idLink, idCliente, linkPago, idFormaPago, idPedido);
