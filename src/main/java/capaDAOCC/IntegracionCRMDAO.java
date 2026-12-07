@@ -171,9 +171,9 @@ public class IntegracionCRMDAO {
 			String update = "update integracion_crm set access_token = ?, fresh_token = ? where crm = ?";
 			logger.info(update);
 			java.sql.PreparedStatement ps = con1.prepareStatement(update);
-			ps.setString(1, accessToken);
-			ps.setString(2, freshToken);
-			ps.setString(3, crm);
+			ps.setString(1, String.valueOf(accessToken));
+			ps.setString(2, String.valueOf(freshToken));
+			ps.setString(3, String.valueOf(crm));
 			ps.executeUpdate();
 			ps.close();
 			stm.close();
@@ -209,9 +209,9 @@ public class IntegracionCRMDAO {
 			String update = "update integracion_crm set access_token = ?, fresh_token = ? where crm = ? and idtienda = ?";
 			logger.info(update);
 			java.sql.PreparedStatement ps = con1.prepareStatement(update);
-			ps.setString(1, accessToken);
-			ps.setString(2, freshToken);
-			ps.setString(3, crm);
+			ps.setString(1, String.valueOf(accessToken));
+			ps.setString(2, String.valueOf(freshToken));
+			ps.setString(3, String.valueOf(crm));
 			ps.setInt(4, idTienda);
 			ps.executeUpdate();
 			ps.close();
