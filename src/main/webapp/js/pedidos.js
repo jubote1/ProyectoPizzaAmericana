@@ -79,7 +79,6 @@ var zonaCliente = "";
 var apiGoogle = "";
 var ubicacionMapa = "";
 var wompiClavePublica = "";
-var wompiClavePrivada = "";
 var wompiAmbiente = "";
 var wompiEndPoint = "";
 //Variables que se manejarán para el tema de descuentos
@@ -1303,10 +1302,6 @@ function obtenerParametrosGenerales()
                 wompiClavePublica = data3.valortexto;
             });
 
-            $.getJSON(server + 'GetParametro?parametro=WOMPIPRODUCCIONPRI' , function(data4){
-                wompiClavePrivada = data4.valortexto;
-            });
-
             $.getJSON(server + 'GetParametro?parametro=WOMPIENDPOINTP' , function(data5){
                 wompiEndPoint = data5.valortexto;
             });
@@ -1318,10 +1313,6 @@ function obtenerParametrosGenerales()
         {
             $.getJSON(server + 'GetParametro?parametro=WOMPISANDBOXPUB' , function(data3){
                 wompiClavePublica = data3.valortexto;
-            });
-
-            $.getJSON(server + 'GetParametro?parametro=WOMPISANDBOXPRI' , function(data4){
-                wompiClavePrivada = data4.valortexto;
             });
 
             $.getJSON(server + 'GetParametro?parametro=WOMPIENDPOINTC' , function(data5){
@@ -3702,50 +3693,22 @@ function ConfirmarPedido()
                                             if(cadaForma.virtual == 'S')
                                             {
                                                 pagoEsVirtual = true;
-                                                //Generamos el JSON con los valores para consumir el servicio
-                                                var dateExp = new Date();
-                                                dateExp.setDate(dateExp.getDate() + 1);
-                                                var expMes = dateExp.getMonth()+1;
-                                                if(expMes < 10)
-                                                {
-                                                    expMes = "0" + expMes;
-                                                }
-                                                var expDia = dateExp.getDate();
-                                                if(expDia  < 10)
-                                                {
-                                                    expDia = "0" + expDia;
-                                                }
-                                                var strFechaExp = dateExp.getFullYear() + "-" + expMes + "-" + expDia;
-                                                var jsonLinkPago = '{' +
-                                                      '"amount_in_cents": ' + ($("#totalpedido").val()*100) +','+
-                                                      '"currency": "COP",' + 
-                                                      '"name": "Pizza Americana ' + $("#selectTiendas").val().toUpperCase() + ' ",'+
-                                                      '"description": "Pedido #' + idPedido + '",'+
-                                                      '"expires_at": "' + strFechaExp + 'T23:00:00.000Z",'+
-                                                      '"redirect_url": "https://pizzaamericana.co",'+
-                                                      '"single_use": false,'+
-                                                      '"sku": "' + idPedido + '",'+
-                                                      '"collect_shipping": false'+
-                                                    '}';
-                                                //Lanzamos la creación de la transacción
+                                                //El link lo crea el SERVIDOR (RecrearLinkPagoWompi): la clave privada de Wompi ya no sale al navegador
+                                                //y el monto se lee de la base, no de la reja de la pantalla.
                                                 $.ajax({
-                                                        url: wompiEndPoint + "payment_links",
-                                                        headers: {'Authorization': "Bearer " + wompiClavePrivada},
-                                                        dataType: 'json', 
-                                                        type: 'post',
-                                                        data: jsonLinkPago, 
-                                                        contentType: "application/json; charset=utf-8",
-                                                        async: false, 
-                                                        success: function(dataLink){
-                                                            //Recuperaremos el valor del id para el envío del link al cliente
-                                                            var idLink = dataLink.data.id;
-                                                            enviarNotificacionWompi(idLink, idCliente, "https://checkout.wompi.co/l/"+idLink, cadaForma.idformapago, idPedido);
-                                                            //alert(dataLink);
+                                                        url: server + 'RecrearLinkPagoWompi?idpedido=' + idPedido,
+                                                        dataType: 'json',
+                                                        type: 'get',
+                                                        async: false,
+                                                        success: function(dataRec){
+                                                            if(dataRec.resultado != 'OK')
+                                                            {
+                                                                alert('No se pudo crear el link de pago del pedido ' + idPedido + ': ' + dataRec.mensaje + ' Puede recrearlo desde la consulta del pedido.');
+                                                            }
                                                         },
                                                         error: function(dataLinkError){
-                                                            alert('SE PRODUJO UN ERROR');
+                                                            alert('SE PRODUJO UN ERROR creando el link de pago del pedido ' + idPedido);
                                                             console.log(dataLinkError);
-                                                            //process the JSON data etc
                                                         }
                                                 });
                                             }
@@ -6379,43 +6342,6 @@ function eliminarCodigoPromocion()
     {
         $.alert('No hay ofertas ingresadas para eliminar.');
     }
-}
-
-function pruebaWompi()
-{
-    //Generamos el JSON con los valores para consumir el servicio
-    var jsonTexto = '{' +
-      '"amount_in_cents": 2500000,'+
-      '"currency": "COP",' +
-      '"name": "Pizza MD",'+
-      '"description": "Pizza Mediana Hawaina",'+
-      '"expires_at": "2020-03-26T05:00:00.000Z",'+
-      '"redirect_url": "https://www.pizzaamericana.co",'+
-      '"single_use": false,'+
-      '"sku": "WBXCH1",'+
-      '"collect_shipping": false'+
-    '}';
-    //Lanzamos la creación de la transacción
-    $.ajax({
-            url: 'https://production.wompi.co/v1/payment_links',
-            headers: {'Authorization': 'Bearer prv_prod_PswehLcLpqOAAPNBthZANsmFeRhv5Q6I'},
-            dataType: 'application/json; charset=utf-8', 
-            type: 'post',
-            data: jsonTexto, 
-            contentType: "application/json; charset=utf-8",
-            async: true, 
-            beforeSend: function(xhr) {
-                 //xhr.setRequestHeader("Authorization", "Bearer prv_prod_PswehLcLpqOAAPNBthZANsmFeRhv5Q6I")
-            }, success: function(data){
-                alert(data);
-                console.log(data);
-                //process the JSON data etc
-            }
-            , error: function(data){
-                alert('SE PRODUJO UN ERROR ' + data);
-                //process the JSON data etc
-            }
-    });
 }
 
 //Método que una vez creado

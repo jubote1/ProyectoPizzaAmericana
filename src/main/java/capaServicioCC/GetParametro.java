@@ -55,14 +55,12 @@ import capaModeloCC.Usuario;
  *
  * LO QUE SIGUE PENDIENTE
  *
- * WOMPIPRODUCCIONPRI y WOMPISANDBOXPRI siguen en la lista porque trece pantallas se bajan la
- * llave privada al navegador y le pegan a Wompi DESDE el javascript. Eso hay que moverlo al
- * servidor -ya existe PedidoCtrl.recrearLinkPagoWompi y verificarEnvioLinkPagos, que lo hacen
- * bien- y ahi si sacarlas de aqui. Mientras tanto la llave ya no sale a internet, pero sigue
- * llegando al navegador de quien tenga sesion.
- * Y la llave privada HAY QUE ROTARLA en el tablero de Wompi: ya circulo por fuera.
+ * La llave privada de Wompi ya NO sale por aqui (2026-12-07): las trece pantallas que se la
+ * bajaban al navegador ahora piden el link al servidor (RecrearLinkPagoWompi) y el monto sale
+ * de la base. PERO la llave HAY QUE ROTARLA en el tablero de Wompi: circulo por fuera durante
+ * anos, y una copia estaba escrita en pedidos.js (retirada tambien) y sigue en el historial de git.
  *
- * Estado de esta descripcion: escrita junto con el cierre el 2026-12-06.
+ * Estado de esta descripcion: escrita el 2026-12-06 y actualizada el 2026-12-07.
  */
 @WebServlet("/GetParametro")
 public class GetParametro extends HttpServlet {
@@ -78,10 +76,10 @@ public class GetParametro extends HttpServlet {
 	private static final Set<String> PERMITIDOS = Collections.unmodifiableSet(new HashSet<String>(Arrays.asList(
 			// Wompi: ambiente y endpoints (no son secretos)
 			"WOMPIAMBIENTE", "WOMPIENDPOINTC", "WOMPIENDPOINTP",
-			// Wompi: llaves. Las publicas no son secretas; las privadas estan aqui solo
-			// mientras las pantallas crean el link desde el navegador. Ver la nota de arriba.
+			// Wompi: solo las llaves PUBLICAS (no son secretas). Las privadas (WOMPIPRODUCCIONPRI y
+			// WOMPISANDBOXPRI) salieron de aqui el 2026-12-07: las pantallas ya no crean el link desde
+			// el navegador, lo hace el servidor (RecrearLinkPagoWompi). NO volver a agregarlas.
 			"WOMPIPRODUCCIONPUB", "WOMPISANDBOXPUB",
-			"WOMPIPRODUCCIONPRI", "WOMPISANDBOXPRI",
 			// Mapa de pedidos
 			"CLAVEAPIGOOGLE", "UBICAMAPA",
 			// Toma de pedidos

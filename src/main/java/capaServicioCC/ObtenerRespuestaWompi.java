@@ -63,6 +63,12 @@ public class ObtenerRespuestaWompi extends HttpServlet {
 				sb.append(line);
 			}
 			String dataJSON = sb.toString();
+			//Verificacion de la firma de Wompi. Por defecto SOLO REGISTRA (WOMPIFIRMAEVENTOMODO != 'ENFORCE'):
+			//no cambia lo que hace el servicio hasta que el log muestre que los eventos reales llegan firmados.
+			if (!firmaAceptada(request, dataJSON)) {
+				response.setStatus(403);
+				return;
+			}
 			PedidoCtrl pedidoCtrl = new PedidoCtrl();
 			String respuesta = pedidoCtrl.capturarEventoPagoWompi(dataJSON);
 			//String respuesta = TienCtrl.obtenerTiendas();
@@ -74,6 +80,43 @@ public class ObtenerRespuestaWompi extends HttpServlet {
 			System.out.println(e.getMessage());
 		}
 	
+	}
+
+	/**
+	 * Verifica la firma del evento y decide si se procesa.
+	 *
+	 * Parametros en general.parametros (valortexto):
+	 *   WOMPISECRETOEVENTOS      secreto de eventos de PRODUCCION (tablero de Wompi, "Secretos para integracion tecnica")
+	 *   WOMPISECRETOEVENTOSTEST  secreto de eventos de pruebas (sandbox)
+	 *   WOMPIFIRMAEVENTOMODO     'ENFORCE' para rechazar lo que no venga firmado; otro valor = solo registrar
+	 *
+	 * Solo rechaza si el modo es ENFORCE Y hay secreto Y la firma falta o no coincide. Sin secreto, o ante
+	 * cualquier error propio, deja pasar: esta verificacion nunca puede dejar de registrar un pago real.
+	 * El log (WOMPIFIRMA|...) no lleva el secreto ni el checksum.
+	 */
+	private boolean firmaAceptada(HttpServletRequest request, String cuerpo) {
+		try {
+			boolean pruebas = utilidadesCC.FirmaEventoWompi.esPruebas(cuerpo);
+			String secreto = capaDAOCC.ParametrosDAO
+					.retornarValorAlfanumerico(pruebas ? "WOMPISECRETOEVENTOSTEST" : "WOMPISECRETOEVENTOS");
+			String modo = capaDAOCC.ParametrosDAO.retornarValorAlfanumerico("WOMPIFIRMAEVENTOMODO");
+			boolean enforce = modo != null && modo.trim().equalsIgnoreCase("ENFORCE");
+			String veredicto = utilidadesCC.FirmaEventoWompi.verificar(cuerpo, secreto);
+			String ip = request.getHeader("X-Forwarded-For");
+			if (ip != null && ip.trim().length() > 0) {
+				ip = ip.substring(ip.lastIndexOf(',') + 1).trim();
+			} else {
+				ip = request.getRemoteAddr();
+			}
+			boolean rechaza = enforce && (veredicto.equals(utilidadesCC.FirmaEventoWompi.FIRMA_INVALIDA)
+					|| veredicto.equals(utilidadesCC.FirmaEventoWompi.SIN_FIRMA));
+			System.out.println("WOMPIFIRMA|" + new java.sql.Timestamp(System.currentTimeMillis()) + "|" + veredicto
+					+ "|" + (pruebas ? "test" : "prod") + "|modo=" + (enforce ? "ENFORCE" : "LOG") + "|"
+					+ (rechaza ? "RECHAZADO" : "procesado") + "|ip=" + ip + "|largo=" + (cuerpo == null ? 0 : cuerpo.length()));
+			return !rechaza;
+		} catch (Throwable t) {
+			return true;
+		}
 	}
 
 	/**

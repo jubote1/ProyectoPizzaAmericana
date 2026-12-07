@@ -25,7 +25,6 @@ var stringPixel;
 var administrador = "N";
 //Debemos traer la información de WOMPI
 var wompiClavePublica = "";
-var wompiClavePrivada = "";
 var wompiAmbiente = "";
 var wompiEndPoint = "";
 
@@ -929,10 +928,6 @@ function obtenerParametrosWOMPI()
                 wompiClavePublica = data3.valortexto;
             });
 
-            $.getJSON(server + 'GetParametro?parametro=WOMPIPRODUCCIONPRI' , function(data4){
-                wompiClavePrivada = data4.valortexto;
-            });
-
             $.getJSON(server + 'GetParametro?parametro=WOMPIENDPOINTP' , function(data5){
                 wompiEndPoint = data5.valortexto;
             });
@@ -944,10 +939,6 @@ function obtenerParametrosWOMPI()
         {
             $.getJSON(server + 'GetParametro?parametro=WOMPISANDBOXPUB' , function(data3){
                 wompiClavePublica = data3.valortexto;
-            });
-
-            $.getJSON(server + 'GetParametro?parametro=WOMPISANDBOXPRI' , function(data4){
-                wompiClavePrivada = data4.valortexto;
             });
 
             $.getJSON(server + 'GetParametro?parametro=WOMPIENDPOINTC' , function(data5){
@@ -984,57 +975,20 @@ function recrearLink()
 				'class'	: 'blue',
 				'action': function()
 				{
-					//Como habrá uso de WOMPI traemos las variables
-					//Generamos el JSON con los valores para consumir el servicio
-			        var dateExp = new Date();
-			        dateExp.setDate(dateExp.getDate() + 1);
-			        var expMes = dateExp.getMonth()+1;
-			        if(expMes < 10)
-			        {
-			            expMes = "0" + expMes;
-			        }
-			        var expDia = dateExp.getDate();
-			        if(expDia  < 10)
-			        {
-			            expDia = "0" + expDia;
-			        }
-			        var strFechaExp = dateExp.getFullYear() + "-" + expMes + "-" + expDia;
-			        var jsonLinkPago = '{' +
-			              '"amount_in_cents": ' + (totalpedido*100) +','+
-			              '"currency": "COP",' + 
-			              '"name": "Pizza Americana ' + tienda.toUpperCase() + ' ",'+
-			              '"description": "Pedido #' + idPedido + '",'+
-			              '"expires_at": "' + strFechaExp + 'T23:00:00.000Z",'+
-			              '"redirect_url": "https://pizzaamericana.co/wompi/",'+
-			              '"single_use": true,'+
-			              '"sku": "' + idPedido + '",'+
-			              '"collect_shipping": false'+
-			            '}';
-			        //Lanzamos la creación de la transacción
-			        $.ajax({
-			                url: wompiEndPoint + "payment_links",
-			                headers: {'Authorization': "Bearer " + wompiClavePrivada},
-			                dataType: 'json', 
-			                type: 'post',
-			                data: jsonLinkPago, 
-			                contentType: "application/json; charset=utf-8",
-			                async: false, 
-			                success: function(dataLink){
-			                    //Recuperaremos el valor del id para el envío del link al cliente
-			                    var idLink = dataLink.data.id;
-			                    $('#idlink').val(idLink);
-			                    $('#linkparapago').val('https://checkout.wompi.co/l/' + idLink);
-			                    //Vamos a refrescar el ikLink en el campo de texto
-			                    enviarNotificacionWompi(idLink, idCliente, "https://checkout.wompi.co/l/"+idLink, idformapago, idPedido);
-			                    consultarPedido();
-			                    //alert(dataLink);
-			                },
-			                error: function(dataLinkError){
-			                    alert('SE PRODUJO UN ERROR');
-			                    console.log(dataLinkError);
-			                    //process the JSON data etc
-			                }
-			        });
+					//El link lo crea el SERVIDOR: la clave privada de Wompi ya no sale al navegador y el monto se lee de la base.
+					$.getJSON(server + 'RecrearLinkPagoWompi?idpedido=' + idPedido, function(dataRec){
+						if(dataRec.resultado == 'OK')
+						{
+							$('#idlink').val(dataRec.idlink);
+							$('#linkparapago').val('https://checkout.wompi.co/l/' + dataRec.idlink);
+							consultarPedido();
+						}else
+						{
+							$.alert('No se pudo recrear el link: ' + dataRec.mensaje);
+						}
+					}).fail(function(){
+						$.alert('SE PRODUJO UN ERROR al recrear el link. Verifique que la sesion siga abierta.');
+					});
 				}
 			},
 			'No'	: {
