@@ -50,15 +50,17 @@ public class RedencionManualCtrl {
 		final JSONObject respuesta = new JSONObject();
 		final RedencionManualDAO.Cliente cliente = RedencionManualDAO.consultar(correo);
 
-		if (!cliente.existe) {
+		if (!cliente.existe && !cliente.existeEnCliente) {
 			respuesta.put("respuesta", "NOEXISTE");
-			respuesta.put("detalle", "Ese correo no esta en el plan de fidelizacion.");
+			respuesta.put("detalle", "Ese correo no esta en fidelizacion ni registrado en clientes.");
 			return (respuesta.toJSONString());
 		}
 		respuesta.put("respuesta", "OK");
 		respuesta.put("correo", cliente.correo);
 		respuesta.put("nombre", cliente.nombre);
-		respuesta.put("activo", cliente.activo);
+		respuesta.put("existeenfidelizacion", Boolean.valueOf(cliente.existe));
+		respuesta.put("existeencliente", Boolean.valueOf(cliente.existeEnCliente));
+		respuesta.put("activo", cliente.existe ? cliente.activo : "N");
 		respuesta.put("puntos", Double.valueOf(cliente.puntos));
 		return (respuesta.toJSONString());
 	}
@@ -181,6 +183,50 @@ public class RedencionManualCtrl {
 						? " Se le envio el correo."
 						: " NO se pudo enviar el correo: " + avisoError
 						+ " La redencion si quedo hecha; hay que avisarle al cliente por otro medio."));
+		return (respuesta.toJSONString());
+	}
+
+	/**
+	 * Cambia el correo del cliente en todo el ecosistema: Central, Fidelizacion, CRM y Tiendas.
+	 */
+	@SuppressWarnings("unchecked")
+	public String cambiarCorreo(final String correoAnterior, final String correoNuevo, final String motivo,
+			final String usuario) {
+		final JSONObject respuesta = new JSONObject();
+		final String viejo = correoAnterior == null ? "" : correoAnterior.trim().toLowerCase();
+		final String nuevo = correoNuevo == null ? "" : correoNuevo.trim().toLowerCase();
+		if (viejo.isEmpty() || nuevo.isEmpty()) {
+			return malo(respuesta, "Debe indicar el correo actual y el nuevo correo.");
+		}
+		if (viejo.equals(nuevo)) {
+			return malo(respuesta, "El nuevo correo debe ser diferente al actual.");
+		}
+		if (nuevo.length() > 50) {
+			return malo(respuesta, "El nuevo correo supera los 50 caracteres permitidos por la base de datos.");
+		}
+		if (!nuevo.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
+			return malo(respuesta, "El nuevo correo no tiene un formato valido.");
+		}
+		final String mot = motivo == null ? "" : motivo.trim();
+		if (mot.length() < 4) {
+			return malo(respuesta, "Escriba un motivo breve del cambio de correo (minimo 4 caracteres).");
+		}
+		final RedencionManualDAO.ResultadoCambioCorreo res = RedencionManualDAO.cambiarCorreoGlobal(viejo, nuevo, mot,
+				usuario);
+		if (!res.ok) {
+			return malo(respuesta, res.detalle);
+		}
+		respuesta.put("respuesta", "OK");
+		respuesta.put("correoanterior", viejo);
+		respuesta.put("correonuevo", nuevo);
+		respuesta.put("filascentral", Integer.valueOf(res.filasCentralCliente));
+		respuesta.put("filasfidelizacion", Integer.valueOf(res.filasFidelizacion));
+		respuesta.put("filascrm", Integer.valueOf(res.filasCrm));
+		respuesta.put("tiendasok", Integer.valueOf(res.tiendasOk));
+		respuesta.put("tiendaserror", Integer.valueOf(res.tiendasError));
+		respuesta.put("filastiendas", Integer.valueOf(res.filasTiendas));
+		respuesta.put("puntosfusionados", Boolean.valueOf(res.puntosFusionados));
+		respuesta.put("detalle", res.detalle);
 		return (respuesta.toJSONString());
 	}
 

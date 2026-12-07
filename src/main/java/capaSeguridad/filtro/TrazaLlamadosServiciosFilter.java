@@ -185,8 +185,11 @@ public class TrazaLlamadosServiciosFilter implements Filter {
 			origenIp = req.getRemoteAddr();
 		}
 
+		//La fecha va al FINAL, para no mover las columnas que ya se leen con awk (2 = ruta, 4 = origen).
+		//catalina.out no trae hora en estas lineas y sin ella no se puede mirar "los ultimos 5 dias" ni
+		//separar un fin de semana de un dia de semana, que es justo cuando mas llaman los puntos de venta.
 		System.out.println("TRAZASVC|" + ruta + "|" + req.getMethod() + "|" + origen + "|" + quien + "|"
-				+ origenIp + "|" + nombres);
+				+ origenIp + "|" + nombres + "|" + new java.sql.Timestamp(System.currentTimeMillis()));
 	}
 
 	/** Lo que no interesa: es la mayoria del trafico y no dice nada de quien usa que servicio. */

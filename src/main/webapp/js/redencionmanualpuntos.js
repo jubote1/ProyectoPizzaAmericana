@@ -19,6 +19,7 @@ $(function () {
 	$('#correo').on('keypress', function (e) { if (e.which === 13) { consultar(); } });
 	$('#puntos').on('input', calcular);
 	$('#btnRedimir').on('click', confirmar);
+	$('#btnCambiarCorreo').on('click', cambiarCorreo);
 
 	//Cambiar el correo invalida lo consultado: si no, se podria redimir sobre el
 	//saldo de un cliente y creer que es el de otro.
@@ -42,6 +43,9 @@ function limpiar() {
 	$('#datosCliente').hide();
 	$('#bloqueRedencion').hide();
 	$('#panelResultado').hide();
+	$('#resultadoCambioCorreo').hide().text('');
+	$('#nuevoCorreo').val('');
+	$('#motivoCorreo').val('');
 }
 
 function consultar() {
@@ -74,6 +78,11 @@ function consultar() {
 		$('#leQuedan').text(formatear(data.puntos));
 		$('#cajaQueda').removeClass('malo').addClass('queda');
 
+		if (data.existeenfidelizacion === false) {
+			avisar('El cliente existe en Central/CRM pero aun no esta en Fidelizacion. Puedes corregir su correo abajo.', 'ojo');
+			$('#bloqueRedencion').hide();
+			return;
+		}
 		if (data.activo !== 'S') {
 			avisar('El cliente esta inactivo en el plan. Hay que activarlo antes de redimir.', 'ojo');
 			$('#bloqueRedencion').hide();
@@ -208,6 +217,68 @@ function redimir(puntos, idTienda, tienda, motivo) {
 		$('#btnRedimir').prop('disabled', false).html('<i class="fas fa-check"></i> Redimir y avisar al cliente');
 		avisar('No se pudo procesar la redencion. Consulte el cliente antes de volver a intentar, '
 			+ 'para no descontarle dos veces.', 'mal');
+	});
+}
+
+function cambiarCorreo() {
+	if (!clienteActual) { return; }
+	var nuevo = $.trim($('#nuevoCorreo').val()).toLowerCase();
+	var motivo = $.trim($('#motivoCorreo').val());
+	var viejo = $.trim(clienteActual.correo || '').toLowerCase();
+
+	if (!nuevo || nuevo.length > 50 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(nuevo)) {
+		avisar('Escriba un nuevo correo valido (maximo 50 caracteres).', 'mal');
+		$('#nuevoCorreo').focus();
+		return;
+	}
+	if (nuevo === viejo) {
+		avisar('El nuevo correo debe ser diferente al actual.', 'mal');
+		$('#nuevoCorreo').focus();
+		return;
+	}
+	if (motivo.length < 4) {
+		avisar('Escriba el motivo del cambio de correo (minimo 4 caracteres).', 'mal');
+		$('#motivoCorreo').focus();
+		return;
+	}
+
+	var msg = 'Se cambiara el correo de "' + viejo + '" a "' + nuevo + '" en:\n'
+		+ '- Central (modelo viejo y nuevo)\n'
+		+ '- Plan de Fidelizacion / Puntos\n'
+		+ '- CRM / Datamart de clientes\n'
+		+ '- Todas las tiendas conectadas\n\n'
+		+ 'Motivo: ' + motivo + '\n\nDesea continuar?';
+	if (!confirm(msg)) { return; }
+
+	$('#btnCambiarCorreo').prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Actualizando...');
+	$.post('RedencionManualPuntos', {
+		que: 'cambiarCorreo',
+		correoanterior: viejo,
+		correonuevo: nuevo,
+		motivo: motivo
+	}, function (data) {
+		$('#btnCambiarCorreo').prop('disabled', false).html('<i class="fas fa-sync-alt"></i> Cambiar correo');
+		if (!responde(data)) { return; }
+
+		var resumen = '<strong>Correo actualizado correctamente:</strong> '
+			+ escapar(data.correoanterior) + ' &rarr; <strong>' + escapar(data.correonuevo) + '</strong><br>'
+			+ 'Central: ' + (data.filascentral || 0) + ' fila(s) &middot; '
+			+ 'Fidelizaci&oacute;n: ' + (data.filasfidelizacion || 0) + ' fila(s)'
+			+ (data.puntosfusionados ? ' <em>(puntos fusionados)</em>' : '') + ' &middot; '
+			+ 'CRM: ' + (data.filascrm || 0) + ' fila(s) &middot; '
+			+ 'Tiendas conectadas: ' + (data.tiendasok || 0)
+			+ (data.tiendaserror > 0 ? (' (' + data.tiendaserror + ' sin conexi&oacute;n)') : '')
+			+ ' (' + (data.filastiendas || 0) + ' fila(s) en tiendas).';
+
+		$('#correo').val(data.correonuevo);
+		consultar();
+		setTimeout(function () {
+			$('#resultadoCambioCorreo').html(resumen).show();
+			avisar('Correo actualizado en todo el ecosistema.', 'ok');
+		}, 350);
+	}, 'json').fail(function () {
+		$('#btnCambiarCorreo').prop('disabled', false).html('<i class="fas fa-sync-alt"></i> Cambiar correo');
+		avisar('Error de comunicacion al intentar cambiar el correo.', 'mal');
 	});
 }
 
