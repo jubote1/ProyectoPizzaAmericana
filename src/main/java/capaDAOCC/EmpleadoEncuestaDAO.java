@@ -186,6 +186,9 @@ public class EmpleadoEncuestaDAO {
 
 	
 	public static ArrayList<JSONObject> obtenerResultadoEncuestaOperacion(int idtienda ,int idencuesta,String fecha1,String fecha2){
+		//Fechas validadas (solo digitos y separadores): se pegan al SQL y llegan de servicios sin sesion.
+		fecha1 = utilidadesCC.SqlSeguro.fecha(fecha1);
+		fecha2 = utilidadesCC.SqlSeguro.fecha(fecha2);
 		Logger logger = Logger.getLogger("log_file");
 		ArrayList<JSONObject> repResultadoEncuesta = new ArrayList();
 		Connection con1 = null;

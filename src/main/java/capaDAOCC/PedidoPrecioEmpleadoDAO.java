@@ -1,6 +1,7 @@
 package capaDAOCC;
 
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.ArrayList;
@@ -20,11 +21,18 @@ public class PedidoPrecioEmpleadoDAO {
 		Connection con1 = con.obtenerConexionBDGeneral();
 		try
 		{
-			Statement stm = con1.createStatement();
-			String insert = "insert into pedido_precio_empleado (idempleado, fecha, idtienda, valor, idpedido, autorizado, codigo) values("
-			+ pedPrecio.getIdEmpleado() + " ,'" + pedPrecio.getFecha() + "' ," + pedPrecio.getIdTienda() + " ," + pedPrecio.getValor() + " ," + pedPrecio.getIdPedido() + " ,'" + pedPrecio.getAutorizado() + "' , '" + pedPrecio.getCodigo() + "')" ;
-			logger.info(insert);
-			stm.executeUpdate(insert);
+			//Con parametros (?) el 2026-12-07: el codigo lo digita la persona y llega por un servicio sin sesion.
+			String insert = "insert into pedido_precio_empleado (idempleado, fecha, idtienda, valor, idpedido, autorizado, codigo) values(?, ?, ?, ?, ?, ?, ?)";
+			PreparedStatement stm = con1.prepareStatement(insert);
+			stm.setInt(1, pedPrecio.getIdEmpleado());
+			stm.setString(2, String.valueOf(pedPrecio.getFecha()));
+			stm.setInt(3, pedPrecio.getIdTienda());
+			stm.setDouble(4, pedPrecio.getValor());
+			stm.setInt(5, pedPrecio.getIdPedido());
+			stm.setString(6, String.valueOf(pedPrecio.getAutorizado()));
+			stm.setString(7, String.valueOf(pedPrecio.getCodigo()));
+			logger.info("insertarPedidoPrecioEmpleado empleado=" + pedPrecio.getIdEmpleado() + " pedido=" + pedPrecio.getIdPedido());
+			stm.executeUpdate();
 			stm.close();
 			con1.close();
 		}
@@ -46,10 +54,12 @@ public class PedidoPrecioEmpleadoDAO {
 		Connection con1 = con.obtenerConexionBDGeneral();
 		try
 		{
-			Statement stm = con1.createStatement();
-			String update = "update pedido_precio_empleado set autorizado = 'S' where codigo = '" + codigo + "'";
+			//Con parametros (?) el 2026-12-07: los textos ya no van pegados al SQL.
+			String update = "update pedido_precio_empleado set autorizado = 'S' where codigo = ?";
+			PreparedStatement stm = con1.prepareStatement(update);
+			stm.setString(1, codigo);
 			logger.info(update);
-			stm.executeUpdate(update);
+			stm.executeUpdate();
 			stm.close();
 			con1.close();
 		}
@@ -72,10 +82,12 @@ public class PedidoPrecioEmpleadoDAO {
 		boolean resultado = false;
 		try
 		{
-			Statement stm = con1.createStatement();
-			String select = "select * from pedido_precio_empleado  where codigo = '" + codigoPromocional + "'"; 
+			//Con parametros (?) el 2026-12-07: los textos ya no van pegados al SQL.
+			String select = "select * from pedido_precio_empleado  where codigo = ?"; 
+			PreparedStatement stm = con1.prepareStatement(select);
+			stm.setString(1, codigoPromocional);
 			logger.info(select);
-			ResultSet rs = stm.executeQuery(select);
+			ResultSet rs = stm.executeQuery();
 			while(rs.next())
 			{
 				resultado = true;
@@ -104,10 +116,13 @@ public class PedidoPrecioEmpleadoDAO {
 		int resultado = 0;
 		try
 		{
-			Statement stm = con1.createStatement();
-			String select = "select count(*) from pedido_precio_empleado  where idempleado = " + idEmpleado + " and DATE_FORMAT(fecha_insercion, '%Y-%m-%d') >= '" + fechaAnterior + "' and DATE_FORMAT(fecha_insercion, '%Y-%m-%d') <= '"+ fechaActual + "' and autorizado = 'S'"; 
+			//Con parametros (?) el 2026-12-07: los textos ya no van pegados al SQL.
+			String select = "select count(*) from pedido_precio_empleado  where idempleado = " + idEmpleado + " and DATE_FORMAT(fecha_insercion, '%Y-%m-%d') >= ? and DATE_FORMAT(fecha_insercion, '%Y-%m-%d') <= ? and autorizado = 'S'"; 
+			PreparedStatement stm = con1.prepareStatement(select);
+			stm.setString(1, fechaAnterior);
+			stm.setString(2, fechaActual);
 			logger.info(select);
-			ResultSet rs = stm.executeQuery(select);
+			ResultSet rs = stm.executeQuery();
 			while(rs.next())
 			{
 				resultado = rs.getInt(1);
@@ -130,6 +145,9 @@ public class PedidoPrecioEmpleadoDAO {
 	
 	public static ArrayList<PedidoPrecioEmpleado> consultarPedidosPrecioEmpleado(String fechaInicial , String fechaFinal)
 	{
+		//Fechas validadas (solo digitos y separadores): se pegan al SQL y llegan de servicios sin sesion.
+		fechaInicial = utilidadesCC.SqlSeguro.fecha(fechaInicial);
+		fechaFinal = utilidadesCC.SqlSeguro.fecha(fechaFinal);
 		Logger logger = Logger.getLogger("log_file");
 		ConexionBaseDatos con = new ConexionBaseDatos();
 		Connection con1 = con.obtenerConexionBDGeneral();

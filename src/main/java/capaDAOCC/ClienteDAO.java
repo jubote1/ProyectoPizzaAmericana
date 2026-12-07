@@ -47,10 +47,12 @@ public class ClienteDAO {
 		Connection con1 = con.obtenerConexionBDPrincipal();
 		try
 		{
-			Statement stm = con1.createStatement();
-			String consulta = "select a.idcliente, b.nombre nombreTienda, a.idtienda, a.nombre, a.apellido, a.nombrecompania, a.direccion, a.zona, a.observacion, a.telefono, c.nombre nombremunicipio, a.latitud, a.longitud, a.distancia_tienda, a.memcode, a.idnomenclatura, a.num_nomencla1, a.num_nomencla2, a.num3, d.nomenclatura, a.activo, a.zona_tienda, a.telefono_celular, a.email, a.politica_datos, a.fecha_nacimiento, a.facturar_sin, a.email_facturacion, a.idtipopersona, a.identificacion from cliente a left outer join tienda b on a.idtienda = b.idtienda left outer join municipio c on a.idmunicipio = c.idmunicipio left outer join nomenclatura_direccion d on a.idnomenclatura = d.idnomenclatura where a.telefono = '" + tel +"' and activo = 1";
-			logger.info(consulta);
-			ResultSet rs = stm.executeQuery(consulta);
+			//Con parametros (?): el telefono llega de la tienda virtual (lo escribe el cliente) y de pantallas.
+			String consulta = "select a.idcliente, b.nombre nombreTienda, a.idtienda, a.nombre, a.apellido, a.nombrecompania, a.direccion, a.zona, a.observacion, a.telefono, c.nombre nombremunicipio, a.latitud, a.longitud, a.distancia_tienda, a.memcode, a.idnomenclatura, a.num_nomencla1, a.num_nomencla2, a.num3, d.nomenclatura, a.activo, a.zona_tienda, a.telefono_celular, a.email, a.politica_datos, a.fecha_nacimiento, a.facturar_sin, a.email_facturacion, a.idtipopersona, a.identificacion from cliente a left outer join tienda b on a.idtienda = b.idtienda left outer join municipio c on a.idmunicipio = c.idmunicipio left outer join nomenclatura_direccion d on a.idnomenclatura = d.idnomenclatura where a.telefono = ? and activo = 1";
+			PreparedStatement stm = con1.prepareStatement(consulta);
+			stm.setString(1, tel);
+			logger.info("ClienteDAO consulta por telefono");
+			ResultSet rs = stm.executeQuery();
 			int idcliente;
 			String nombreTienda;
 			String nombreCliente;
@@ -1049,10 +1051,13 @@ public class ClienteDAO {
 		Connection con1 = con.obtenerConexionBDPrincipal();
 		try
 		{
-			Statement stm = con1.createStatement();
-			String consulta = "select a.idcliente, a.idmunicipio, b.nombre nombreTienda, a.idtienda, a.nombre, a.apellido, a.nombrecompania, a.direccion, a.zona, a.observacion, a.telefono, c.nombre nombremunicipio, a.latitud, a.longitud, a.distancia_tienda, a.memcode, a.idnomenclatura, a.num_nomencla1, a.num_nomencla2, a.num3, d.nomenclatura, a.activo, a.zona_tienda, a.telefono_celular, a.email, a.politica_datos from cliente a left outer join tienda b on a.idtienda = b.idtienda left outer join municipio c on a.idmunicipio = c.idmunicipio left outer join nomenclatura_direccion d on a.idnomenclatura = d.idnomenclatura where a.telefono = '" + tel +"' and a.idtienda = " + idTienda + " and activo = 1";
-			logger.info(consulta);
-			ResultSet rs = stm.executeQuery(consulta);
+			//Con parametros (?): el telefono llega de la tienda virtual (lo escribe el cliente) y de pantallas.
+			String consulta = "select a.idcliente, a.idmunicipio, b.nombre nombreTienda, a.idtienda, a.nombre, a.apellido, a.nombrecompania, a.direccion, a.zona, a.observacion, a.telefono, c.nombre nombremunicipio, a.latitud, a.longitud, a.distancia_tienda, a.memcode, a.idnomenclatura, a.num_nomencla1, a.num_nomencla2, a.num3, d.nomenclatura, a.activo, a.zona_tienda, a.telefono_celular, a.email, a.politica_datos from cliente a left outer join tienda b on a.idtienda = b.idtienda left outer join municipio c on a.idmunicipio = c.idmunicipio left outer join nomenclatura_direccion d on a.idnomenclatura = d.idnomenclatura where a.telefono = ? and a.idtienda = ? and activo = 1";
+			PreparedStatement stm = con1.prepareStatement(consulta);
+			stm.setString(1, tel);
+			stm.setInt(2, idTienda);
+			logger.info("ClienteDAO consulta por telefono");
+			ResultSet rs = stm.executeQuery();
 			int idcliente;
 			int idMunicipio;
 			String nombreTienda;
@@ -1147,10 +1152,13 @@ public class ClienteDAO {
 		Connection con1 = con.obtenerConexionBDPrincipal();
 		try
 		{
-			Statement stm = con1.createStatement();
-			String consulta = "select a.idcliente, a.idmunicipio, b.nombre nombreTienda, a.idtienda, a.nombre, a.apellido, a.nombrecompania, a.direccion, a.zona, a.observacion, a.telefono, c.nombre nombremunicipio, a.latitud, a.longitud, a.distancia_tienda, a.memcode, a.idnomenclatura, a.num_nomencla1, a.num_nomencla2, a.num3, d.nomenclatura, a.activo, a.zona_tienda, a.telefono_celular, a.email, a.politica_datos from cliente a left outer join tienda b on a.idtienda = b.idtienda left outer join municipio c on a.idmunicipio = c.idmunicipio left outer join nomenclatura_direccion d on a.idnomenclatura = d.idnomenclatura where a.telefono = '" + tel +"' and a.idtienda = " + idTienda + " and activo = 1 and a.idcliente not in(select g.idcliente from pedido g where g.fechapedido = CURDATE())";
-			logger.info(consulta);
-			ResultSet rs = stm.executeQuery(consulta);
+			//Con parametros (?): el telefono llega de la tienda virtual (lo escribe el cliente) y de pantallas.
+			String consulta = "select a.idcliente, a.idmunicipio, b.nombre nombreTienda, a.idtienda, a.nombre, a.apellido, a.nombrecompania, a.direccion, a.zona, a.observacion, a.telefono, c.nombre nombremunicipio, a.latitud, a.longitud, a.distancia_tienda, a.memcode, a.idnomenclatura, a.num_nomencla1, a.num_nomencla2, a.num3, d.nomenclatura, a.activo, a.zona_tienda, a.telefono_celular, a.email, a.politica_datos from cliente a left outer join tienda b on a.idtienda = b.idtienda left outer join municipio c on a.idmunicipio = c.idmunicipio left outer join nomenclatura_direccion d on a.idnomenclatura = d.idnomenclatura where a.telefono = ? and a.idtienda = ? and activo = 1 and a.idcliente not in(select g.idcliente from pedido g where g.fechapedido = CURDATE())";
+			PreparedStatement stm = con1.prepareStatement(consulta);
+			stm.setString(1, tel);
+			stm.setInt(2, idTienda);
+			logger.info("ClienteDAO consulta por telefono");
+			ResultSet rs = stm.executeQuery();
 			int idcliente;
 			int idMunicipio;
 			String nombreTienda;
@@ -1245,10 +1253,13 @@ public class ClienteDAO {
 		Connection con1 = con.obtenerConexionBDPrincipal();
 		try
 		{
-			Statement stm = con1.createStatement();
-			String consulta = "select a.idcliente , a.idmunicipio,  b.nombre nombreTienda, a.idtienda, a.nombre, a.apellido, a.nombrecompania, a.direccion, a.zona, a.observacion, a.telefono, c.nombre nombremunicipio, a.latitud, a.longitud, a.distancia_tienda, a.memcode, a.idnomenclatura, a.num_nomencla1, a.num_nomencla2, a.num3, d.nomenclatura, a.activo, a.zona_tienda, a.telefono_celular, a.email, a.politica_datos from cliente a left outer join tienda b on a.idtienda = b.idtienda left outer join municipio c on a.idmunicipio = c.idmunicipio left outer join nomenclatura_direccion d on a.idnomenclatura = d.idnomenclatura where a.telefono_celular = '" + telefonoCelular +"' and a.idtienda = " + idTienda + " and activo = 1";
-			logger.info(consulta);
-			ResultSet rs = stm.executeQuery(consulta);
+			//Con parametros (?): el telefono llega de la tienda virtual (lo escribe el cliente) y de pantallas.
+			String consulta = "select a.idcliente , a.idmunicipio,  b.nombre nombreTienda, a.idtienda, a.nombre, a.apellido, a.nombrecompania, a.direccion, a.zona, a.observacion, a.telefono, c.nombre nombremunicipio, a.latitud, a.longitud, a.distancia_tienda, a.memcode, a.idnomenclatura, a.num_nomencla1, a.num_nomencla2, a.num3, d.nomenclatura, a.activo, a.zona_tienda, a.telefono_celular, a.email, a.politica_datos from cliente a left outer join tienda b on a.idtienda = b.idtienda left outer join municipio c on a.idmunicipio = c.idmunicipio left outer join nomenclatura_direccion d on a.idnomenclatura = d.idnomenclatura where a.telefono_celular = ? and a.idtienda = ? and activo = 1";
+			PreparedStatement stm = con1.prepareStatement(consulta);
+			stm.setString(1, telefonoCelular);
+			stm.setInt(2, idTienda);
+			logger.info("ClienteDAO consulta por telefono");
+			ResultSet rs = stm.executeQuery();
 			int idcliente;
 			int idMunicipio;
 			String nombreTienda;
@@ -1329,10 +1340,13 @@ public class ClienteDAO {
 		Connection con1 = con.obtenerConexionBDPrincipal();
 		try
 		{
-			Statement stm = con1.createStatement();
-			String consulta = "select a.idcliente , a.idmunicipio,  b.nombre nombreTienda, a.idtienda, a.nombre, a.apellido, a.nombrecompania, a.direccion, a.zona, a.observacion, a.telefono, c.nombre nombremunicipio, a.latitud, a.longitud, a.distancia_tienda, a.memcode, a.idnomenclatura, a.num_nomencla1, a.num_nomencla2, a.num3, d.nomenclatura, a.activo, a.zona_tienda, a.telefono_celular, a.email, a.politica_datos from cliente a left outer join tienda b on a.idtienda = b.idtienda left outer join municipio c on a.idmunicipio = c.idmunicipio left outer join nomenclatura_direccion d on a.idnomenclatura = d.idnomenclatura where a.telefono_celular = '" + telefonoCelular +"' and a.idtienda = " + idTienda + " and activo = 1 and a.idcliente not in(select g.idcliente from pedido g where g.fechapedido = CURDATE())";
-			logger.info(consulta);
-			ResultSet rs = stm.executeQuery(consulta);
+			//Con parametros (?): el telefono llega de la tienda virtual (lo escribe el cliente) y de pantallas.
+			String consulta = "select a.idcliente , a.idmunicipio,  b.nombre nombreTienda, a.idtienda, a.nombre, a.apellido, a.nombrecompania, a.direccion, a.zona, a.observacion, a.telefono, c.nombre nombremunicipio, a.latitud, a.longitud, a.distancia_tienda, a.memcode, a.idnomenclatura, a.num_nomencla1, a.num_nomencla2, a.num3, d.nomenclatura, a.activo, a.zona_tienda, a.telefono_celular, a.email, a.politica_datos from cliente a left outer join tienda b on a.idtienda = b.idtienda left outer join municipio c on a.idmunicipio = c.idmunicipio left outer join nomenclatura_direccion d on a.idnomenclatura = d.idnomenclatura where a.telefono_celular = ? and a.idtienda = ? and activo = 1 and a.idcliente not in(select g.idcliente from pedido g where g.fechapedido = CURDATE())";
+			PreparedStatement stm = con1.prepareStatement(consulta);
+			stm.setString(1, telefonoCelular);
+			stm.setInt(2, idTienda);
+			logger.info("ClienteDAO consulta por telefono");
+			ResultSet rs = stm.executeQuery();
 			int idcliente;
 			int idMunicipio;
 			String nombreTienda;

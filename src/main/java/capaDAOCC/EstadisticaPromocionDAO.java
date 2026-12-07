@@ -26,6 +26,8 @@ public class EstadisticaPromocionDAO {
 	 */
 	public static ArrayList<EstadisticaPromocion> obtenerEstadisticasPromocion(String fecha)
 	{
+		//Fechas validadas (solo digitos y separadores): se pegan al SQL y llegan de servicios sin sesion.
+		fecha = utilidadesCC.SqlSeguro.fecha(fecha);
 		Logger logger = Logger.getLogger("log_file");
 		ArrayList<EstadisticaPromocion> estadisticas = new ArrayList<>();
 		ConexionBaseDatos con = new ConexionBaseDatos();
@@ -69,6 +71,9 @@ public class EstadisticaPromocionDAO {
 	
 	public static ArrayList<EstadisticaPromocion> obtenerEstadisticasPromocion(String fechaInicial, String fechaFinal, boolean consolFecha, boolean consolTienda, int idTienda)
 	{
+		//Fechas validadas (solo digitos y separadores): se pegan al SQL y llegan de servicios sin sesion.
+		fechaInicial = utilidadesCC.SqlSeguro.fecha(fechaInicial);
+		fechaFinal = utilidadesCC.SqlSeguro.fecha(fechaFinal);
 		Logger logger = Logger.getLogger("log_file");
 		ArrayList<EstadisticaPromocion> estadisticas = new ArrayList<>();
 		ConexionBaseDatos con = new ConexionBaseDatos();

@@ -1,6 +1,7 @@
 package capaDAOCC;
 
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import org.apache.log4j.Logger;
 import capaModeloCC.DescuentoGeneral;
 import conexionCC.ConexionBaseDatos;
@@ -27,10 +28,12 @@ public class DescuentoGeneralDAO {
 		Connection con1 = con.obtenerConexionBDPrincipal();
 		try
 		{
-			Statement stm = con1.createStatement();
-			String consulta = "select * from descuentos_generales where canal = '" + canal + "'";
+			//Con parametros (?) el 2026-12-07: los textos ya no van pegados al SQL.
+			String consulta = "select * from descuentos_generales where canal = ?";
+			PreparedStatement stm = con1.prepareStatement(consulta);
+			stm.setString(1, canal);
 			logger.info(consulta);
-			ResultSet rs = stm.executeQuery(consulta);
+			ResultSet rs = stm.executeQuery();
 			int idDescuento;
 			int idProducto;
 			String aplicaExcepcion;
