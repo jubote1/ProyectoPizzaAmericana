@@ -1,6 +1,7 @@
 package capaDAOCC;
 
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
 
@@ -82,10 +83,12 @@ public class PedidoTiendaVirtualDAO {
 		Connection con1 = con.obtenerConexionBDPrincipal();
 		try
 		{
-			Statement stm = con1.createStatement();
-			String update = "update pedido_tienda_virtual set estado = '" + estado + "' where id_interno =" + idInterno; 
+			//Con parametros (?) el 2026-12-07: los textos ya no van pegados al SQL.
+			String update = "update pedido_tienda_virtual set estado = ? where id_interno =" + idInterno; 
+			PreparedStatement stm = con1.prepareStatement(update);
+			stm.setString(1, estado);
 			logger.info(update);
-			stm.executeUpdate(update);
+			stm.executeUpdate();
 			stm.close();
 			con1.close();
 			resultado = true;

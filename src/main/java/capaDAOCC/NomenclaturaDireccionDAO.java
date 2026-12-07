@@ -1,6 +1,7 @@
 package capaDAOCC;
 
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
 
@@ -18,10 +19,12 @@ public class NomenclaturaDireccionDAO {
 		Connection con1 = con.obtenerConexionBDPrincipal();
 		try
 		{
-			Statement stm = con1.createStatement();
-			String consulta = "select idnomenclatura from nomenclatura_direccion where LOWER(nomenclatura) = '"+ nomenclatura.toLowerCase() + "'";
+			//Con parametros (?) el 2026-12-07: los textos ya no van pegados al SQL.
+			String consulta = "select idnomenclatura from nomenclatura_direccion where LOWER(nomenclatura) = ?";
+			PreparedStatement stm = con1.prepareStatement(consulta);
+			stm.setString(1, nomenclatura.toLowerCase());
 			logger.info(consulta);
-			ResultSet rs = stm.executeQuery(consulta);
+			ResultSet rs = stm.executeQuery();
 			while(rs.next()){
 				idNomenclatura = rs.getInt("idnomenclatura");
 				break;

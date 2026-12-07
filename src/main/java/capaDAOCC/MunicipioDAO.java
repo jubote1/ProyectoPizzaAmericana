@@ -1,6 +1,7 @@
 package capaDAOCC;
 
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import org.apache.log4j.Logger;
 
 import capaModeloCC.ExcepcionPrecio;
@@ -69,10 +70,12 @@ public class MunicipioDAO {
 		Connection con1 = con.obtenerConexionBDPrincipal();
 		try
 		{
-			Statement stm = con1.createStatement();
-			String consulta = "select idmunicipio from municipio where nombre = '"+ municipio + "'";
+			//Con parametros (?) el 2026-12-07: los textos ya no van pegados al SQL.
+			String consulta = "select idmunicipio from municipio where nombre = ?";
+			PreparedStatement stm = con1.prepareStatement(consulta);
+			stm.setString(1, municipio);
 			logger.info(consulta);
-			ResultSet rs = stm.executeQuery(consulta);
+			ResultSet rs = stm.executeQuery();
 			while(rs.next()){
 				idmunicipio = rs.getInt("idmunicipio");
 				break;

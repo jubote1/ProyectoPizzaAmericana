@@ -473,10 +473,16 @@ public class PedidoDAO {
 		
 		try
 		{
-			Statement stm = con1.createStatement();
-			String insert = "insert into pedido (idtienda,idcliente, idestadopedido,fechapedido, usuariopedido, origen, idordencomercio) values (" + idtienda + ", " + idcliente + ", 1 , '" + fechaPedidoFinal  + "' , '" + user + "' , 'T' ," + idOrdenComercio + ")"; 
-			logger.info(insert);
-			stm.executeUpdate(insert, Statement.RETURN_GENERATED_KEYS);
+			//Con parametros (?): lo llama el servicio de la tienda virtual que llega desde internet.
+			String insert = "insert into pedido (idtienda,idcliente, idestadopedido,fechapedido, usuariopedido, origen, idordencomercio) values (?, ?, 1 , ? , ? , 'T' , ?)";
+			PreparedStatement stm = con1.prepareStatement(insert, Statement.RETURN_GENERATED_KEYS);
+			stm.setInt(1, idtienda);
+			stm.setInt(2, idcliente);
+			stm.setString(3, fechaPedidoFinal);
+			stm.setString(4, String.valueOf(user));
+			stm.setLong(5, idOrdenComercio);
+			logger.info("InsertarEncabezadoPedidoTiendaVirtual tienda=" + idtienda + " cliente=" + idcliente + " orden=" + idOrdenComercio);
+			stm.executeUpdate();
 			ResultSet rs = stm.getGeneratedKeys();
 			if (rs.next()){
 				idPedidoInsertado=rs.getInt(1);
@@ -532,10 +538,19 @@ public class PedidoDAO {
 		
 		try
 		{
-			Statement stm = con1.createStatement();
-			String insert = "insert into pedido (idtienda,idcliente, idestadopedido,fechapedido, usuariopedido, origen, idordencomercio, idtipopedido, fuentepedido) values (" + idtienda + ", " + idcliente + ", 1 , '" + fechaPedidoFinal  + "' , '" + user + "' , '" + origenPedido + "' ," + idOrdenComercio + " , " + idTipoPedido + " , '" + fuentePedido +"')"; 
-			logger.info(insert);
-			stm.executeUpdate(insert, Statement.RETURN_GENERATED_KEYS);
+			//Con parametros (?): lo llama el servicio de GloriaFood (Kuno) que llega desde internet.
+			String insert = "insert into pedido (idtienda,idcliente, idestadopedido,fechapedido, usuariopedido, origen, idordencomercio, idtipopedido, fuentepedido) values (?, ?, 1 , ? , ? , ? , ? , ? , ?)";
+			PreparedStatement stm = con1.prepareStatement(insert, Statement.RETURN_GENERATED_KEYS);
+			stm.setInt(1, idtienda);
+			stm.setInt(2, idcliente);
+			stm.setString(3, fechaPedidoFinal);
+			stm.setString(4, String.valueOf(user));
+			stm.setString(5, String.valueOf(origenPedido));
+			stm.setLong(6, idOrdenComercio);
+			stm.setInt(7, idTipoPedido);
+			stm.setString(8, String.valueOf(fuentePedido));
+			logger.info("InsertarEncabezadoPedidoTiendaVirtualKuno tienda=" + idtienda + " cliente=" + idcliente + " orden=" + idOrdenComercio);
+			stm.executeUpdate();
 			ResultSet rs = stm.getGeneratedKeys();
 			if (rs.next()){
 				idPedidoInsertado=rs.getInt(1);
@@ -557,7 +572,7 @@ public class PedidoDAO {
 		}
 		return(idPedidoInsertado);
 	}
-	
+
 	public static int InsertarEncabezadoPedidoDIDI(int idtienda, int idcliente, String fechaPedido, String user, BigInteger idOrdenComercio, int idTipoPedido, String origenPedido, String fuentePedido)
 	{
 		Logger logger = Logger.getLogger("log_file");
@@ -621,10 +636,26 @@ public class PedidoDAO {
 		Connection con1 = con.obtenerConexionBDPrincipal();
 		try
 		{
-			Statement stm = con1.createStatement();
-			String insert = "insert into detalle_pedido (idproducto,idpedido,cantidad, idespecialidad1, idespecialidad2, valorUnitario, valorTotal, adicion, observacion, idsabortipoliquido, idexcepcion,modespecialidad1, modespecialidad2) values (" + detPedido.getIdproducto() + " , " + detPedido.getIdpedido() + " , " + detPedido.getCantidad() + " , " + detPedido.getIdespecialidad1() + " , " + detPedido.getIdespecialidad2() + " , " + detPedido.getValorunitario() + " , " + detPedido.getValortotal() + ", '" + detPedido.getAdicion() + "' , '"+detPedido.getObservacion() + "' , " + detPedido.getIdsabortipoliquido() + " , " + detPedido.getIdexcepcion() + " , '"+ detPedido.getModespecialidad1() + "' , '" + detPedido.getModespecialidad2() +"' )"; 
-			logger.info(insert);
-			stm.executeUpdate(insert, Statement.RETURN_GENERATED_KEYS);
+			//Con parametros (?): la observacion la escribe el cliente en la tienda virtual (GloriaFood) y llega
+			//por un servicio de internet. Los textos van con String.valueOf para guardar exactamente lo mismo
+			//que antes (un null se seguia guardando como el texto "null").
+			String insert = "insert into detalle_pedido (idproducto,idpedido,cantidad, idespecialidad1, idespecialidad2, valorUnitario, valorTotal, adicion, observacion, idsabortipoliquido, idexcepcion,modespecialidad1, modespecialidad2) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+			PreparedStatement stm = con1.prepareStatement(insert, Statement.RETURN_GENERATED_KEYS);
+			stm.setInt(1, detPedido.getIdproducto());
+			stm.setInt(2, detPedido.getIdpedido());
+			stm.setDouble(3, detPedido.getCantidad());
+			stm.setInt(4, detPedido.getIdespecialidad1());
+			stm.setInt(5, detPedido.getIdespecialidad2());
+			stm.setDouble(6, detPedido.getValorunitario());
+			stm.setDouble(7, detPedido.getValortotal());
+			stm.setString(8, String.valueOf(detPedido.getAdicion()));
+			stm.setString(9, String.valueOf(detPedido.getObservacion()));
+			stm.setInt(10, detPedido.getIdsabortipoliquido());
+			stm.setInt(11, detPedido.getIdexcepcion());
+			stm.setString(12, String.valueOf(detPedido.getModespecialidad1()));
+			stm.setString(13, String.valueOf(detPedido.getModespecialidad2()));
+			logger.info("InsertarDetallePedido idpedido=" + detPedido.getIdpedido() + " idproducto=" + detPedido.getIdproducto());
+			stm.executeUpdate();
 			ResultSet rs = stm.getGeneratedKeys();
 			if (rs.next()){
 				idDetallePedidoInsertado=rs.getInt(1);
@@ -1053,12 +1084,21 @@ public class PedidoDAO {
 		{
 			Statement stm = con1.createStatement();
 			// Actualizamos la tabla pedido con el numero pedido pixel y le ponemos estado al pedido = 1, indicando que ya fue enviado a la tienda.
-			String update = "update pedido set idlink = '" + idLink + "'  where idpedido = "+ idpedido;
-			logger.info(update);
-			stm.executeUpdate(update);
+			//Con parametros (?) desde el 2026-12-07: idLink llegaba por la URL de RealizarNotificacionWompi.
+			String update = "update pedido set idlink = ?  where idpedido = ?";
+			logger.info(update + " [" + idpedido + "]");
+			java.sql.PreparedStatement psU = con1.prepareStatement(update);
+			psU.setString(1, idLink);
+			psU.setInt(2, idpedido);
+			psU.executeUpdate();
+			psU.close();
 			//Posteriormente guardamos en la tabla de links por pago
-			String insert = "insert into pedido_idlink (idpedido, idlink) values (" + idpedido + ", '" + idLink + "')";
-			stm.executeUpdate(insert);
+			String insert = "insert into pedido_idlink (idpedido, idlink) values (?, ?)";
+			java.sql.PreparedStatement psI = con1.prepareStatement(insert);
+			psI.setInt(1, idpedido);
+			psI.setString(2, idLink);
+			psI.executeUpdate();
+			psI.close();
 			stm.close();
 			con1.close();
 		}
@@ -2603,6 +2643,9 @@ public class PedidoDAO {
 	 */
 	public static ArrayList<PedidoPlat> ConsultaIntegradaPedidosRAPPICARGO(String fechainicial, String fechafinal, String tienda, int idEstadoPedido, int enviadoPixel)
 	{
+		//Fechas validadas (solo digitos y separadores): se pegan al SQL y llegan de servicios sin sesion.
+		fechainicial = utilidadesCC.SqlSeguro.fecha(fechainicial);
+		fechafinal = utilidadesCC.SqlSeguro.fecha(fechafinal);
 		Logger logger = Logger.getLogger("log_file");
 		ArrayList <PedidoPlat> consultaPedidos = new ArrayList();
 		int idtienda = 0;
@@ -5583,6 +5626,9 @@ public class PedidoDAO {
 	
 	public static ArrayList<Estadistica> obtenerEstadisticasPlataforma(String fechaInicial, String fechaFinal)
 	{
+		//Fechas validadas (solo digitos y separadores): se pegan al SQL y llegan de servicios sin sesion.
+		fechaInicial = utilidadesCC.SqlSeguro.fecha(fechaInicial);
+		fechaFinal = utilidadesCC.SqlSeguro.fecha(fechaFinal);
 		Logger logger = Logger.getLogger("log_file");
 		ArrayList<Estadistica> estadisticas = new ArrayList<>();
 		ConexionBaseDatos con = new ConexionBaseDatos();

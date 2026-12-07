@@ -24,8 +24,11 @@ public class ParametrosDAO {
 		try
 		{
 			Statement stm = con1.createStatement();
-			String consulta = "select valornumerico from parametros where valorparametro = '"+ variable +"'";
-			ResultSet rs = stm.executeQuery(consulta);
+			//Con parametros (?) desde el 2026-12-07.
+			String consulta = "select valornumerico from parametros where valorparametro = ?";
+			java.sql.PreparedStatement ps = con1.prepareStatement(consulta);
+			ps.setString(1, variable);
+			ResultSet rs = ps.executeQuery();
 			while(rs.next()){
 				
 				try
@@ -65,8 +68,11 @@ public class ParametrosDAO {
 		try
 		{
 			Statement stm = con1.createStatement();
-			String consulta = "select valortexto from parametros where valorparametro = '"+ variable +"'";
-			ResultSet rs = stm.executeQuery(consulta);
+			//Con parametros (?) desde el 2026-12-07.
+			String consulta = "select valortexto from parametros where valorparametro = ?";
+			java.sql.PreparedStatement ps = con1.prepareStatement(consulta);
+			ps.setString(1, variable);
+			ResultSet rs = ps.executeQuery();
 			while(rs.next()){
 				
 				try
@@ -156,9 +162,12 @@ public class ParametrosDAO {
 		try
 		{
 			Statement stm = con1.createStatement();
-			String consulta = "select * from parametros where valorparametro = '" + valorParametro +"'";
+			//Con parametros (?) desde el 2026-12-07.
+			String consulta = "select * from parametros where valorparametro = ?";
 			logger.info(consulta);
-			ResultSet rs = stm.executeQuery(consulta);
+			java.sql.PreparedStatement ps = con1.prepareStatement(consulta);
+			ps.setString(1, valorParametro);
+			ResultSet rs = ps.executeQuery();
 			int valorNumerico = 0;
 			String valorTexto = "";
 			while(rs.next()){
@@ -198,9 +207,14 @@ public class ParametrosDAO {
 		try
 		{
 			Statement stm = con1.createStatement();
-			String insert = "insert into parametros (valorparametro, valornumerico, valortexto) values ('" + parametro.getValorParametro() + "', " + parametro.getValorNumerico() + ", '" + parametro.getValorTexto() + "')"; 
-			stm.executeUpdate(insert, Statement.RETURN_GENERATED_KEYS);
-			ResultSet rs = stm.getGeneratedKeys();
+			//Con parametros (?) desde el 2026-12-07.
+			String insert = "insert into parametros (valorparametro, valornumerico, valortexto) values (?, ?, ?)";
+			java.sql.PreparedStatement ps = con1.prepareStatement(insert, Statement.RETURN_GENERATED_KEYS);
+			ps.setString(1, parametro.getValorParametro());
+			ps.setInt(2, parametro.getValorNumerico());
+			ps.setString(3, parametro.getValorTexto());
+			ps.executeUpdate();
+			ResultSet rs = ps.getGeneratedKeys();
 			stm.close();
 			con1.close();
 		}
@@ -232,8 +246,12 @@ public class ParametrosDAO {
 		try
 		{
 			Statement stm = con1.createStatement();
-			String delete = "delete from parametros where valorparametro = '" + valorParametro+"'"; 
-			stm.executeUpdate(delete);
+			//Con parametros (?) desde el 2026-12-07.
+			String delete = "delete from parametros where valorparametro = ?";
+			java.sql.PreparedStatement ps = con1.prepareStatement(delete);
+			ps.setString(1, valorParametro);
+			ps.executeUpdate();
+			ps.close();
 			respuesta = true;
 			stm.close();
 			con1.close();
@@ -266,11 +284,22 @@ public class ParametrosDAO {
 		try
 		{
 			Statement stm = con1.createStatement();
-			String update = "update parametros set valortexto = '" + parametro.getValorTexto() + "' , valornumerico = " + parametro.getValorNumerico() + " where valorparametro = '" + parametro.getValorParametro()+"'" ; 
-			stm.executeUpdate(update);
+			//Con parametros (?) desde el 2026-12-07.
+			String update = "update parametros set valortexto = ? , valornumerico = ? where valorparametro = ?";
+			java.sql.PreparedStatement ps = con1.prepareStatement(update);
+			ps.setString(1, parametro.getValorTexto());
+			ps.setInt(2, parametro.getValorNumerico());
+			ps.setString(3, parametro.getValorParametro());
+			ps.executeUpdate();
+			ps.close();
 			//Ejecutamos la inserción de log
-			String insercionLog = "insert into parametros_log (usuario, nuevovalor,variable) values ('"  + Sesion.getUsuario() + "' , '" + parametro.getValorNumerico()+parametro.getValorTexto() +"' ,'" + parametro.getValorParametro() + "')" ;
-			stm.executeUpdate(insercionLog);
+			String insercionLog = "insert into parametros_log (usuario, nuevovalor,variable) values (?, ?, ?)";
+			java.sql.PreparedStatement psLog = con1.prepareStatement(insercionLog);
+			psLog.setString(1, Sesion.getUsuario());
+			psLog.setString(2, "" + parametro.getValorNumerico() + parametro.getValorTexto());
+			psLog.setString(3, parametro.getValorParametro());
+			psLog.executeUpdate();
+			psLog.close();
 			
 			
 			stm.close();

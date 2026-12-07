@@ -1,7 +1,6 @@
 package capaServicioCC;
 
 import java.io.IOException;
-import java.io.PrintWriter;
 
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
@@ -9,53 +8,51 @@ import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
-import capaControladorCC.ParametrosCtrl;
-import capaControladorCC.PedidoCtrl;
-
 /**
- * Servicio de consulta de Plataformas (Rappi, DiDi, Kuno): invoca
- * ParametrosCtrl.obtenerInformacionIntegracion.
+ * CERRADO el 2026-12-07. Responde 403 siempre.
  *
- * Ruta: /ProyectoPizzaAmericana/ObtenerInformacionIntegracion   Metodos: GET, POST (doPost delega en doGet).
- * Tipo: Consulta.  Acceso: Sin validacion propia.
- * Recibe (query/form): integracion (string).
- * Devuelve: texto; claves: accesstoken, clientid, freshtoken.
- * Lee: integracion_crm.
+ * POR QUE
  *
- * Documentacion detallada: "Catalogo de servicios del central" (carpeta INVENTARIO SERVICIOS), ficha ObtenerInformacionIntegracion.
- * Estado de esta descripcion: verificada a mano el 2026-10-23 leyendo servlet, controlador y DAO.
+ * Entregaba, SIN SESION y con CORS abierto, el access_token, el refresh_token y el client_id de
+ * cualquier integracion de la tabla integracion_crm (BREVO, KOMMO, RAPPI, SALES, ULTRAMSG...) a
+ * quien pusiera el nombre en la URL. Ademas los imprimia en catalina.out en cada llamada, y el
+ * nombre iba pegado al SQL (inyectable).
+ *
+ * Se busco quien lo usa (pantallas del central, Servicios, proyectos de Eclipse y del POS): NADIE.
+ * El central lee esos tokens directo del DAO (IntegracionCRMDAO.obtenerInformacionIntegracion), sin
+ * pasar por aqui. Por eso se cierra en vez de ponerle sesion.
+ *
+ * Si alguien legitimo lo necesitaba, aparece en el log como
+ *   ObtenerInformacionIntegracion CERRADO|ip|referer
+ * y se resuelve dandole lo que necesita por otro camino, nunca los tokens.
+ *
+ * Los tokens estuvieron expuestos: ver en la traza (TRAZASVC) si alguien lo llamo y, si fue asi,
+ * renovarlos en cada plataforma.
  */
 @WebServlet("/ObtenerInformacionIntegracion")
 public class ObtenerInformacionIntegracion extends HttpServlet {
 	private static final long serialVersionUID = 1L;
-       
-    /**
-     * @see HttpServlet#HttpServlet()
-     */
-    public ObtenerInformacionIntegracion() {
-        super();
-        // TODO Auto-generated constructor stub
-    }
 
-	/**
-	 * @see HttpServlet#doGet(HttpServletRequest request, HttpServletResponse response)
-	 */
-	protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
-		response.addHeader("Access-Control-Allow-Origin", "*");
-		String integracion = "";
-		integracion = request.getParameter("integracion");
-		ParametrosCtrl parCtrl = new ParametrosCtrl();
-        String respuesta = parCtrl.obtenerInformacionIntegracion(integracion);
-        System.out.println(respuesta);
-        PrintWriter out = response.getWriter();
-		out.write(respuesta);
+	public ObtenerInformacionIntegracion() {
+		super();
 	}
 
-	/**
-	 * @see HttpServlet#doPost(HttpServletRequest request, HttpServletResponse response)
-	 */
+	protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
+		String ip = request.getHeader("X-Forwarded-For");
+		if (ip != null && ip.trim().length() > 0) {
+			ip = ip.substring(ip.lastIndexOf(',') + 1).trim();
+		} else {
+			ip = request.getRemoteAddr();
+		}
+		String referer = request.getHeader("Referer");
+		if (referer != null && referer.indexOf('?') > 0) {
+			referer = referer.substring(0, referer.indexOf('?'));
+		}
+		System.out.println("ObtenerInformacionIntegracion CERRADO|" + ip + "|" + referer);
+		response.sendError(HttpServletResponse.SC_FORBIDDEN);
+	}
+
 	protected void doPost(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
-		// TODO Auto-generated method stub
 		doGet(request, response);
 	}
 

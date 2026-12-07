@@ -19,9 +19,15 @@ public class UbicacionDomiciliarioDAO {
 		try
 		{
 			Statement stm = con1.createStatement();
-			String insert = "insert into ubicacion_domiciliario (clave_dom,idtienda,latitud,longitud) values ('" + claveDomiciliario + "' ," + idTienda + " , " + latitud + " , " + longitud   +")"; 
-			logger.info(insert);
-			stm.executeUpdate(insert);
+			//Con parametros (?) desde el 2026-12-07: la clave llega de la app del domiciliario, sin sesion.
+			String insert = "insert into ubicacion_domiciliario (clave_dom,idtienda,latitud,longitud) values (?, ?, ?, ?)";
+			java.sql.PreparedStatement ps = con1.prepareStatement(insert);
+			ps.setString(1, claveDomiciliario);
+			ps.setInt(2, idTienda);
+			ps.setFloat(3, latitud);
+			ps.setFloat(4, longitud);
+			ps.executeUpdate();
+			ps.close();
 			stm.close();
 			con1.close();
 		}

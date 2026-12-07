@@ -2502,9 +2502,10 @@ public class PedidoCtrl {
 		// Realizamos la inserción de log con el JSON recibido
 		LogPedidoVirtualKunoDAO.insertarLogPedidoVirtualKuno(stringJSON, authHeader);
 		// El primer paso a validar es la autorización para la utilización del servicio
-		if (authHeader.equals(new String("PRUEBA"))) {
-			// Si viene el valor de prueba omitimos la validación
-		} else {
+		// 2026-12-07: se quito el atajo authorization = "PRUEBA", que saltaba la validacion. Cualquiera en
+		// internet que mandara ese encabezado podia crear pedidos reales en las tiendas. Para probar, se agrega
+		// una llave de prueba en la tabla auth_kuno y se borra al terminar.
+		{
 			AutenticacionCtrl autCtrl = new AutenticacionCtrl();
 			boolean respuesta = autCtrl.validarAuthKuno(authHeader);
 			if (!respuesta) {

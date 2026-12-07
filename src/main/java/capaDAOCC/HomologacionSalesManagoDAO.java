@@ -1,6 +1,7 @@
 package capaDAOCC;
 
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
 
@@ -22,10 +23,14 @@ public class HomologacionSalesManagoDAO {
 		String nombre = "";
 		try
 		{
-			Statement stm = con1.createStatement();
-			String consulta = "SELECT * FROM homologacion_sales_manago WHERE tamano = '" + homol.getTamano() + "' AND name = '" + homol.getName() + "' AND especialidad = '" + homol.getEspecialidad() + "'";
+			//Con parametros (?) el 2026-12-07: los textos ya no van pegados al SQL.
+			String consulta = "SELECT * FROM homologacion_sales_manago WHERE tamano = ? AND name = ? AND especialidad = ?";
+			PreparedStatement stm = con1.prepareStatement(consulta);
+			stm.setString(1, homol.getTamano());
+			stm.setString(2, homol.getName());
+			stm.setString(3, homol.getEspecialidad());
 			logger.info(consulta);
-			ResultSet rs = stm.executeQuery(consulta);
+			ResultSet rs = stm.executeQuery();
 			while(rs.next()){
 				id = rs.getString("id");
 				nombre = rs.getString("nombre");

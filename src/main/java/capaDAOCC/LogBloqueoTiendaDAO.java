@@ -150,6 +150,8 @@ public class LogBloqueoTiendaDAO {
 	
 	public static ArrayList<LogBloqueoTienda> consultarBloqueosTienda(int idTienda, String fecha)
 	{
+		//Fechas validadas (solo digitos y separadores): se pegan al SQL y llegan de servicios sin sesion.
+		fecha = utilidadesCC.SqlSeguro.fecha(fecha);
 		
 		Logger logger = Logger.getLogger("log_file");
 		ArrayList<LogBloqueoTienda> logBloqueosTienda = new ArrayList();

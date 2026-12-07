@@ -294,10 +294,14 @@ public class SolicitudPQRSDAO {
 		comentario = " ///" + fechaTemporal.toString() + " " + comentario;
 		try {
 			Statement stm = con1.createStatement();
-			String update = "update solicitudPQRS set comentario = concat( comentario , ' " + comentario
-					+ "') where idsolicitudPQRS = " + idSolicitudPQRS;
-			logger.info(update);
-			stm.executeUpdate(update);
+			//Con parametros (?) desde el 2026-12-07: el comentario es texto libre (AdicionarComentarioPQRS, sin sesion).
+			String update = "update solicitudPQRS set comentario = concat( comentario , ?) where idsolicitudPQRS = ?";
+			logger.info(update + " [" + idSolicitudPQRS + "]");
+			java.sql.PreparedStatement ps = con1.prepareStatement(update);
+			ps.setString(1, " " + comentario);
+			ps.setInt(2, idSolicitudPQRS);
+			ps.executeUpdate();
+			ps.close();
 			stm.close();
 			con1.close();
 			respuesta = true;

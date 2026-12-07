@@ -32,9 +32,12 @@ public class IntegracionCRMDAO {
 		try
 		{
 			Statement stm = con1.createStatement();
-			String consulta = "select * from integracion_crm where crm = '" + crm +"'";
+			//Con parametros (?) desde el 2026-12-07: antes iba concatenado (inyectable).
+			String consulta = "select * from integracion_crm where crm = ?";
 			logger.info(consulta);
-			ResultSet rs = stm.executeQuery(consulta);
+			java.sql.PreparedStatement ps = con1.prepareStatement(consulta);
+			ps.setString(1, crm);
+			ResultSet rs = ps.executeQuery();
 			while(rs.next()){
 				int idTienda = rs.getInt("idtienda");
 				String accessToken = rs.getString("access_token");
@@ -75,9 +78,12 @@ public class IntegracionCRMDAO {
 		try
 		{
 			Statement stm = con1.createStatement();
-			String consulta = "select * from integracion_crm where crm = '" + crm +"'";
+			//Con parametros (?) desde el 2026-12-07: antes iba concatenado (inyectable).
+			String consulta = "select * from integracion_crm where crm = ?";
 			logger.info(consulta);
-			ResultSet rs = stm.executeQuery(consulta);
+			java.sql.PreparedStatement ps = con1.prepareStatement(consulta);
+			ps.setString(1, crm);
+			ResultSet rs = ps.executeQuery();
 			while(rs.next()){
 				int idTienda = rs.getInt("idtienda");
 				String accessToken = rs.getString("access_token");
@@ -118,9 +124,13 @@ public class IntegracionCRMDAO {
 		try
 		{
 			Statement stm = con1.createStatement();
-			String consulta = "select * from integracion_crm where crm = '" + crm +"' and idtienda = " + idTienda;
+			//Con parametros (?) desde el 2026-12-07: antes iba concatenado (inyectable).
+			String consulta = "select * from integracion_crm where crm = ? and idtienda = ?";
 			logger.info(consulta);
-			ResultSet rs = stm.executeQuery(consulta);
+			java.sql.PreparedStatement ps = con1.prepareStatement(consulta);
+			ps.setString(1, crm);
+			ps.setInt(2, idTienda);
+			ResultSet rs = ps.executeQuery();
 			while(rs.next()){
 				String accessToken = rs.getString("access_token");
 				String freshToken = rs.getString("fresh_token");
@@ -157,9 +167,15 @@ public class IntegracionCRMDAO {
 		try
 		{
 			Statement stm = con1.createStatement();
-			String update = "update integracion_crm set access_token = '" + accessToken +"', fresh_token = '" + freshToken +"' where crm = '"+ crm + "'";
+			//Con parametros (?) desde el 2026-12-07: antes iba concatenado (inyectable).
+			String update = "update integracion_crm set access_token = ?, fresh_token = ? where crm = ?";
 			logger.info(update);
-			stm.executeUpdate(update);
+			java.sql.PreparedStatement ps = con1.prepareStatement(update);
+			ps.setString(1, String.valueOf(accessToken));
+			ps.setString(2, String.valueOf(freshToken));
+			ps.setString(3, String.valueOf(crm));
+			ps.executeUpdate();
+			ps.close();
 			stm.close();
 			con1.close();
 		}catch (Exception e){
@@ -189,9 +205,16 @@ public class IntegracionCRMDAO {
 		try
 		{
 			Statement stm = con1.createStatement();
-			String update = "update integracion_crm set access_token = '" + accessToken +"', fresh_token = '" + freshToken +"' where crm = '"+ crm + "' and idtienda =" + idTienda;
+			//Con parametros (?) desde el 2026-12-07: antes iba concatenado (inyectable).
+			String update = "update integracion_crm set access_token = ?, fresh_token = ? where crm = ? and idtienda = ?";
 			logger.info(update);
-			stm.executeUpdate(update);
+			java.sql.PreparedStatement ps = con1.prepareStatement(update);
+			ps.setString(1, String.valueOf(accessToken));
+			ps.setString(2, String.valueOf(freshToken));
+			ps.setString(3, String.valueOf(crm));
+			ps.setInt(4, idTienda);
+			ps.executeUpdate();
+			ps.close();
 			stm.close();
 			con1.close();
 		}catch (Exception e){
@@ -220,9 +243,12 @@ public class IntegracionCRMDAO {
 		try
 		{
 			Statement stm = con1.createStatement();
-			String consulta = "select idtienda from integracion_crm where app_shop_id = '" + appShopId +"'";
+			//Con parametros (?) desde el 2026-12-07: antes iba concatenado (inyectable).
+			String consulta = "select idtienda from integracion_crm where app_shop_id = ?";
 			logger.info(consulta);
-			ResultSet rs = stm.executeQuery(consulta);
+			java.sql.PreparedStatement ps = con1.prepareStatement(consulta);
+			ps.setString(1, appShopId);
+			ResultSet rs = ps.executeQuery();
 			while(rs.next()){
 				idTienda = rs.getInt(1);
 				break;

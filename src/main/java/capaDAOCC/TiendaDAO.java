@@ -322,10 +322,12 @@ public class TiendaDAO {
 		Connection con1 = con.obtenerConexionBDPrincipal();
 		try
 		{
-			Statement stm = con1.createStatement();
-			String consulta = "select idtienda from tienda where nombre = '"+nombreTienda + "'";
+			//Con parametros (?) el 2026-12-07: los textos ya no van pegados al SQL.
+			String consulta = "select idtienda from tienda where nombre = ?";
+			PreparedStatement stm = con1.prepareStatement(consulta);
+			stm.setString(1, nombreTienda);
 			logger.info(consulta);
-			ResultSet rs = stm.executeQuery(consulta);
+			ResultSet rs = stm.executeQuery();
 			while(rs.next()){
 				idTienda = rs.getInt("idtienda");
 				break;
@@ -570,10 +572,12 @@ public class TiendaDAO {
 		
 		try
 		{
-			Statement stm = con1.createStatement();
-			String consulta = "select idtienda from homologacion_tienda_pedidovirtual where nombre_tienda_virtual = '" + tiendaVirtual+"'";
+			//Con parametros (?) el 2026-12-07: los textos ya no van pegados al SQL.
+			String consulta = "select idtienda from homologacion_tienda_pedidovirtual where nombre_tienda_virtual = ?";
+			PreparedStatement stm = con1.prepareStatement(consulta);
+			stm.setString(1, tiendaVirtual);
 			logger.info(consulta);
-			ResultSet rs = stm.executeQuery(consulta);
+			ResultSet rs = stm.executeQuery();
 			while(rs.next()){
 				idTienda = rs.getInt("idtienda");
 				break;

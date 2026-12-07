@@ -1,6 +1,7 @@
 package capaDAOCC;
 
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
 
@@ -19,10 +20,12 @@ public class LogPedidoVirtualDAO {
 		Connection con1 = con.obtenerConexionBDPrincipal();
 		try
 		{
-			Statement stm = con1.createStatement();
-			String insert = "insert into log_pedido_virtual (datos_json) values ('" + datosJSON + "')"; 
-			logger.info(insert);
-			stm.executeUpdate(insert, Statement.RETURN_GENERATED_KEYS);
+			//Con parametro (?): lo que llega de tienda virtual (GloriaFood): trae nombre, direccion y notas que escribe el cliente.
+			//Pegado al SQL, un apostrofe rompia el insert y un texto armado a mano inyectaba SQL desde internet.
+			String insert = "insert into log_pedido_virtual (datos_json) values (?)";
+			PreparedStatement stm = con1.prepareStatement(insert, Statement.RETURN_GENERATED_KEYS);
+			stm.setString(1, datosJSON);
+			stm.executeUpdate();
 			ResultSet rs = stm.getGeneratedKeys();
 			if (rs.next()){
 				idEventoIns =rs.getInt(1);
@@ -52,10 +55,12 @@ public class LogPedidoVirtualDAO {
 		Connection con1 = con.obtenerConexionBDPrincipal();
 		try
 		{
-			Statement stm = con1.createStatement();
-			String insert = "insert into log_pedido_epayco (datos_json) values ('" + datosJSON + "')"; 
-			logger.info(insert);
-			stm.executeUpdate(insert, Statement.RETURN_GENERATED_KEYS);
+			//Con parametro (?): lo que llega de Epayco: el tipo de pago llega por la URL sin autenticar.
+			//Pegado al SQL, un apostrofe rompia el insert y un texto armado a mano inyectaba SQL desde internet.
+			String insert = "insert into log_pedido_epayco (datos_json) values (?)";
+			PreparedStatement stm = con1.prepareStatement(insert, Statement.RETURN_GENERATED_KEYS);
+			stm.setString(1, datosJSON);
+			stm.executeUpdate();
 			ResultSet rs = stm.getGeneratedKeys();
 			if (rs.next()){
 				idEventoIns =rs.getInt(1);

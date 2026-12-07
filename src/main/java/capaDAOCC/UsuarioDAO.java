@@ -137,9 +137,16 @@ public class UsuarioDAO {
 		try
 		{
 			Statement stm = con1.createStatement();
-			String consulta = "select * from empleado where nombre = '" + usuario.getNombreUsuario() + "' and claverapida = '" + usuario.getContrasena()+"'";
-			logger.info(consulta);
-			ResultSet rs = stm.executeQuery(consulta);
+			//Con parametros (?). Concatenando, escribir en el usuario  alguien' --  dejaba entrar a Inventario
+			//como ese empleado SIN clave (el -- comenta la validacion). Es el mismo hueco que se cerro en el
+			//login web el 2026-09-18 (validarUsuario). Corregido el 2026-12-07.
+			String consulta = "select * from empleado where nombre = ? and claverapida = ?";
+			//Antes se escribia la consulta completa en el log, CON LA CLAVE. Ahora solo el usuario.
+			logger.info("validarUsuarioInventario [" + usuario.getNombreUsuario() + "]");
+			PreparedStatement psInv = con1.prepareStatement(consulta);
+			psInv.setString(1, usuario.getNombreUsuario());
+			psInv.setString(2, usuario.getContrasena());
+			ResultSet rs = psInv.executeQuery();
 			String nombreLargo = "";
 			int idGrupo = 0;
 			while(rs.next())

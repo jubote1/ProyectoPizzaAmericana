@@ -21,10 +21,14 @@ public class LogPedidoVirtualKunoDAO {
 		Connection con1 = con.obtenerConexionBDPrincipal();
 		try
 		{
-			Statement stm = con1.createStatement();
-			String insert = "insert into log_pedido_virtual_kuno (datos_json, header) values ('" + datosJSON + "' , '" + authHeader + "')"; 
-			logger.info(insert);
-			stm.executeUpdate(insert, Statement.RETURN_GENERATED_KEYS);
+			//Con parametros (?): el JSON es el pedido de GloriaFood con lo que escribe el cliente (nombre,
+			//direccion, notas). Pegado al SQL, un apostrofe hacia fallar el log y un texto armado inyectaba SQL.
+			//Ya NO se escribe el insert en catalina.out: llevaba el encabezado de autorizacion y los datos del cliente.
+			String insert = "insert into log_pedido_virtual_kuno (datos_json, header) values (?, ?)";
+			PreparedStatement stm = con1.prepareStatement(insert, Statement.RETURN_GENERATED_KEYS);
+			stm.setString(1, datosJSON);
+			stm.setString(2, authHeader);
+			stm.executeUpdate();
 			ResultSet rs = stm.getGeneratedKeys();
 			if (rs.next()){
 				idEventoIns =rs.getInt(1);
