@@ -238,6 +238,12 @@ function ecPintarTarjetas(d) {
 	h += ecTarjeta('Comentarios', miles(t.conComentario), 'con algo m&aacute;s que "no" o "ninguno"');
 	h += ecTarjeta('Respuesta a los env&iacute;os', num(t.tasaRespuesta) + ' <small>%</small>',
 		miles(t.contestadasDelEnvio) + ' de ' + miles(t.enviadas) + ' enviadas por link; el resto entra por QR');
+	var sosp = t.sospechosas || 0;
+	var pctSosp = t.encuestas ? (100 * sosp / t.encuestas) : 0;
+	h += ecTarjeta('Posibles anomal&iacute;as', miles(sosp),
+		num(pctSosp) + ' % con repetici&oacute;n de equipo, tel&eacute;fono, QR o canal'
+		+ (sosp > 0 ? ' &middot; <a href="javascript:void(0)" onclick="ecVerSospechosas()">Ver detalle</a>' : ''),
+		sosp > 0 ? 'mal' : 'bien');
 	$('#ecTarjetas').html(h);
 }
 
@@ -298,6 +304,13 @@ function ecPintarResumen(d) {
 
 function ecVerComentarios() {
 	$('#detFiltro').val('coment');
+	$('#detBuscar').val('');
+	ecTab('ecDetalle');
+	ecPintarDetalle(true);
+}
+
+function ecVerSospechosas() {
+	$('#detFiltro').val('sospechosas');
 	$('#detBuscar').val('');
 	ecTab('ecDetalle');
 	ecPintarDetalle(true);
@@ -402,7 +415,7 @@ function ecPreparaDetalle(d) {
 	}
 	var cab = '<tr><th>Fecha</th>' + (d.tienda === 'Todas las tiendas' ? '<th>Tienda</th>' : '') + '<th class="n">Pedido</th><th>Atenci&oacute;n</th><th>Cliente</th>';
 	for (var j = 0; j < ecPreguntasTabla.length; j++) { cab += '<th>' + esc(bonito(ecPreguntasTabla[j].descripcion)) + '</th>'; }
-	cab += '<th>Comentario</th></tr>';
+	cab += '<th>Comentario</th><th>Alerta auditor&iacute;a</th></tr>';
 	$('#detTabla').data('cabecera', cab);
 }
 
@@ -427,9 +440,10 @@ function ecFiltrarDetalle() {
 	for (var i = 0; i < ecDatos.detalle.length; i++) {
 		var e = ecDatos.detalle[i];
 		if (filtro === 'bajas' && !e.baja) { continue; }
+		if (filtro === 'sospechosas' && !e.sospecha) { continue; }
 		if (filtro === 'coment' && !e.comentario) { continue; }
 		if ((filtro === 'domicilio' || filtro === 'punto de venta') && sinTildes(e.tipo) !== filtro) { continue; }
-		if (buscar && sinTildes(e.comentario + ' ' + e.pedido + ' ' + e.cliente).indexOf(buscar) < 0) { continue; }
+		if (buscar && sinTildes(e.comentario + ' ' + e.pedido + ' ' + e.cliente + ' ' + (e.motivoSospecha || '')).indexOf(buscar) < 0) { continue; }
 		r.push(e);
 	}
 	return r;
@@ -452,7 +466,9 @@ function ecPintarDetalle(desdeCero) {
 		for (var j = 0; j < ecPreguntasTabla.length; j++) {
 			h += '<td>' + ecPill(ecPreguntasTabla[j], e.resp[String(ecPreguntasTabla[j].idpregunta)]) + '</td>';
 		}
-		h += '<td class="coment">' + esc(e.comentario) + '</td></tr>';
+		h += '<td class="coment">' + esc(e.comentario) + '</td><td>'
+			+ (e.sospecha ? '<span class="pill alerta">Revisar</span><span class="ec-sospecha-txt">' + esc(e.motivoSospecha) + '</span>' : '-')
+			+ '</td></tr>';
 	}
 	$('#detTabla').append(h);
 	ecMostradas = hasta;
@@ -484,12 +500,14 @@ function ecExportar() {
 	var cab = ['Fecha', 'Tienda', 'Pedido', 'Atencion', 'Cliente'];
 	for (var j = 0; j < ecPreguntasTabla.length; j++) { cab.push(bonito(ecPreguntasTabla[j].descripcion)); }
 	cab.push('Comentario');
+	cab.push('Alerta auditoria');
 	var filas = [cab.map(ecCsv).join(';')];
 	for (var i = 0; i < ecFiltradas.length; i++) {
 		var e = ecFiltradas[i];
 		var f = [fechaCorta(e.fecha), e.tienda, e.pedido, e.tipo, e.cliente];
 		for (var k = 0; k < ecPreguntasTabla.length; k++) { f.push(e.resp[String(ecPreguntasTabla[k].idpregunta)] || ''); }
 		f.push(e.comentario);
+		f.push(e.motivoSospecha || '');
 		filas.push(f.map(ecCsv).join(';'));
 	}
 	var blob = new Blob(['﻿' + filas.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
