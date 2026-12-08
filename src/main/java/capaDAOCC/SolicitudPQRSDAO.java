@@ -1032,6 +1032,26 @@ public class SolicitudPQRSDAO {
         return listPreguntas;
     }
     
+    /**
+     * true si existe la solicitud PQRS. Lo usa CorreoEncuestaPqrs para no disparar encuestas sobre un
+     * numero de PQRS inventado. Si la consulta falla devuelve false (no se envia).
+     */
+    public static boolean existeSolicitudPQRS(int idpqrs) {
+        if (idpqrs <= 0) {
+            return false;
+        }
+        try (Connection con1 = new ConexionBaseDatos().obtenerConexionBDPrincipal();
+             PreparedStatement ps = con1.prepareStatement("SELECT 1 FROM solicitudPQRS WHERE idsolicitudpqrs = ?")) {
+            ps.setInt(1, idpqrs);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        } catch (Exception e) {
+            Logger.getLogger("log_file").error("existeSolicitudPQRS: " + e.toString());
+            return false;
+        }
+    }
+
     public static boolean actualizarEnvioEncuestaPqrs(int idpqrs, boolean estado) {
         if (idpqrs <= 0) {
             System.out.println("ID inválido para actualizar PQRS.");

@@ -38,10 +38,19 @@ public class SolicitudConciliacionDAO {
 		Connection con1 = con.obtenerConexionBDPrincipal();
 		try
 		{
-			Statement stm = con1.createStatement();
-			String insert = "insert into solicitud_conciliacion (fecha,origen,descripcion,idtienda,categoria,valor_analizar,telefono,idpedidotienda) values ('"+ solicitud.getFecha() + "','" + solicitud.getOrigen() + "' , '" + solicitud.getDescripcion() + "' , " + solicitud.getIdTienda() + " , '" + solicitud.getCategoria() + "' , " + solicitud.getValorAnalizar() + " , '" + solicitud.getTelefono() +"' , " + solicitud.getIdPedidoTienda() + ")";
-			logger.info(insert);
-			stm.executeUpdate(insert);
+			//Con parametros (?) el 2026-12-08: descripcion, categoria, telefono y fecha llegan de la peticion.
+			String insert = "insert into solicitud_conciliacion (fecha,origen,descripcion,idtienda,categoria,valor_analizar,telefono,idpedidotienda) values (?, ?, ?, ?, ?, ?, ?, ?)";
+			logger.info(insert + " | tienda=" + solicitud.getIdTienda() + " pedido=" + solicitud.getIdPedidoTienda());
+			java.sql.PreparedStatement stm = con1.prepareStatement(insert);
+			stm.setString(1, String.valueOf(solicitud.getFecha()));
+			stm.setString(2, String.valueOf(solicitud.getOrigen()));
+			stm.setString(3, String.valueOf(solicitud.getDescripcion()));
+			stm.setInt(4, solicitud.getIdTienda());
+			stm.setString(5, String.valueOf(solicitud.getCategoria()));
+			stm.setDouble(6, solicitud.getValorAnalizar());
+			stm.setString(7, String.valueOf(solicitud.getTelefono()));
+			stm.setInt(8, solicitud.getIdPedidoTienda());
+			stm.executeUpdate();
 			respuesta = true;
 			stm.close();
 			con1.close();
@@ -74,10 +83,12 @@ public class SolicitudConciliacionDAO {
 		String fecha = dateFormat.format(calendario.getTime());
 		try
 		{
-			Statement stm = con1.createStatement();
-			String select = "select count(*) from solicitud_conciliacion where idtienda = " + idTienda + " and fecha >= '" + fecha +"' and estado = 'PENDIENTE'";
+			//Con parametros (?) el 2026-12-08: los textos ya no van pegados al SQL.
+			String select = "select count(*) from solicitud_conciliacion where idtienda = " + idTienda + " and fecha >= ? and estado = 'PENDIENTE'";
+			PreparedStatement stm = con1.prepareStatement(select);
+			stm.setString(1, fecha);
 			logger.info(select);
-			ResultSet rs = stm.executeQuery(select);
+			ResultSet rs = stm.executeQuery();
 			while(rs.next())
 			{
 				respuesta = rs.getInt(1);
@@ -205,10 +216,12 @@ public class SolicitudConciliacionDAO {
 		String fecha = dateFormat.format(calendario.getTime());
 		try
 		{
-			Statement stm = con1.createStatement();
-			String select = "select * from solicitud_conciliacion where idtienda = " + idTienda + " and fecha < '" + fecha +"' and estado = 'PENDIENTE'";
+			//Con parametros (?) el 2026-12-08: los textos ya no van pegados al SQL.
+			String select = "select * from solicitud_conciliacion where idtienda = " + idTienda + " and fecha < ? and estado = 'PENDIENTE'";
+			PreparedStatement stm = con1.prepareStatement(select);
+			stm.setString(1, fecha);
 			logger.info(select);
-			ResultSet rs = stm.executeQuery(select);
+			ResultSet rs = stm.executeQuery();
 			while(rs.next())
 			{
 				respuesta  = false;
@@ -242,10 +255,12 @@ public class SolicitudConciliacionDAO {
 		Connection con1 = con.obtenerConexionBDPrincipal();
 		try
 		{
-			Statement stm = con1.createStatement();
-			String select = "select * from solicitud_conciliacion where idtienda = " + idTienda + " and fecha >= '" + fechaConsulta +"'";
+			//Con parametros (?) el 2026-12-08: los textos ya no van pegados al SQL.
+			String select = "select * from solicitud_conciliacion where idtienda = " + idTienda + " and fecha >= ?";
+			PreparedStatement stm = con1.prepareStatement(select);
+			stm.setString(1, fechaConsulta);
 			logger.info(select);
-			ResultSet rs = stm.executeQuery(select);
+			ResultSet rs = stm.executeQuery();
 			SolicitudConciliacion solTemp;
 			int idSolicitud;
 			String fecha;

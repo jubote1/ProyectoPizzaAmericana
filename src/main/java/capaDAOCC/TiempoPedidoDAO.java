@@ -98,9 +98,15 @@ public class TiempoPedidoDAO {
 			String actualizacion = "update tiempo_pedido_tienda set tiempoentrega = " + nuevotiempo +  " where idtienda =" + idtienda ;
 			logger.info(actualizacion);
 			stm.executeUpdate(actualizacion);
-			String insercionLog = "insert into log_tiempo_tienda (idtienda, usuario, nuevotiempo) values (" + idtienda +" , '" + user + "' , " + nuevotiempo + ")" ;
-			logger.info(insercionLog);
-			stm.executeUpdate(insercionLog);
+			//Con parametros (?) el 2026-12-08: el usuario llega de la pantalla.
+			String insercionLog = "insert into log_tiempo_tienda (idtienda, usuario, nuevotiempo) values (?, ?, ?)" ;
+			logger.info(insercionLog + " | tienda=" + idtienda + " usuario=" + user + " tiempo=" + nuevotiempo);
+			java.sql.PreparedStatement psLog = con1.prepareStatement(insercionLog);
+			psLog.setInt(1, idtienda);
+			psLog.setString(2, String.valueOf(user));
+			psLog.setInt(3, nuevotiempo);
+			psLog.executeUpdate();
+			psLog.close();
 			return(true);
 			
 		}catch (Exception e)
@@ -129,6 +135,11 @@ public class TiempoPedidoDAO {
 		{
 			Statement stm = con1.createStatement();
 			String canalCons = (canal == null || canal.trim().isEmpty()) ? "TODOS" : canal.trim().toUpperCase();
+			//2026-12-08: el canal llega de la peticion y va pegado al SQL; solo se dejan letras, numeros y _.
+			canalCons = canalCons.replaceAll("[^A-Z0-9_]", "");
+			if (canalCons.isEmpty()) {
+				canalCons = "TODOS";
+			}
 			String filtroBloqueo;
 			if (canalCons.equals("TODOS")) {
 				filtroBloqueo = "b.canal = 'TODOS'";

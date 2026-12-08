@@ -38,11 +38,15 @@ public class DomiciliarioPedidoDAO {
 		Connection con1 = con.obtenerConexionBDPrincipal();
 		try
 		{ 
-			Statement stm = con1.createStatement();
-			String insert = "";
-			insert = "insert into domiciliario_pedido (idusuario,fecha, idtienda, cantidad) values (" + domPedido.getIdUsuario() + " , '" + domPedido.getFecha() +  "' , " + domPedido.getIdTienda() + " , " + domPedido.getCantidad() + " )";
-			logger.info(insert);
-			stm.executeUpdate(insert);
+			//Con parametros (?) el 2026-12-08: la fecha llega de la peticion.
+			String insert = "insert into domiciliario_pedido (idusuario,fecha, idtienda, cantidad) values (?, ?, ?, ?)";
+			logger.info(insert + " | usuario=" + domPedido.getIdUsuario() + " fecha=" + domPedido.getFecha());
+			java.sql.PreparedStatement stm = con1.prepareStatement(insert);
+			stm.setInt(1, domPedido.getIdUsuario());
+			stm.setString(2, String.valueOf(domPedido.getFecha()));
+			stm.setInt(3, domPedido.getIdTienda());
+			stm.setInt(4, domPedido.getCantidad());
+			stm.executeUpdate();
 			stm.close();
 			con1.close();
 		}

@@ -377,8 +377,11 @@ public class PedidoMrTamalCtrl {
 				if(clienteNoti.getEmail().contains("@"))
 				{
 					observacionLog = observacionLog + " Se tiene email para enviar.";
-					String cuentaCorreo = "mrtamalwompi@gmail.com";
-					String claveCorreo = "iyoiagfgltxldjsy";
+					//2026-12-08: la cuenta y la clave salen de los parametros CUENTACORREOMRTAMAL y CLAVECORREOMRTAMAL
+					//(general.parametros). Antes estaban escritas aqui; la clave quedo en el historial de git y hay que cambiarla.
+					capaModeloCC.CorreoElectronico infoCorreoMrTamal = utilidadesCC.ControladorEnvioCorreo.recuperarCorreo("CUENTACORREOMRTAMAL", "CLAVECORREOMRTAMAL");
+					String cuentaCorreo = infoCorreoMrTamal.getCuentaCorreo();
+					String claveCorreo = infoCorreoMrTamal.getClaveCorreo();
 					String imagenWompi = "https://mrtamal.com/wp-content/uploads/2022/03/WhatsApp-Image-2022-03-07-at-10.38.15-AM.jpeg";
 					String mensajeCorreo = "Querido Cliente de MR TAMAL, por favor realiza el pago de tu pedido en el siguiente link #VINCULO";
 					mensajeCorreo = mensajeCorreo.replace("#VINCULO", linkPago);
@@ -534,8 +537,11 @@ public class PedidoMrTamalCtrl {
 				 if(estado.equals(new String("APPROVED")))
 				 {
 					PedidoLinkWompi pedidoLink = PedidoLinkWompiDAO.obtenerPedidoLinkWompi(idLink);
-					String cuentaCorreo = "mrtamalwompi@gmail.com";
-					String claveCorreo = "iyoiagfgltxldjsy";
+					//2026-12-08: la cuenta y la clave salen de los parametros CUENTACORREOMRTAMAL y CLAVECORREOMRTAMAL
+					//(general.parametros). Antes estaban escritas aqui; la clave quedo en el historial de git y hay que cambiarla.
+					capaModeloCC.CorreoElectronico infoCorreoMrTamal = utilidadesCC.ControladorEnvioCorreo.recuperarCorreo("CUENTACORREOMRTAMAL", "CLAVECORREOMRTAMAL");
+					String cuentaCorreo = infoCorreoMrTamal.getCuentaCorreo();
+					String claveCorreo = infoCorreoMrTamal.getClaveCorreo();
 					String mensajeCorreo = "Se ha recibido el pago del pedido " + pedidoLink.getPedido() + " de la tienda " + pedidoLink.getTienda() + " con el link " + pedidoLink.getLink();
 					Correo correo = new Correo();
 					correo.setAsunto( idLink + "-" + pedidoLink.getPedido() + "-" + pedidoLink.getTienda());

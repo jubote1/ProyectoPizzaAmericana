@@ -64,8 +64,17 @@ public class GetIngresarAplicacion extends HttpServlet {
         PrintWriter out = response.getWriter();
         if (resultado){
         		Usuario usuario = aut.obtenerUsuarioParaSesion(user);
+        		//2026-12-08: se cambia el id de la sesion al entrar (evita que alguien fije de antemano el id
+        		//de la sesion de otro) y la duracion sale del parametro SESIONLOGINMINUTOS (valornumerico).
+        		//Antes eran 20 minutos fijos: con los servicios exigiendo sesion, quien dejara la pantalla
+        		//quieta 20 minutos quedaba con errores. La sesion se renueva con cada llamada.
+        		try {
+        			request.changeSessionId();
+        		} catch (Exception e) {
+        			logger.error("No se pudo cambiar el id de sesion: " + e.toString());
+        		}
         		sesion.setAttribute("usuario", usuario);
-        		sesion.setMaxInactiveInterval(60*20);
+        		sesion.setMaxInactiveInterval(60 * minutosSesionLogin());
         		logger.info("El logueo del usuario " + user + " ha sido satisfactorio");
         		out.write("OK");
         		//response.sendRedirect("http://localhost:8080/ProyectoPizzaAmericana/Pedidos.html");
@@ -75,6 +84,23 @@ public class GetIngresarAplicacion extends HttpServlet {
         	out.write("Error en el Logueo, favor verifique usuario y contraseña");
         	
         }
+	}
+
+	/**
+	 * Minutos que dura la sesion de quien entra sin hacer nada. Parametro SESIONLOGINMINUTOS; si no
+	 * existe o es invalido, 600 (un turno). Tope 1440 (un dia).
+	 */
+	private static int minutosSesionLogin() {
+		int minutos = 0;
+		try {
+			minutos = capaDAOCC.ParametrosDAO.retornarValorNumerico("SESIONLOGINMINUTOS");
+		} catch (Exception e) {
+			minutos = 0;
+		}
+		if (minutos <= 0) {
+			return 600;
+		}
+		return Math.min(minutos, 1440);
 	}
 
 	/**

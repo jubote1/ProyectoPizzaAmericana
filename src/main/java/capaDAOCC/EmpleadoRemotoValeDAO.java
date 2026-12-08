@@ -20,11 +20,14 @@ public class EmpleadoRemotoValeDAO {
 		Connection con1 = con.obtenerConexionBDGeneral();
 		try
 		{
-			Statement stm = con1.createStatement();
-			String insert = "insert into empleado_remoto_vale (idempleado, fecha,codigo) values("
-			+ idEmpleado + " ,'" + fecha + "' , '"  + codigo + "')" ;
-			logger.info(insert);
-			stm.executeUpdate(insert);
+			//Con parametros (?) el 2026-12-08: la fecha llega de la peticion.
+			String insert = "insert into empleado_remoto_vale (idempleado, fecha,codigo) values(?, ?, ?)" ;
+			logger.info(insert + " | empleado=" + idEmpleado + " fecha=" + fecha);
+			java.sql.PreparedStatement stm = con1.prepareStatement(insert);
+			stm.setInt(1, idEmpleado);
+			stm.setString(2, String.valueOf(fecha));
+			stm.setString(3, String.valueOf(codigo));
+			stm.executeUpdate();
 			stm.close();
 			con1.close();
 		}
@@ -47,10 +50,12 @@ public class EmpleadoRemotoValeDAO {
 		boolean resultado = false;
 		try
 		{
-			Statement stm = con1.createStatement();
-			String select = "select * from empleado_remoto_vale  where codigo = '" + codigo + "'"; 
+			//Con parametros (?) el 2026-12-08: el codigo llega de la peticion.
+			String select = "select * from empleado_remoto_vale  where codigo = ?"; 
 			logger.info(select);
-			ResultSet rs = stm.executeQuery(select);
+			java.sql.PreparedStatement stm = con1.prepareStatement(select);
+			stm.setString(1, String.valueOf(codigo));
+			ResultSet rs = stm.executeQuery();
 			while(rs.next())
 			{
 				resultado = true;

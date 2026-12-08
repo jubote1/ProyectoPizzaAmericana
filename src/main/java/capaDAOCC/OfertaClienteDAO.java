@@ -187,19 +187,32 @@ public class OfertaClienteDAO {
 		}
 		try
 		{ 
-			Statement stm = con1.createStatement();
+			//Con parametros (?) el 2026-12-08: observacion, codigo, usuario, fecha y telefono llegan de la pantalla.
 			String insert = "";
-			if(fechaCaducidad.equals(new String("")))
+			boolean conFecha = !fechaCaducidad.equals(new String(""));
+			if(!conFecha)
 			{
-				insert = "insert into oferta_cliente (idoferta,idcliente, observacion, PQRS, codigo_promocion, usuario_ingreso, saldo, cliente) values (" + ofer.getIdOferta() + " ," + ofer.getIdCliente() + " , '" + ofer.getObservacion() + "' ," + ofer.getPQRS() + " , '" + ofer.getCodigoPromocion() + "' , '" + ofer.getUsuarioIngreso() + "' , " + ofer.getSaldo() + " ,'" + telefono  +"')"; 
-				logger.info(insert);
+				insert = "insert into oferta_cliente (idoferta,idcliente, observacion, PQRS, codigo_promocion, usuario_ingreso, saldo, cliente) values (?, ?, ?, ?, ?, ?, ?, ?)"; 
 			}else
 			{
-				insert = "insert into oferta_cliente (idoferta,idcliente, observacion, PQRS, codigo_promocion, usuario_ingreso, fecha_caducidad, saldo, cliente) values (" + ofer.getIdOferta() + " ," + ofer.getIdCliente() + " , '" + ofer.getObservacion() + "' ," + ofer.getPQRS() + " , '" + ofer.getCodigoPromocion() + "' , '" + ofer.getUsuarioIngreso() + "' , '" + fechaCaducidad + "' , " + ofer.getSaldo() + " ,'" + telefono  +"')"; 
-				logger.info(insert);
+				insert = "insert into oferta_cliente (idoferta,idcliente, observacion, PQRS, codigo_promocion, usuario_ingreso, fecha_caducidad, saldo, cliente) values (?, ?, ?, ?, ?, ?, ?, ?, ?)"; 
 			}
-			logger.info(insert);
-			stm.executeUpdate(insert, Statement.RETURN_GENERATED_KEYS);
+			logger.info(insert + " | oferta=" + ofer.getIdOferta() + " cliente=" + ofer.getIdCliente());
+			java.sql.PreparedStatement stm = con1.prepareStatement(insert, Statement.RETURN_GENERATED_KEYS);
+			int n = 1;
+			stm.setInt(n++, ofer.getIdOferta());
+			stm.setInt(n++, ofer.getIdCliente());
+			stm.setString(n++, String.valueOf(ofer.getObservacion()));
+			stm.setInt(n++, ofer.getPQRS());
+			stm.setString(n++, String.valueOf(ofer.getCodigoPromocion()));
+			stm.setString(n++, String.valueOf(ofer.getUsuarioIngreso()));
+			if(conFecha)
+			{
+				stm.setString(n++, fechaCaducidad);
+			}
+			stm.setDouble(n++, ofer.getSaldo());
+			stm.setString(n++, telefono);
+			stm.executeUpdate();
 			ResultSet rs = stm.getGeneratedKeys();
 			if (rs.next()){
 				idOfertaClienteIns = rs.getInt(1);

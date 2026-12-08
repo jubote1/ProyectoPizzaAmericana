@@ -23,7 +23,7 @@ código no basta: hay que cambiarla** (fase 4 del [plan](03_plan_gradual.md)).
 
 | Usuario | Dónde existe | Desde dónde | Permisos |
 |---|---|---|---|
-| `pos_tienda` | MySQL de cada tienda | `localhost` y la red de la tienda (`192.168.%`); el central, Servicios y las otras tiendas llegan por la puerta de la red de la tienda (medido en Bello: `192.168.2.254`) | `tiendaamericana`: todo **dentro del esquema** (incluye crear y modificar tablas, porque el POS corre sus migraciones al arrancar). `general` e `inventarioamericana` locales: leer y escribir datos. **Nada global**: ni `SUPER`, ni `FILE`, ni `GRANT`, ni `mysql.*`. |
+| `pos_tienda` | MySQL de cada tienda | `localhost` y la red de la tienda: `192.168.%`, o `172.19.%` en Manrique, Manrique Piloto y Niquia (y Bodega, que vive en el central). El central, Servicios y las otras tiendas llegan por la puerta de la red de la tienda (`.254`) | `tiendaamericana`: todo **dentro del esquema** (incluye crear y modificar tablas, porque el POS corre sus migraciones al arrancar). `general` e `inventarioamericana` locales: leer y escribir datos. **Nada global**: ni `SUPER`, ni `FILE`, ni `GRANT`, ni `mysql.*`. |
 | `pos_central` | MySQL del central | la VPN (`172.19.%`) | `pizzaamericana`, `general`, `inventarioamericana`: leer y escribir datos. **No puede cambiar tablas.** |
 | `svc_servicios` *(fase 2)* | central y tiendas | el servidor de Servicios | lo que usen los procesos por lote |
 | `app_central` *(fase 2)* | central | el servidor del central | lo que use el central |
