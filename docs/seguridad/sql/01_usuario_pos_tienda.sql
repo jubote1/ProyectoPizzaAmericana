@@ -5,7 +5,8 @@
 -- root sigue igual; esto solo agrega un usuario.
 --
 -- ANTES: reemplazar <CLAVE_POS_TIENDA> (la misma en las 11 tiendas; la guarda sistemas).
---        24 caracteres o mas, letras y numeros. NO guardar este archivo con la clave puesta.
+--        24 caracteres o mas, con mayuscula, minuscula, numero y simbolo (-_.!#*@): el central
+--        tiene validate_password MEDIUM y rechaza claves sin simbolo. NO guardar este archivo con la clave puesta.
 --
 -- NO va en la carpeta sql/ del POS: esa carpeta la ejecuta el POS solo al arrancar.
 -- =====================================================================

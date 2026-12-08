@@ -74,7 +74,7 @@ opcional**.
 
 | Fase | Estado | Fecha |
 |---|---|---|
-| 1. POS con credenciales cifradas | código listo en `pruebaClaude`; falta desplegar | 8-dic-2026 |
+| 1. POS con credenciales cifradas | código listo en `pruebaClaude`; `pos_central` creado en el central y `pos_tienda` en Bello (8-dic); falta llevar el jar a Bello y configurar sus equipos | 8-dic-2026 |
 | 2. Servicios, ProyectoTiendaAmericana, central, Node | pendiente | |
 | 3. Quitar la heredada | pendiente | |
 | 4. Cambiar la clave de root | pendiente | |
