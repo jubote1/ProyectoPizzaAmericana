@@ -14,7 +14,11 @@ SELECT SUBSTRING_INDEX(host, ':', 1) AS origen, db, COUNT(*) AS conexiones
 FROM information_schema.processlist
 WHERE user = 'root'
 GROUP BY origen, db;
+SELECT USER, HOST, TOTAL_CONNECTIONS FROM performance_schema.accounts WHERE USER = 'root';
 
+-- 1. Medido el 8-dic-2026 (performance_schema.accounts): root llega desde _gateway = 172.19.0.254
+--    (la puerta de la VPN: todas las tiendas), localhost y 172.19.0.25 (procesos del mismo servidor).
+--    Las tiendas quedan cubiertas con 172.19.%.
 -- 1. El usuario, solo desde la VPN.  Si el paso 0 muestra a las tiendas entrando por otra red,
 --    agregar ese host tambien.
 CREATE USER IF NOT EXISTS 'pos_central'@'172.19.%' IDENTIFIED BY '<CLAVE_POS_CENTRAL>';
