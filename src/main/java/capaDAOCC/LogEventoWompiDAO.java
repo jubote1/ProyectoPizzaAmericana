@@ -92,4 +92,54 @@ public class LogEventoWompiDAO {
 		}
 		return(eventos);
 	}
+	/**
+	 * Valor que se esperaba cobrar con un link de pago de Wompi, para compararlo con lo que llega
+	 * pagado en el webhook. Se busca en el mismo orden en que el webhook marca el pago:
+	 * 1) pedido.idlink (contact center), 2) pedido_idlink (link recreado), 3) pagos de tienda
+	 * (pedido_pago_virtual_consolidado.valor_pago_virtual).
+	 *
+	 * Devuelve null si el link no aparece o si hay error: quien llama NO debe tratar eso como
+	 * diferencia de monto (el caso "no aparece en un pedido" ya tiene su propio correo).
+	 *
+	 * Creado el 2026-12-08 (seguridad del webhook de Wompi).
+	 */
+	public static Double valorEsperadoLink(String idLink)
+	{
+		if (idLink == null || idLink.trim().length() == 0) {
+			return null;
+		}
+		Logger logger = Logger.getLogger("log_file");
+		String[] consultas = {
+				"select total_neto from pedido where idlink = ? limit 1",
+				"select p.total_neto from pedido_idlink l join pedido p on p.idpedido = l.idpedido where l.idlink = ? limit 1",
+				"select valor_pago_virtual from pedido_pago_virtual_consolidado where idlink = ? limit 1" };
+		ConexionBaseDatos con = new ConexionBaseDatos();
+		Connection con1 = con.obtenerConexionBDPrincipal();
+		Double valor = null;
+		try
+		{
+			for (int i = 0; i < consultas.length && valor == null; i++) {
+				PreparedStatement ps = con1.prepareStatement(consultas[i]);
+				ps.setString(1, idLink);
+				ResultSet rs = ps.executeQuery();
+				if (rs.next()) {
+					valor = rs.getDouble(1);
+				}
+				rs.close();
+				ps.close();
+			}
+			con1.close();
+		}
+		catch (Exception e){
+			logger.error("valorEsperadoLink: " + e.toString());
+			valor = null;
+			try
+			{
+				con1.close();
+			}catch(Exception e1)
+			{
+			}
+		}
+		return(valor);
+	}
 }

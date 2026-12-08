@@ -140,6 +140,8 @@ Archivo principal: `src/main/java/capaControladorCC/PedidoCtrl.java`.
 
 ### 5.9 Marca Mr Tamal (franquicia)
 
+**Seguridad (8-dic-2026):** la llamada de la tienda en linea se valida contra `tienda_franquicia_wompi.auth` y el aviso de pago se confirma con Wompi (`GET transactions/{id}`). Lineas `MRTAMALSEG|` en catalina.out; parametro `MRTAMALSEGURIDADMODO` (LOG/ENFORCE). Ver `sql/2026_12_08_02_mrtamal_seguridad.sql`.
+
 `/TratarPedidoMrTamalKuno` → `PedidoMrTamalCtrl.tratarPedidoMrTamalKuno`. Usa el mismo formato JSON de Kuno, pero **no crea pedido** en el central: solo genera un link Wompi con la llave privada de cada tienda/franquicia (`tienda_franquicia_wompi`), lo envía por SMS y correo, y avisa por correo a la tienda al pagarse. Registra en `pedido_link_wompi`. Contiene **credenciales de correo escritas en el código** (ver sección 11; no se reproducen aquí).
 
 ---

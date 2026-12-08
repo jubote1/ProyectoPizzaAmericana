@@ -8,7 +8,6 @@ import java.sql.Statement;
 import org.apache.log4j.Logger;
 
 import capaModeloCC.HomologacionSalesManago;
-import capaModeloCC.TiendaFranquiciaWompi;
 import conexionCC.ConexionBaseDatos;
 
 public class HomologacionSalesManagoDAO {

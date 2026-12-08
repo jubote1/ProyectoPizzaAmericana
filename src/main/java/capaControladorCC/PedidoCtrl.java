@@ -2375,6 +2375,16 @@ public class PedidoCtrl {
 						PedidoPagoVirtualConsolidadoDAO.insertarPedidoPagoVirtualPagado(131313, 13, valorPago,
 								valorPago, idLink, tipoPago);
 					}
+					// 2026-12-08: antes de marcar el pedido como pagado se compara lo pagado con lo que valia
+					// el pedido. Por defecto solo registra (WOMPIMONTOMODO != 'ENFORCE'). El datafono virtual
+					// (VPOS_) no tiene pedido detras: se cobra lo que el cajero digite.
+					if (!idLink.startsWith("VPOS_") && !montoPagoAceptado(idLink, jsonTransaccion)) {
+						JSONArray listRechazo = new JSONArray();
+						JSONObject okRechazo = new JSONObject();
+						okRechazo.put("respuesta", "OK");
+						listRechazo.add(okRechazo);
+						return listRechazo.toJSONString();
+					}
 					// Si el pedido asociado está en enviadoPixel = 2 es decir PENDIENTE PAGO
 					// VIRTUAL, realizaremos envío del pedido a la tienda
 					// y actualizaremos el estado a 1 que significa ENVIADO A TIENDA.
@@ -2442,6 +2452,75 @@ public class PedidoCtrl {
 		precioJSON.put("respuesta", "OK");
 		listJSON.add(precioJSON);
 		return listJSON.toJSONString();
+	}
+
+	/**
+	 * Compara el monto que Wompi reporta pagado con el valor del pedido del link.
+	 *
+	 * Veredictos: IGUAL (diferencia menor a $1), MENOR, MAYOR, MONEDA_DISTINTA. Se escribe una linea
+	 * WOMPIMONTO|... por cada pago aprobado. MENOR y MONEDA_DISTINTA avisan por correo (lista del
+	 * parametro REPORTEVIRTUALSINPAGO, la misma del "link sin pedido").
+	 *
+	 * Solo devuelve false (el pedido NO se marca pagado) si WOMPIMONTOMODO = 'ENFORCE' y el veredicto
+	 * es MENOR o MONEDA_DISTINTA. Si el link no aparece, el JSON no trae el monto, o algo falla, deja
+	 * pasar: esta revision nunca puede dejar de registrar un pago real.
+	 *
+	 * Medido del 1-sep al 7-dic-2026: 12.154 pagos con pedido, 2 con monto distinto (un pedido editado
+	 * el dia del aumento de precios y uno que pago de mas).
+	 */
+	private boolean montoPagoAceptado(String idLink, JSONObject transaccion) {
+		try {
+			Object centavos = transaccion.get("amount_in_cents");
+			if (!(centavos instanceof Number)) {
+				return true;
+			}
+			Double esperado = LogEventoWompiDAO.valorEsperadoLink(idLink);
+			if (esperado == null) {
+				return true;
+			}
+			double pagado = ((Number) centavos).doubleValue() / 100;
+			String moneda = (String) transaccion.get("currency");
+			String veredicto;
+			if (moneda != null && !moneda.equalsIgnoreCase("COP")) {
+				veredicto = "MONEDA_DISTINTA";
+			} else if (pagado < esperado - 1) {
+				veredicto = "MENOR";
+			} else if (pagado > esperado + 1) {
+				veredicto = "MAYOR";
+			} else {
+				veredicto = "IGUAL";
+			}
+			String modo = ParametrosDAO.retornarValorAlfanumerico("WOMPIMONTOMODO");
+			boolean enforce = modo != null && modo.trim().equalsIgnoreCase("ENFORCE");
+			boolean rechaza = enforce && (veredicto.equals("MENOR") || veredicto.equals("MONEDA_DISTINTA"));
+			System.out.println("WOMPIMONTO|" + new java.sql.Timestamp(System.currentTimeMillis()) + "|" + veredicto
+					+ "|link=" + idLink + "|pagado=" + (long) pagado + "|esperado=" + esperado.longValue()
+					+ "|moneda=" + moneda + "|modo=" + (enforce ? "ENFORCE" : "LOG") + "|"
+					+ (rechaza ? "NO_MARCADO_PAGADO" : "procesado"));
+			if (veredicto.equals("MENOR") || veredicto.equals("MONEDA_DISTINTA")) {
+				try {
+					DecimalFormat pesos = new DecimalFormat("$#,##0");
+					CorreoElectronico infoCorreo = ControladorEnvioCorreo.recuperarCorreo("CUENTACORREOWOMPI",
+							"CLAVECORREOWOMPI");
+					Correo correo = new Correo();
+					correo.setAsunto("Atencion pago Wompi con monto distinto al del pedido, link " + idLink);
+					correo.setUsuarioCorreo(infoCorreo.getCuentaCorreo());
+					correo.setContrasena(infoCorreo.getClaveCorreo());
+					correo.setMensaje("Wompi reporto aprobado el link " + idLink + " por " + pesos.format(pagado)
+							+ (moneda != null ? " " + moneda : "") + ", pero el pedido vale " + pesos.format(esperado)
+							+ ". " + (rechaza
+									? "El pedido NO se marco como pagado: revisar con el cliente antes de despacharlo."
+									: "El pedido se marco como pagado igual (modo de solo registro): revisar."));
+					new ControladorEnvioCorreo(correo, GeneralDAO.obtenerCorreosParametro("REPORTEVIRTUALSINPAGO"))
+							.enviarCorreoAsincrono();
+				} catch (Exception eCorreo) {
+					System.out.println("WOMPIMONTO|no se pudo avisar por correo|" + eCorreo.toString());
+				}
+			}
+			return !rechaza;
+		} catch (Throwable t) {
+			return true;
+		}
 	}
 
 	public String capturarEventoPagoEpayco(int idOrdenComercio, int codRespuesta, String tipoPago) {
