@@ -25,10 +25,16 @@ public class PedidoPagoVirtualConsolidadoDAO {
 		Connection con1 = con.obtenerConexionBDPrincipal();
 		try
 		{
-			Statement stm = con1.createStatement();
-			String insert = "insert into pedido_pago_virtual_consolidado (idpedidotienda, idtienda, valor_pago_virtual, valor_pedido, idlink, estado) values (" + idPedidoTienda + " , " + idTienda + " , " + valorPagoVirtual + " , " + valorPedido +" , '" + idLink + "' , 'PENDIENTE')"; 
-			System.out.println(insert);
-			stm.executeUpdate(insert, Statement.RETURN_GENERATED_KEYS);
+			//Con parametros (?) el 2026-12-08: el idlink llega de la peticion.
+			String insert = "insert into pedido_pago_virtual_consolidado (idpedidotienda, idtienda, valor_pago_virtual, valor_pedido, idlink, estado) values (?, ?, ?, ?, ?, 'PENDIENTE')"; 
+			System.out.println(insert + " | pedido=" + idPedidoTienda + " tienda=" + idTienda + " link=" + idLink);
+			java.sql.PreparedStatement stm = con1.prepareStatement(insert, Statement.RETURN_GENERATED_KEYS);
+			stm.setInt(1, idPedidoTienda);
+			stm.setInt(2, idTienda);
+			stm.setDouble(3, valorPagoVirtual);
+			stm.setDouble(4, valorPedido);
+			stm.setString(5, String.valueOf(idLink));
+			stm.executeUpdate();
 			ResultSet rs = stm.getGeneratedKeys();
 			if (rs.next()){
 				idPedidoVirtual=rs.getInt(1);
@@ -210,12 +216,14 @@ public class PedidoPagoVirtualConsolidadoDAO {
 		Connection con1 = con.obtenerConexionBDPrincipal();
 		try
 		{
-			Statement stm = con1.createStatement();
+			//Con parametros (?) el 2026-12-08: los textos ya no van pegados al SQL.
 			// Actualizamos la tabla pedido con el numero pedido pixel y le ponemos estado al pedido = 1, indicando que ya fue enviado a la tienda.
-			String update = "update pedido_pago_virtual_consolidado set notificado = 'S' where idlink = '"+ idLink + "'";
+			String update = "update pedido_pago_virtual_consolidado set notificado = 'S' where idlink = ?";
+			PreparedStatement stm = con1.prepareStatement(update);
+			stm.setString(1, idLink);
 			logger.info(update);
 			int idPedidoAct = 0;
-			int actualizados = stm.executeUpdate(update);
+			int actualizados = stm.executeUpdate();
 			if(actualizados > 0)
 			{
 				respuesta = true;

@@ -156,7 +156,7 @@ public class PedidoPrecioEmpleadoDAO {
 		try
 		{
 			Statement stm = con1.createStatement();
-			String consulta = "select a.*, b.nombre_largo, c.nombre from pedido_precio_empleado a, empleado b, pizzaamericana.tienda c where a.fecha_insercion >= '"+ fechaInicial +" 00:00:00' and a.fecha_insercion <= '" + fechaFinal + " 23:59:59' AND a.idempleado = b.id AND a.idtienda = c.idtienda  AND a.autorizado = 'S'" ;
+			String consulta = "select a.*, b.nombre_largo, c.nombre from pedido_precio_empleado a, empleado b, pizzaamericana.tienda c where a.fecha_insercion >= '"+ utilidadesCC.SqlSeguro.fecha(fechaInicial) +" 00:00:00' and a.fecha_insercion <= '" + utilidadesCC.SqlSeguro.fecha(fechaFinal) + " 23:59:59' AND a.idempleado = b.id AND a.idtienda = c.idtienda  AND a.autorizado = 'S'" ;
 			logger.info(consulta);
 			ResultSet rs = stm.executeQuery(consulta);
 			int idEmpleado;

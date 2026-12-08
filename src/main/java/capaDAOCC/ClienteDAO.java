@@ -940,10 +940,16 @@ public class ClienteDAO {
 		ContextoAuditoria.marcar(con1);
 		try
 		{
-			Statement stm = con1.createStatement();
-			String insert = "insert into geolocaliza_masivo_tienda (idcliente,direccionbuscada,municipio,idtiendaanterior,idtiendaactual) values (" + idcliente + ", '" + direccion + "' , '" + municipio  + "' , " + idtiendaanterior + " , " + idtiendaactual + ")"; 
-			logger.info(insert);
-			stm.executeUpdate(insert, Statement.RETURN_GENERATED_KEYS);
+			//Con parametros (?) el 2026-12-08: direccion y municipio llegan de la peticion.
+			String insert = "insert into geolocaliza_masivo_tienda (idcliente,direccionbuscada,municipio,idtiendaanterior,idtiendaactual) values (?, ?, ?, ?, ?)"; 
+			logger.info(insert + " | cliente=" + idcliente + " anterior=" + idtiendaanterior + " actual=" + idtiendaactual);
+			java.sql.PreparedStatement stm = con1.prepareStatement(insert, Statement.RETURN_GENERATED_KEYS);
+			stm.setInt(1, idcliente);
+			stm.setString(2, String.valueOf(direccion));
+			stm.setString(3, String.valueOf(municipio));
+			stm.setInt(4, idtiendaanterior);
+			stm.setInt(5, idtiendaactual);
+			stm.executeUpdate();
 			ResultSet rs = stm.getGeneratedKeys();
 			stm.close();
 			rs.close();

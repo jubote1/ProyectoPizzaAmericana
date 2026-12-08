@@ -21,13 +21,19 @@ public class EmpleadoValeDAO {
 	{
 		ConexionBaseDatos con = new ConexionBaseDatos();
 		Connection con1 = con.obtenerConexionBDGeneral();
-		String insert  = "insert into empleado_vale (idempleado, fecha,valor,descuadre,idegreso) values(" + empleadoVale.getIdEmpleado() + ", '" + empleadoVale.getFecha() + "' ," + empleadoVale.getValor() + " , '" + empleadoVale.getDescuadre() + "' ," + empleadoVale.getIdEgreso() +")" ;
-		Statement stm;
+		//Con parametros (?) el 2026-12-08: la fecha y el descuadre llegan de la peticion.
+		String insert  = "insert into empleado_vale (idempleado, fecha,valor,descuadre,idegreso) values(?, ?, ?, ?, ?)" ;
+		java.sql.PreparedStatement stm;
 		int idEmpleadoVale = 0;
 		try
 		{
-			stm = con1.createStatement();
-			stm.executeUpdate(insert, Statement.RETURN_GENERATED_KEYS);
+			stm = con1.prepareStatement(insert, Statement.RETURN_GENERATED_KEYS);
+			stm.setInt(1, empleadoVale.getIdEmpleado());
+			stm.setString(2, String.valueOf(empleadoVale.getFecha()));
+			stm.setDouble(3, empleadoVale.getValor());
+			stm.setString(4, String.valueOf(empleadoVale.getDescuadre()));
+			stm.setInt(5, empleadoVale.getIdEgreso());
+			stm.executeUpdate();
 			ResultSet rs = stm.getGeneratedKeys();
 			if (rs.next()){
 				idEmpleadoVale=rs.getInt(1);
@@ -56,13 +62,17 @@ public class EmpleadoValeDAO {
 		ConexionBaseDatos con = new ConexionBaseDatos();
 		Connection con1 = con.obtenerConexionBDGeneral();
 		int cantidadVales = 0;
-		String select  = "select count(*) from empleado_vale where idempleado = " + idEmpleado + " and fecha >= '" + fechaInferior + "' and fecha <= '" + fechaSuperior +"' and descuadre = 'N'" ;
-		Statement stm;
+		//Con parametros (?) el 2026-12-08.
+		String select  = "select count(*) from empleado_vale where idempleado = ? and fecha >= ? and fecha <= ? and descuadre = 'N'" ;
+		java.sql.PreparedStatement stm;
 		
 		try
 		{
-			stm = con1.createStatement();
-			ResultSet rs = stm.executeQuery(select);
+			stm = con1.prepareStatement(select);
+			stm.setInt(1, idEmpleado);
+			stm.setString(2, String.valueOf(fechaInferior));
+			stm.setString(3, String.valueOf(fechaSuperior));
+			ResultSet rs = stm.executeQuery();
 			while(rs.next())
 			{
 				cantidadVales = rs.getInt(1);
@@ -90,13 +100,17 @@ public class EmpleadoValeDAO {
 	{
 		ConexionBaseDatos con = new ConexionBaseDatos();
 		Connection con1 = con.obtenerConexionBDGeneral();
-		String delete = "delete from empleado_vale where idempleado = " + idEmpleado + " and fecha = '" + fecha + "' and idegreso = " + idEgreso ;
-		Statement stm;
+		//Con parametros (?) el 2026-12-08: la fecha llega de la peticion.
+		String delete = "delete from empleado_vale where idempleado = ? and fecha = ? and idegreso = ?" ;
+		java.sql.PreparedStatement stm;
 		boolean respuesta = false;
 		try
 		{
-			stm = con1.createStatement();
-			stm.executeUpdate(delete);
+			stm = con1.prepareStatement(delete);
+			stm.setInt(1, idEmpleado);
+			stm.setString(2, String.valueOf(fecha));
+			stm.setInt(3, idEgreso);
+			stm.executeUpdate();
 			respuesta = true;
 			stm.close();
 			con1.close();

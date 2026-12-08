@@ -416,10 +416,18 @@ public class PedidoDAO {
 		
 		try
 		{
-			Statement stm = con1.createStatement();
-			String insert = "insert into pedido (idtienda,idcliente, idestadopedido,fechapedido, usuariopedido, programado, hora_programado, idtipopedido) values (" + idtienda + ", " + idcliente + ", 1 , '" + fechaPedidoFinal  + "' , '" + user + "' , '" + esProgramado + "' , '" + programado + "' ," + idTipoPedido + ")"; 
-			logger.info(insert);
-			stm.executeUpdate(insert, Statement.RETURN_GENERATED_KEYS);
+			//Con parametros (?) el 2026-12-08: usuario, programado y hora llegan de la peticion.
+			String insert = "insert into pedido (idtienda,idcliente, idestadopedido,fechapedido, usuariopedido, programado, hora_programado, idtipopedido) values (?, ?, 1 , ? , ? , ? , ? , ?)"; 
+			logger.info(insert + " | tienda=" + idtienda + " cliente=" + idcliente + " usuario=" + user);
+			PreparedStatement stm = con1.prepareStatement(insert, Statement.RETURN_GENERATED_KEYS);
+			stm.setInt(1, idtienda);
+			stm.setInt(2, idcliente);
+			stm.setString(3, fechaPedidoFinal);
+			stm.setString(4, String.valueOf(user));
+			stm.setString(5, String.valueOf(esProgramado));
+			stm.setString(6, String.valueOf(programado));
+			stm.setInt(7, idTipoPedido);
+			stm.executeUpdate();
 			ResultSet rs = stm.getGeneratedKeys();
 			if (rs.next()){
 				idPedidoInsertado=rs.getInt(1);
@@ -595,10 +603,23 @@ public class PedidoDAO {
 		
 		try
 		{
-			Statement stm = con1.createStatement();
-			String insert = "insert into pedido (idtienda,idcliente, idestadopedido,fechapedido, usuariopedido, origen, idordencomercio, idtipopedido, fuentepedido) values (" + idtienda + ", " + idcliente + ", 1 , '" + fechaPedidoFinal  + "' , '" + user + "' , '" + origenPedido + "' ," + idOrdenComercio + " , " + idTipoPedido + " , '" + fuentePedido +"')"; 
-			logger.info(insert);
-			stm.executeUpdate(insert, Statement.RETURN_GENERATED_KEYS);
+			//Con parametros (?) el 2026-12-08: lo llama la integracion de DiDi, que llega desde internet.
+			String insert = "insert into pedido (idtienda,idcliente, idestadopedido,fechapedido, usuariopedido, origen, idordencomercio, idtipopedido, fuentepedido) values (?, ?, 1 , ? , ? , ? , ? , ? , ?)"; 
+			logger.info(insert + " | tienda=" + idtienda + " cliente=" + idcliente + " orden=" + idOrdenComercio);
+			PreparedStatement stm = con1.prepareStatement(insert, Statement.RETURN_GENERATED_KEYS);
+			stm.setInt(1, idtienda);
+			stm.setInt(2, idcliente);
+			stm.setString(3, fechaPedidoFinal);
+			stm.setString(4, String.valueOf(user));
+			stm.setString(5, String.valueOf(origenPedido));
+			if (idOrdenComercio == null) {
+				stm.setNull(6, java.sql.Types.BIGINT);
+			} else {
+				stm.setBigDecimal(6, new java.math.BigDecimal(idOrdenComercio));
+			}
+			stm.setInt(7, idTipoPedido);
+			stm.setString(8, String.valueOf(fuentePedido));
+			stm.executeUpdate();
 			ResultSet rs = stm.getGeneratedKeys();
 			if (rs.next()){
 				idPedidoInsertado=rs.getInt(1);
@@ -1294,10 +1315,14 @@ public class PedidoDAO {
 		Connection con1 = con.obtenerConexionBDPrincipal();
 		try
 		{
-			Statement stm = con1.createStatement();
-			String update = "update pedido set stringpixel = '" + resultadoJSON + "' , usuarioreenvio = '" + usuarioReenvio + "' where idpedido = "+ idpedido;
-			logger.info(update);
-			stm.executeUpdate(update);
+			//Con parametros (?) el 2026-12-08: el JSON trae textos del pedido y el usuario llega de la peticion.
+			String update = "update pedido set stringpixel = ? , usuarioreenvio = ? where idpedido = ?";
+			logger.info(update + " | pedido=" + idpedido + " usuario=" + usuarioReenvio);
+			PreparedStatement stm = con1.prepareStatement(update);
+			stm.setString(1, String.valueOf(resultadoJSON));
+			stm.setString(2, String.valueOf(usuarioReenvio));
+			stm.setInt(3, idpedido);
+			stm.executeUpdate();
 			stm.close();
 			con1.close();
 		}
@@ -1463,13 +1488,18 @@ public class PedidoDAO {
 			String update = "";
 			if(virtual.equals(new String("N")))
 			{
-				update = "update pedido set total_bruto =" + (valorTotal / 1.08) + " , impuesto = " + (valorTotal- (valorTotal / 1.08)) + " , total_neto =" + valorTotal + " , idestadopedido = 2, tiempopedido = " + tiempopedido + " , descuento = " + descuento +  " , fechafinalizacion = CURRENT_TIMESTAMP() , programado = '" + esProgramado + "' , hora_programado = '" + programado + "' where idpedido = " + idpedido;
+				update = "update pedido set total_bruto =" + (valorTotal / 1.08) + " , impuesto = " + (valorTotal- (valorTotal / 1.08)) + " , total_neto =" + valorTotal + " , idestadopedido = 2, tiempopedido = " + tiempopedido + " , descuento = " + descuento +  " , fechafinalizacion = CURRENT_TIMESTAMP() , programado = ? , hora_programado = ? where idpedido = " + idpedido;
 			}else
 			{
-				update = "update pedido set total_bruto =" + (valorTotal / 1.08) + " , impuesto = " + (valorTotal- (valorTotal / 1.08)) + " , total_neto =" + valorTotal + " , idestadopedido = 2, tiempopedido = " + tiempopedido + " , descuento = " + descuento +  " , fechafinalizacion = CURRENT_TIMESTAMP() , programado = '" + esProgramado + "' , hora_programado = '" + programado + "' , enviadopixel = 2  where idpedido = " + idpedido;
+				update = "update pedido set total_bruto =" + (valorTotal / 1.08) + " , impuesto = " + (valorTotal- (valorTotal / 1.08)) + " , total_neto =" + valorTotal + " , idestadopedido = 2, tiempopedido = " + tiempopedido + " , descuento = " + descuento +  " , fechafinalizacion = CURRENT_TIMESTAMP() , programado = ? , hora_programado = ? , enviadopixel = 2  where idpedido = " + idpedido;
 			}
-			logger.info(update);
-			stm.executeUpdate(update);
+			//Con parametros (?) el 2026-12-08: programado y hora_programado llegan de la peticion.
+			logger.info(update + " | programado=" + esProgramado + " hora=" + programado);
+			PreparedStatement psFin = con1.prepareStatement(update);
+			psFin.setString(1, String.valueOf(esProgramado));
+			psFin.setString(2, String.valueOf(programado));
+			psFin.executeUpdate();
+			psFin.close();
 			//Vamos a realizar una verificaci�n antes si ya tiene forma pago para no insertarla
 			boolean existeFormaPago = false;
 			String consultaVerificacion = "select * from pedido_forma_pago where idpedido = " + idpedido;
@@ -1567,13 +1597,18 @@ public class PedidoDAO {
 			String update = "";
 			if(virtual.equals(new String("N")))
 			{
-				update = "update pedido set total_bruto =" + (valorTotal / 1.08) + " , impuesto = " + (valorTotal- (valorTotal / 1.08)) + " , total_neto =" + valorTotal + " , idestadopedido = " + idEstadoPedido +", tiempopedido = " + tiempopedido + " , descuento = " + descuento +  " , fechafinalizacion = CURRENT_TIMESTAMP() , programado = '" + programado + "' , hora_programado = '" + horaProgramado + "' where idpedido = " + idpedido;
+				update = "update pedido set total_bruto =" + (valorTotal / 1.08) + " , impuesto = " + (valorTotal- (valorTotal / 1.08)) + " , total_neto =" + valorTotal + " , idestadopedido = " + idEstadoPedido +", tiempopedido = " + tiempopedido + " , descuento = " + descuento +  " , fechafinalizacion = CURRENT_TIMESTAMP() , programado = ? , hora_programado = ? where idpedido = " + idpedido;
 			}else
 			{
-				update = "update pedido set total_bruto =" + (valorTotal / 1.08) + " , impuesto = " + (valorTotal- (valorTotal / 1.08)) + " , total_neto =" + valorTotal + " , idestadopedido = " + idEstadoPedido + ", tiempopedido = " + tiempopedido + " , descuento = " + descuento +  " , fechafinalizacion = CURRENT_TIMESTAMP() , enviadopixel = 2 , programado = '" + programado + "' , hora_programado = '" + horaProgramado + "'  where idpedido = " + idpedido;
+				update = "update pedido set total_bruto =" + (valorTotal / 1.08) + " , impuesto = " + (valorTotal- (valorTotal / 1.08)) + " , total_neto =" + valorTotal + " , idestadopedido = " + idEstadoPedido + ", tiempopedido = " + tiempopedido + " , descuento = " + descuento +  " , fechafinalizacion = CURRENT_TIMESTAMP() , enviadopixel = 2 , programado = ? , hora_programado = ?  where idpedido = " + idpedido;
 			}
-			logger.info(update);
-			stm.executeUpdate(update);
+			//Con parametros (?) el 2026-12-08: programado y hora_programado llegan de la peticion.
+			logger.info(update + " | programado=" + programado + " hora=" + horaProgramado);
+			PreparedStatement psFin = con1.prepareStatement(update);
+			psFin.setString(1, String.valueOf(programado));
+			psFin.setString(2, String.valueOf(horaProgramado));
+			psFin.executeUpdate();
+			psFin.close();
 			//Vamos a realizar una verificaci�n antes si ya tiene forma pago para no insertarla
 			boolean existeFormaPago = false;
 			String consultaVerificacion = "select * from pedido_forma_pago where idpedido = " + idpedido;
