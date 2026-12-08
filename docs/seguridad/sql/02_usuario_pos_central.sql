@@ -5,7 +5,9 @@
 -- No cambia nada de lo que ya funciona: root sigue igual.
 --
 -- ANTES: reemplazar <CLAVE_POS_CENTRAL> (distinta de la de pos_tienda; la guarda sistemas).
+--        Con mayuscula, minuscula, numero y simbolo: validate_password MEDIUM la exige.
 --        NO guardar este archivo con la clave puesta.
+-- HECHO el 8-dic-2026 (clave en el archivo del escritorio de Juan David, para su gestor de claves).
 -- =====================================================================
 
 -- 0. Desde donde entra hoy root (solo lectura). Las tiendas llegan todas por la direccion de la
