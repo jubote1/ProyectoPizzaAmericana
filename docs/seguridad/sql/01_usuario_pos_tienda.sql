@@ -24,6 +24,9 @@ SELECT USER, HOST, TOTAL_CONNECTIONS FROM performance_schema.accounts WHERE USER
 --    (el POS del servidor), 192.168.2.17 (otro POS) y 192.168.2.254 (la puerta de la red: por ahi
 --    llegan el central, Servicios y las otras tiendas, ya traducidos a la IP de la tienda).
 --    Si en una tienda el paso 0 muestra origenes 172.19.x, agregar tambien 'pos_tienda'@'172.19.%'.
+--    HECHO 8-dic-2026 en las 11: localhost + 192.168.% en America, Calasanz, Itagui, La Mota,
+--    Envigado, Pilarica, San Antonio y Bello; localhost + 172.19.% en Manrique, Manrique Piloto y
+--    Niquia (su red es 172.19.x); Bodega usa el MySQL del central: solo 172.19.% (sin localhost).
 CREATE USER IF NOT EXISTS 'pos_tienda'@'localhost' IDENTIFIED BY '<CLAVE_POS_TIENDA>';
 CREATE USER IF NOT EXISTS 'pos_tienda'@'192.168.%' IDENTIFIED BY '<CLAVE_POS_TIENDA>';
 
