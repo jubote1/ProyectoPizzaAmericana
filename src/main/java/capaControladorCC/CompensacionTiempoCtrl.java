@@ -21,6 +21,8 @@ import capaDAOCC.CompensacionTiempoDAO;
 import capaDAOCC.OfertaClienteDAO;
 import utilidadesCC.CorreoOferta;
 import utilidadesCC.EnviadorPublicidadDirecta;
+import utilidadesCC.HorarioPublicidad;
+import utilidadesCC.RegistroNumerosExcluidos;
 
 /**
  * Compensaciones por tiempo: listar los pedidos que se demoraron y mandarle una oferta de disculpa a
@@ -396,6 +398,13 @@ public class CompensacionTiempoCtrl {
 			enEstaTanda = personas;
 		}
 
+		//Ley 2300 de 2023: la disculpa lleva una oferta, asi que cuenta como publicidad y tiene horario.
+		final String fueraDeHorario = HorarioPublicidad.motivoAhora();
+		if (fueraDeHorario.length() > 0) {
+			r.put("error", "NO SE ENVIO NADA. " + fueraDeHorario);
+			return (r.toJSONString());
+		}
+
 		long idCampana = CampanaDAO.buscarPorNombre(NOMBRE_CAMPANA);
 		if (idCampana == 0) {
 			idCampana = CampanaDAO.crear(NOMBRE_CAMPANA, CampanaDAO.CANAL_DIRECTO, 0, "", "",
@@ -425,6 +434,17 @@ public class CompensacionTiempoCtrl {
 			return (r.toJSONString());
 		}
 
+		//Ley 2300 de 2023: se consulta el Registro de Numeros Excluidos de la CRC. Si falla, no sale nada.
+		final RegistroNumerosExcluidos.Resultado rne = RegistroNumerosExcluidos.filtrarTanda(idEnvio,
+				CampanaDAO.CANAL_DIRECTO);
+		if (rne.error.length() > 0 || cargados - rne.excluidos <= 0) {
+			CampanaDAO.cambiarEstado(idEnvio, "CANCELADA");
+			r.put("error", rne.error.length() > 0 ? rne.error
+					: "Todos estan inscritos en el Registro de Numeros Excluidos de la CRC. No se envio nada.");
+			r.put("idenvio", idEnvio);
+			return (r.toJSONString());
+		}
+
 		//Se asienta ANTES de arrancar: cada correo busca aqui la fecha de su pedido para armar la disculpa.
 		final Set<Long> cargadas = CompensacionTiempoDAO.personasDeEnvio(idEnvio);
 		final int asentados = CompensacionTiempoDAO.registrar(idEnvio, idOferta, usuario, validos, cargadas);
@@ -442,10 +462,15 @@ public class CompensacionTiempoCtrl {
 
 		final int sinFiltro = enEstaTanda.size() - cargados;
 		final StringBuilder msg = new StringBuilder();
-		msg.append("En camino a ").append(cargados).append(cargados == 1 ? " persona." : " personas.");
+		final int salen = cargados - rne.excluidos;
+		msg.append("En camino a ").append(salen).append(salen == 1 ? " persona." : " personas.");
 		if (sinFiltro > 0) {
 			msg.append(" ").append(sinFiltro).append(sinFiltro == 1 ? " no entro" : " no entraron")
 					.append(" a la tanda: pidio no recibir publicidad o su correo habia rebotado.");
+		}
+		if (rne.excluidos > 0) {
+			msg.append(" ").append(rne.excluidos)
+					.append(" se sacaron por estar inscritos en el Registro de Numeros Excluidos de la CRC.");
 		}
 		if (quedanParaDespues > 0) {
 			msg.append(" Quedaron ").append(quedanParaDespues)
@@ -457,7 +482,7 @@ public class CompensacionTiempoCtrl {
 		}
 		r.put("idenvio", idEnvio);
 		r.put("idcampana", idCampana);
-		r.put("enviadas", cargados);
+		r.put("enviadas", salen);
 		r.put("quedan", quedanParaDespues);
 		r.put("mensaje", msg.toString());
 		return (r.toJSONString());
