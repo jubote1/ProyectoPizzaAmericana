@@ -79,4 +79,39 @@ public class TiendaFranquiciaWompiDAO {
 		return(retorno);
 	}
 
+	/**
+	 * Llave (encabezado Authorization) con la que la tienda en linea de Mr. Tamal llama a
+	 * /TratarPedidoMrTamalKuno para esta tienda. Columna tienda_franquicia_wompi.auth, llenada el
+	 * 2026-12-08 con la que cada tienda ha mandado siempre (una sola por tienda desde 2024).
+	 * Devuelve null si no hay o si falla la consulta.
+	 */
+	public static String obtenerLlaveTiendaEnLinea(int idTienda)
+	{
+		Logger logger = Logger.getLogger("log_file");
+		ConexionBaseDatos con = new ConexionBaseDatos();
+		Connection con1 = con.obtenerConexionBDPrincipal();
+		String llave = null;
+		try
+		{
+			java.sql.PreparedStatement ps = con1.prepareStatement("select auth from tienda_franquicia_wompi where idtienda = ?");
+			ps.setInt(1, idTienda);
+			ResultSet rs = ps.executeQuery();
+			if (rs.next()) {
+				llave = rs.getString(1);
+			}
+			rs.close();
+			ps.close();
+			con1.close();
+		}catch (Exception e){
+			logger.error("obtenerLlaveTiendaEnLinea: " + e.toString());
+			llave = null;
+			try
+			{
+				con1.close();
+			}catch(Exception e1)
+			{
+			}
+		}
+		return(llave);
+	}
 }

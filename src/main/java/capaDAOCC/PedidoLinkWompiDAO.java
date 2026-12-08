@@ -63,10 +63,16 @@ public class PedidoLinkWompiDAO {
 		String correo = "";
 		try
 		{
-			Statement stm = con1.createStatement();
-			String insertar = "insert into pedido_link_wompi (tienda, idtienda, pedido, link) values ('" + pedidoLink.getTienda()+ "' , " + pedidoLink.getIdTienda() + " , '" + pedidoLink.getPedido() + "' , '" + pedidoLink.getLink() + "')";
+			//2026-12-08: con parametros (?). La tienda y el pedido salen del JSON que manda la tienda en linea de
+			//Mr. Tamal; antes iban pegados al SQL.
+			String insertar = "insert into pedido_link_wompi (tienda, idtienda, pedido, link) values (?, ?, ?, ?)";
 			logger.info(insertar);
-			stm.executeUpdate(insertar);
+			PreparedStatement stm = con1.prepareStatement(insertar);
+			stm.setString(1, String.valueOf(pedidoLink.getTienda()));
+			stm.setInt(2, pedidoLink.getIdTienda());
+			stm.setString(3, String.valueOf(pedidoLink.getPedido()));
+			stm.setString(4, String.valueOf(pedidoLink.getLink()));
+			stm.executeUpdate();
 			stm.close();
 			con1.close();
 		}catch (Exception e){

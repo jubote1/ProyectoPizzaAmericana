@@ -241,6 +241,11 @@ public class PedidoMrTamalCtrl {
 				}
 				//El servicio de Kuno permite identificar el restaurante con el campo restaurante token
 				int idTienda = Integer.parseInt(objTemp.get("restaurant_token").toString());
+				//2026-12-08: se valida la llave de la tienda en linea. Antes no se validaba nada: cualquiera
+				//podia generar links de cobro en las cuentas de Mr. Tamal y mandar SMS y correos a quien quisiera.
+				if (!llaveTiendaAceptada(idTienda, authHeader)) {
+					continue;
+				}
 				String nombreTienda = (String) objTemp.get("restaurant_name");
 				String tokenPrivado = TiendaFranquiciaWompiDAO.obtenerTiendaFranquiciaWompiDAO(idTienda);
 				
@@ -407,6 +412,97 @@ public class PedidoMrTamalCtrl {
 		return listJSON.toJSONString();
 	}
 	
+	/**
+	 * Seguridad de Mr. Tamal (2026-12-08). Parametro MRTAMALSEGURIDADMODO: 'ENFORCE' rechaza, cualquier
+	 * otro valor solo registra (lineas MRTAMALSEG|... en catalina.out).
+	 */
+	private static boolean modoEnforceMrTamal() {
+		String modo = ParametrosDAO.retornarValorAlfanumerico("MRTAMALSEGURIDADMODO");
+		return modo != null && modo.trim().equalsIgnoreCase("ENFORCE");
+	}
+
+	/**
+	 * La llamada de la tienda en linea trae en Authorization la llave de la tienda (restaurant_token).
+	 * Se compara con tienda_franquicia_wompi.auth. Una tienda sin llave registrada tambien se rechaza en
+	 * ENFORCE. Si algo falla (base caida), deja pasar.
+	 */
+	private boolean llaveTiendaAceptada(int idTienda, String authHeader) {
+		try {
+			String esperada = TiendaFranquiciaWompiDAO.obtenerLlaveTiendaEnLinea(idTienda);
+			String veredicto;
+			if (esperada == null || esperada.trim().length() == 0) {
+				veredicto = "SIN_LLAVE_REGISTRADA";
+			} else if (authHeader != null && java.security.MessageDigest.isEqual(
+					esperada.getBytes(StandardCharsets.UTF_8), authHeader.getBytes(StandardCharsets.UTF_8))) {
+				veredicto = "LLAVE_OK";
+			} else {
+				veredicto = "LLAVE_INVALIDA";
+			}
+			boolean enforce = modoEnforceMrTamal();
+			boolean rechaza = enforce && !veredicto.equals("LLAVE_OK");
+			System.out.println("MRTAMALSEG|pedido|" + new java.sql.Timestamp(System.currentTimeMillis()) + "|" + veredicto
+					+ "|tienda=" + idTienda + "|modo=" + (enforce ? "ENFORCE" : "LOG") + "|" + (rechaza ? "RECHAZADO" : "procesado"));
+			return !rechaza;
+		} catch (Throwable t) {
+			return true;
+		}
+	}
+
+	/**
+	 * Pregunta a Wompi (GET transactions/{id} con la llave privada de la cuenta de esa tienda) si la
+	 * transaccion del evento existe, esta APPROVED y es de ese link. En ENFORCE, NO_CONFIRMADO o NO_EXISTE
+	 * hacen que no se avise a la tienda. Si Wompi no contesta o falta la llave, deja pasar (se registra).
+	 * El log no lleva llaves.
+	 */
+	private boolean pagoConfirmadoEnWompi(JSONObject transaccion, String idLink, String llavePrivada) {
+		try {
+			String idTransaccion = transaccion.get("id") == null ? "" : String.valueOf(transaccion.get("id"));
+			String endPoint = ParametrosDAO.retornarValorAlfanumerico("WOMPIENDPOINTP");
+			String veredicto;
+			if (llavePrivada == null || llavePrivada.trim().length() == 0 || endPoint == null
+					|| endPoint.trim().length() == 0) {
+				veredicto = "SIN_LLAVE";
+			} else if (idTransaccion.length() == 0) {
+				veredicto = "NO_CONFIRMADO";
+			} else {
+				HttpGet consulta = new HttpGet(endPoint.trim() + "transactions/"
+						+ java.net.URLEncoder.encode(idTransaccion, "UTF-8"));
+				consulta.setHeader("Authorization", "Bearer " + llavePrivada.trim());
+				consulta.setHeader("Accept", "application/json");
+				HttpResponse respuesta = utilidadesCC.ClientesHttp.apache().execute(consulta);
+				int codigo = respuesta.getStatusLine().getStatusCode();
+				String cuerpo = "";
+				try {
+					if (respuesta.getEntity() != null) {
+						cuerpo = EntityUtils.toString(respuesta.getEntity(), StandardCharsets.UTF_8);
+					}
+				} finally {
+					EntityUtils.consumeQuietly(respuesta.getEntity());
+				}
+				if (codigo == 404) {
+					veredicto = "NO_EXISTE";
+				} else if (codigo != 200) {
+					veredicto = "SIN_RESPUESTA_" + codigo;
+				} else {
+					JSONObject general = (JSONObject) new JSONParser().parse(cuerpo);
+					JSONObject data = (JSONObject) general.get("data");
+					String estadoReal = data == null ? null : (String) data.get("status");
+					String linkReal = data == null ? null : (String) data.get("payment_link_id");
+					veredicto = ("APPROVED".equals(estadoReal) && idLink != null && idLink.equals(linkReal))
+							? "CONFIRMADO" : "NO_CONFIRMADO";
+				}
+			}
+			boolean enforce = modoEnforceMrTamal();
+			boolean rechaza = enforce && (veredicto.equals("NO_CONFIRMADO") || veredicto.equals("NO_EXISTE"));
+			System.out.println("MRTAMALSEG|pago|" + new java.sql.Timestamp(System.currentTimeMillis()) + "|" + veredicto
+					+ "|link=" + idLink + "|modo=" + (enforce ? "ENFORCE" : "LOG") + "|" + (rechaza ? "NO_AVISADO" : "procesado"));
+			return !rechaza;
+		} catch (Throwable t) {
+			System.out.println("MRTAMALSEG|pago|ERROR|link=" + idLink + "|" + t.getClass().getSimpleName());
+			return true;
+		}
+	}
+
 	public String capturarEventoPagoWompiMrTamal(String stringJSON)
 	{
 		// Debemos de procesar todo datos para extraer todo los datos requeridos
@@ -446,6 +542,9 @@ public class PedidoMrTamalCtrl {
 					ArrayList correos = new ArrayList();
 					//Recuperamos el correo de la tienda a la cual se debe de notificar
 					TiendaFranquiciaWompi tienda = TiendaFranquiciaWompiDAO.obtenerTiendaFranquiciaWompi(pedidoLink.getIdTienda());
+					//2026-12-08: antes de avisarle a la tienda que el pedido esta pagado, se le pregunta a Wompi si
+					//la transaccion existe y esta aprobada para ese link. Antes bastaba un JSON armado a mano.
+					boolean avisarTienda = pagoConfirmadoEnWompi(jsonTransaccion, idLink, tienda.getApiLlavePrivada());
 					String correoEle = tienda.getCorreo();
 					correos.add(correoEle);
 					correo.setContrasena(claveCorreo);
@@ -453,7 +552,10 @@ public class PedidoMrTamalCtrl {
 					correo.setMensaje(mensajeCorreo);
 					ControladorEnvioCorreo contro = new ControladorEnvioCorreo(correo, correos);
 					//Agregamos control para que verifique con que m�todo debe hacer el env�o
-					if(cuentaCorreo.contains("@gmail.com"))
+					if (!avisarTienda)
+					{
+						//Wompi no confirmo el pago (y el modo es ENFORCE): no se le dice a la tienda que esta pagado.
+					}else if(cuentaCorreo.contains("@gmail.com"))
 					{
 						contro.enviarCorreo();
 					}else
