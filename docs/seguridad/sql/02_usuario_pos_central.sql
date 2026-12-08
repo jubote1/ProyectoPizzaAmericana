@@ -1,5 +1,5 @@
 -- =====================================================================
--- Usuario pos_central en el MySQL del CENTRAL (172.19.0.25).  Ver docs/seguridad/01 y 02.
+-- Usuario pos_central en el MySQL del CENTRAL (172.19.0.25).  Ver docs/seguridad/01 y, para el POS, ProyectoTiendaAmericanaCliente/docs/seguridad/ACCESO_BASES_DE_DATOS.md.
 --
 -- Es el usuario con que el POS de las tiendas entra al central. Correr como root, una sola vez.
 -- No cambia nada de lo que ya funciona: root sigue igual.

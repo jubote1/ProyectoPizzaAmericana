@@ -72,7 +72,7 @@ Archivo principal: `src/main/java/capaControladorCC/PedidoCtrl.java`.
 
 - Servlet `/InsertarPedidoTiendaVirtualKuno` (`capaServicioCC/InsertarPedidoTiendaVirtualKuno.java`) recibe el JSON y delega en `PedidoCtrl.insertarPedidoTiendaVirtualKuno` (línea ~2364).
 - Siempre responde 200 con cuerpo vacío; los errores se manejan por correo y por estado en base.
-- Existen variantes: `/InsertarPedidoTiendaVirtual` (camino anterior, `PedidoCtrl.insertarPedidoTiendaVirtual`) (el de Mr Tamal se elimino el 8-dic-2026, ver 5.9).
+- Existen variantes: `/InsertarPedidoTiendaVirtual` (camino anterior, `PedidoCtrl.insertarPedidoTiendaVirtual`) y `/TratarPedidoMrTamalKuno` (marca hermana, ver 5.9).
 
 ### 5.2 Seguridad y registro
 
@@ -126,7 +126,7 @@ Archivo principal: `src/main/java/capaControladorCC/PedidoCtrl.java`.
 - Webhook de pago: servlet `/ObtenerRespuestaWompi` → `PedidoCtrl.capturarEventoPagoWompi` (línea ~2228). Registra en `log_evento_wompi`. Con `transaction.updated` + `APPROVED` marca `pedido.fechapagovirtual` por `idlink` (`PedidoDAO.actualizarFechaPagoVirtual`, línea ~4372). Si el link no pertenece a ningún pedido, alerta por correo.
 - **El pedido no se envía solo a la tienda al pagarse.** El comentario del código lo deja como "debería"; hoy lo hace una persona o un proceso automático (proyecto Servicios).
 - Pantalla de apoyo: reenviar notificación de link, y **recrear link** (hoy lo crea el navegador usando la clave privada de Wompi descargada al navegador — riesgo).
-- Variantes duplicadas: `verificarEnvioLinkPagos`, `verificarEnvioLinkPagosProcesoWompi`.
+- Variantes duplicadas: `verificarEnvioLinkPagos`, `verificarEnvioLinkPagosProcesoWompi`, y una versión en `PedidoMrTamalCtrl`.
 
 ### 5.8 Envío a la tienda (POS) y monitoreo
 
@@ -138,9 +138,7 @@ Archivo principal: `src/main/java/capaControladorCC/PedidoCtrl.java`.
 - Cancelación: `CancelarPedido` → `PedidoDAO.cancelarPedido` (línea ~1000) solo cambia `idestadopedido = 4`. No avisa a la tienda ni a Gloria Food. No se encontró ningún mensaje de vuelta hacia Gloria Food: **la integración es solo de entrada**.
 - Cuando se bloquea una tienda desde su pantalla, el navegador llama a `BloquearTienda` / `DesbloquearTienda` en la URL del POS (ver sección 8).
 
-### 5.9 Marca Mr Tamal (franquicia) — ELIMINADO el 8-dic-2026
-
-Se borraron los servlets `/TratarPedidoMrTamalKuno` y `/ObtenerRespuestaWompiMrTamal`, `PedidoMrTamalCtrl`, sus DAO y modelos; las tablas `tienda_franquicia_wompi` y `pedido_link_wompi` se borran con `sql/2026_12_08_01_wompi_monto_y_quitar_mrtamal.sql`. Lo que sigue es cómo funcionaba:
+### 5.9 Marca Mr Tamal (franquicia)
 
 `/TratarPedidoMrTamalKuno` → `PedidoMrTamalCtrl.tratarPedidoMrTamalKuno`. Usa el mismo formato JSON de Kuno, pero **no crea pedido** en el central: solo genera un link Wompi con la llave privada de cada tienda/franquicia (`tienda_franquicia_wompi`), lo envía por SMS y correo, y avisa por correo a la tienda al pagarse. Registra en `pedido_link_wompi`. Contiene **credenciales de correo escritas en el código** (ver sección 11; no se reproducen aquí).
 
@@ -250,7 +248,7 @@ El domicilio es **un producto** ("Valor del domicilio", `producto.preciogeneral`
 
 ## 11. Hallazgos y riesgos
 
-1. ~~Credenciales de correo escritas en el código en `PedidoMrTamalCtrl`~~: la clase se eliminó el 8-dic-2026. Esas credenciales siguen en el historial de git: **rotarlas** si la cuenta aún existe.
+1. **Credenciales de correo escritas en el código** en `PedidoMrTamalCtrl` (dos métodos). Moverlas a configuración segura y **rotarlas**.
 2. **`tienda_franquicia_wompi`** guarda llaves privadas de Wompi en texto en la base.
 3. **`usuario.password` es `varchar(20)`**; probablemente sin cifrar [Deducido].
 4. **El navegador usa la clave privada de Wompi** para recrear links (`consultapedidosnuevatienda.js`).

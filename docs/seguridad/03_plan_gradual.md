@@ -17,7 +17,7 @@ cuando todo dice que ya no se usa.
 | Paso | Dónde | Impacto |
 |---|---|---|
 | 1. Crear `pos_central` en el central | central | ninguno |
-| 2. Crear `pos_tienda` en **Bello** y configurar sus equipos (doc 02) | Bello | ninguno si `probar` da OK |
+| 2. Crear `pos_tienda` en **Bello** y configurar sus equipos (`ProyectoTiendaAmericanaCliente/docs/seguridad/ACCESO_BASES_DE_DATOS.md`) | Bello | ninguno si `probar` da OK |
 | 3. Dejar Bello 2 o 3 días en operación normal | — | — |
 | 4. Revisar la traza de Bello: `cred ...=archivo` y ningún error de permisos | — | — |
 | 5. Las otras 10 tiendas, 3 o 4 por día | tiendas | ninguno |

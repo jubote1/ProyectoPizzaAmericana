@@ -84,19 +84,8 @@ tiene que poder descifrar la clave para conectarse, así que quien controle el e
 Ningún programa de escritorio que se conecte directo a MySQL lo puede evitar. Para eso están el
 permiso mínimo, las direcciones permitidas en MySQL y el cambio periódico de clave.
 
-## Cómo se ve si un equipo ya quedó bien
+## El detalle de cada sistema
 
-La línea `INICIO` de la traza del POS (`~/.pospm/log/traza-AAAA-MM-DD.log`) dice de dónde salió
-cada credencial:
-
-```
-INICIO | tienda=2 host=192.168.2.20 ... cred tienda=archivo:pos_tienda central=archivo:pos_central
-```
-
-| Dice | Significa |
-|---|---|
-| `archivo:pos_tienda` | Bien: usuario propio, clave cifrada. |
-| `heredada(sin configurar)` | Todavía no se configuró este equipo; sigue entrando como root. |
-| `heredada(...plana y se ignora)` | Alguien puso la clave sin cifrar. Volver a cifrarla. |
-| `heredada(no se pudo descifrar...)` | La llave no es la de este equipo, o el texto está dañado. |
-| `NINGUNA (...)` | Está puesto `bd.heredada=NO` y falta configurar: el POS no entra. |
+Cómo lo aplica cada sistema (archivos, configuración de un equipo, la traza, qué hacer si
+falla) está en el `docs/seguridad/` de su propio repositorio. Para el POS:
+`ProyectoTiendaAmericanaCliente/docs/seguridad/ACCESO_BASES_DE_DATOS.md`.

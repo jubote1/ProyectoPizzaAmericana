@@ -1,5 +1,5 @@
 -- =====================================================================
--- Usuario pos_tienda en el MySQL de UNA tienda.  Ver docs/seguridad/01 y 02.
+-- Usuario pos_tienda en el MySQL de UNA tienda.  Ver docs/seguridad/01 y, para el POS, ProyectoTiendaAmericanaCliente/docs/seguridad/ACCESO_BASES_DE_DATOS.md.
 --
 -- Correr como root en el MySQL de la tienda. No cambia nada de lo que ya funciona:
 -- root sigue igual; esto solo agrega un usuario.
