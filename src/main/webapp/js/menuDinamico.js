@@ -20,7 +20,16 @@
 	window.MENU_LEGADO = null;
 
 	function enlace(pantalla) {
-		return $('<a class="dropdown-item"></a>').attr('href', pantalla.url_html).text(pantalla.nombre);
+		var a = $('<a class="dropdown-item"></a>').attr('href', pantalla.url_html);
+		if (pantalla.url_html === 'TomaPedidosPOS.html' || pantalla.url_html === 'ConsultaPedidosNuevoMotor.html') {
+			var icono = pantalla.url_html === 'TomaPedidosPOS.html' ? 'fa-bolt' : 'fa-search';
+			a.attr('style', 'font-weight: 700; color: #fdc806; background: linear-gradient(90deg, rgba(253, 200, 6, 0.22) 0%, rgba(253, 200, 6, 0.05) 100%); border-left: 3px solid #fdc806; padding-left: 1.25rem;');
+			a.append($('<i class="fas ' + icono + ' text-warning mr-1"></i>'));
+			a.append(document.createTextNode(' ' + pantalla.nombre + ' '));
+			a.append($('<span class="badge badge-warning text-dark ml-1" style="font-size: 10px; vertical-align: middle;">NUEVO MOTOR</span>'));
+			return a;
+		}
+		return a.text(pantalla.nombre);
 	}
 
 	function pintar(modulos) {

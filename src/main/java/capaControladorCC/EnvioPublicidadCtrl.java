@@ -16,6 +16,8 @@ import capaDAOCC.CalendarioEventoDAO;
 import capaModeloCC.CalendarioEvento;
 import utilidadesCC.ControladorEnvioCorreo;
 import utilidadesCC.EnviadorPublicidadDirecta;
+import utilidadesCC.HorarioPublicidad;
+import utilidadesCC.RegistroNumerosExcluidos;
 import capaModeloCC.Correo;
 import capaModeloCC.CorreoElectronico;
 
@@ -167,6 +169,12 @@ public class EnvioPublicidadCtrl {
 			r.put("error", problemaEstatico);
 			return (r.toJSONString());
 		}
+		//Ley 2300 de 2023: la publicidad tiene horario (ver HorarioPublicidad).
+		final String fueraDeHorario = HorarioPublicidad.motivoAhora();
+		if (fueraDeHorario.length() > 0) {
+			r.put("error", "NO SE ENVIO NADA. " + fueraDeHorario + " Puede programarla para un horario permitido.");
+			return (r.toJSONString());
+		}
 		//Lo que depende del momento: el correo directo sale de a uno desde un solo reloj, y no
 		//caben dos tandas a la vez. Por Brevo SI caben varias, asi que una campana con oferta
 		//por Brevo ya no espera a que termine una tanda del correo directo.
@@ -259,6 +267,25 @@ public class EnvioPublicidadCtrl {
 			return (r.toJSONString());
 		}
 
+		//Ley 2300 de 2023: antes de enviar se consulta el Registro de Numeros
+		//Excluidos de la CRC, y quien no acepta publicidad por este canal queda
+		//EXCLUIDO de la tanda. Si la consulta falla, no se envia nada.
+		final RegistroNumerosExcluidos.Resultado rne = RegistroNumerosExcluidos.filtrarTanda(idEnvio, canal);
+		if (rne.error.length() > 0) {
+			CampanaDAO.cambiarEstado(idEnvio, "CANCELADA");
+			r.put("error", rne.error);
+			r.put("idenvio", idEnvio);
+			return (r.toJSONString());
+		}
+		final int aEnviar = cuantos - rne.excluidos;
+		if (aEnviar <= 0) {
+			CampanaDAO.cambiarEstado(idEnvio, "CANCELADA");
+			r.put("error", "Las " + cuantos + " personas de la lista estan inscritas en el Registro de Numeros"
+					+ " Excluidos de la CRC para este canal. No se envio nada.");
+			r.put("idenvio", idEnvio);
+			return (r.toJSONString());
+		}
+
 		if (CampanaDAO.CANAL_DIRECTO.equals(canal)) {
 			final String problema = EnviadorPublicidadDirecta.arrancar(idEnvio);
 			if (problema.length() > 0) {
@@ -271,9 +298,13 @@ public class EnvioPublicidadCtrl {
 
 		r.put("idenvio", idEnvio);
 		r.put("idcampana", idCampana);
-		r.put("publico", cuantos);
+		r.put("publico", aEnviar);
+		r.put("excluidosrne", rne.excluidos);
 		r.put("canal", canal);
-		r.put("mensaje", "En camino a " + cuantos + " personas.");
+		r.put("mensaje", "En camino a " + aEnviar + " personas."
+				+ (rne.excluidos > 0 ? " Se sacaron " + rne.excluidos
+						+ " por estar inscritas en el Registro de Numeros Excluidos de la CRC." : "")
+				+ (rne.consultado ? "" : " (No se consulto el RNE: esta apagado.)"));
 		return (r.toJSONString());
 	}
 
@@ -976,6 +1007,18 @@ public class EnvioPublicidadCtrl {
 		if (minutos > capaDAOCC.CampanaProgramadaDAO.MAXIMO_DIAS * 24 * 60) {
 			r.put("error", "No se puede programar a mas de " + capaDAOCC.CampanaProgramadaDAO.MAXIMO_DIAS
 					+ " dias. Revise el ano.");
+			return (r.toJSONString());
+		}
+		//Ley 2300 de 2023: si a esa hora no se puede, se dice ahora y no a la hora de salir.
+		try {
+			final String fueraDeHorario = HorarioPublicidad.motivoNoPermitido(
+					java.time.LocalDateTime.parse(ejecutarEn.replace(' ', 'T')));
+			if (fueraDeHorario.length() > 0) {
+				r.put("error", "A esa hora no puede salir. " + fueraDeHorario);
+				return (r.toJSONString());
+			}
+		} catch (final Exception e) {
+			r.put("error", "No se pudo validar la hora escogida contra el horario de la ley. Intente de nuevo.");
 			return (r.toJSONString());
 		}
 

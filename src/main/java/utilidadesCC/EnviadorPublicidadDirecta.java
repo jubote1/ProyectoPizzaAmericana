@@ -140,6 +140,9 @@ public class EnviadorPublicidadDirecta {
 		return (envioEnCurso);
 	}
 
+	/** Para dejar en el log una sola linea al pausar y otra al seguir, no una cada 30 segundos. */
+	private static boolean enPausaPorHorario = false;
+
 	/**
 	 * Manda UN correo y marca el resultado.
 	 *
@@ -152,6 +155,28 @@ public class EnviadorPublicidadDirecta {
 			return;
 		}
 		final Logger logger = Logger.getLogger("log_file");
+		//Ley 2300 de 2023: fuera del horario de la publicidad la tanda se PAUSA, no se cancela.
+		//A de a un correo cada 30 segundos una tanda puede pasar de las 7 p.m.; sigue sola
+		//cuando vuelva a ser hora permitida (al otro dia habil).
+		final String fueraDeHorario = HorarioPublicidad.motivoAhora();
+		if (fueraDeHorario.length() > 0) {
+			if (!enPausaPorHorario) {
+				logger.info("EnviadorPublicidadDirecta: envio " + envioEnCurso + " en pausa. " + fueraDeHorario);
+				enPausaPorHorario = true;
+			}
+			return;
+		}
+		if (enPausaPorHorario) {
+			//La lista del RNE cambia cada dia: lo que quedo pendiente se vuelve a consultar antes de
+			//seguir. Si la consulta falla se sigue en pausa y se reintenta en el proximo turno.
+			final RegistroNumerosExcluidos.Resultado rne = RegistroNumerosExcluidos.filtrarTanda(envioEnCurso,
+					CampanaDAO.CANAL_DIRECTO);
+			if (rne.error.length() > 0) {
+				return;
+			}
+			logger.info("EnviadorPublicidadDirecta: envio " + envioEnCurso + " sigue, ya es horario permitido.");
+			enPausaPorHorario = false;
+		}
 		final ArrayList<CampanaDAO.Destinatario> uno =
 				CampanaDAO.pendientes(envioEnCurso, 1);
 
