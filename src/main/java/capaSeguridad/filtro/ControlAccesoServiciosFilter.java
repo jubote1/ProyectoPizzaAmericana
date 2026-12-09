@@ -185,6 +185,13 @@ public class ControlAccesoServiciosFilter implements Filter {
 		if (codigo == null) {
 			return null;
 		}
+		//Un token de app valido es credencial suficiente: la app de domiciliarios y la de
+		//operaciones no tienen sesion de navegador ni llaman desde la red interna. Se
+		//pregunta solo aqui, cuando la peticion iba a quedar marcada, para no consultar la
+		//base por cada llamada que traiga un encabezado Authorization de otra integracion.
+		if (capaSeguridad.TokenApp.deLaPeticion(req) != null) {
+			return null;
+		}
 		return new Veredicto(codigo, clase, enforceGlobal && regla.enforce, http);
 	}
 
