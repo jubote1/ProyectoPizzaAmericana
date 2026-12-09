@@ -717,12 +717,25 @@ function enviarPedidoTienda(enviarTienda){
 															if(enviarTienda)
 															{
 																//OJO CAMBIOS PARA EL SERVICIO CON LOS PARÁMETROS Y NO SERÁ AJAX SINO JSON ES DECIR ASINCRONO
-																$.ajax({ 
+																//La URL de la tienda puede venir vacia: obtenerTiendaPedido devuelve una Tienda en
+																//blanco cuando no encuentra el pedido, y entonces esto armaba
+																//"undefinedFinalizarPedidoPixel", daba 404 y el pedido NO llegaba a la tienda sin
+																//que nadie se enterara. Mejor no enviar y decirlo.
+																if (!urlTienda) {
+																	alert('No se pudo enviar el pedido a la tienda: el sistema no devolvio la direccion de la tienda.\n\nEl pedido NO quedo enviado. Avise a tecnologia.');
+																	return;
+																}
+$.ajax({ 
 														    				url: urlTienda + 'FinalizarPedidoPixel' , 
 														    				dataType: 'json', 
 														    				type: 'post', 
 								    										data: {'datos' : resJSON }, 
 														    				async: false, 
+														    				error: function(){
+														    					//Antes esta llamada no tenia manejo de error: si la tienda estaba apagada o sin
+														    					//red, la pantalla se quedaba callada y el pedido no llegaba.
+														    					alert('No se pudo enviar el pedido a la tienda.\n\nEl pedido NO quedo enviado: confirme con la tienda antes de reintentar.');
+														    				},
 														    				success: function(data1){ 
 																			var resPedPixel = data1[0];
 																			if(resPedPixel.numerofactura > 0)
