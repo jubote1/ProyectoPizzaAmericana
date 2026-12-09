@@ -19,7 +19,8 @@ import utilidadesCC.AccesoCRM;
  * Ruta: /ProyectoPizzaAmericana/OfertaReglas   Metodos: GET, POST (doPost delega en doGet).
  * Tipo: Modifica datos.  Acceso: Exige sesion de usuario.
  * Recibe (query/form): accion (string), idoferta (string), montominimo (string), topedescuento
- * (string), tiendas (string), aplicaa (string), maxusoscliente (string), maxemision (string).
+ * (string), tiendas (string), aplicaa (string), maxusoscliente (string), maxemision (string),
+ * acumulapromocion (S/N).
  * Devuelve: application/json; charset=UTF-8; claves: accion, aplica_a, cambios, detalle, error,
  * fecha, max_emision, max_usos_cliente, mensaje, monto_minimo, tiendas, tope_descuento, ....
  * Lee: oferta, oferta_bitacora.
@@ -59,7 +60,7 @@ public class OfertaReglas extends HttpServlet {
 					decimal(request.getParameter("topedescuento")), texto(request.getParameter("tiendas")),
 					texto(request.getParameter("aplicaa")), entero(request.getParameter("maxusoscliente")),
 					entero(request.getParameter("maxemision")), usuario,
-					texto(request.getParameter("canales"))));
+					texto(request.getParameter("canales")), texto(request.getParameter("acumulapromocion"))));
 		} else if ("bitacora".equals(accion)) {
 			out.write(OfertaReglasCtrl.bitacora(idOferta));
 		} else {

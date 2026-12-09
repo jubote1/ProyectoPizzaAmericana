@@ -26,6 +26,7 @@ import com.google.gson.JsonParser;
 import org.json.simple.JSONObject;
 
 import capaControladorCC.PedidoCtrl;
+import capaDAOCC.AcumulacionPromoDAO;
 import capaDAOCC.ClienteDAO;
 import capaControladorCC.motor.CatalogoPos;
 import capaControladorCC.motor.ConectorTiendaPos;
@@ -204,6 +205,40 @@ public class MotorFinalizarPedido extends HttpServlet {
 					respHorario.put("mensaje", "Hay productos fuera de horario: " + sbFueraHorario.toString());
 					respHorario.put("resultado", res);
 					out.write(GSON.toJson(respHorario));
+					return;
+				}
+			}
+
+			// 1.02 Un codigo promocional no se combina con promociones, salvo que la oferta lo permita.
+			// La pantalla ya lo revisa al aplicar el codigo, pero la promocion se puede agregar despues:
+			// la palabra final la tiene el servidor, con las lineas que de verdad se van a despachar.
+			if (solicitud.descuentos != null && solicitud.descuentos.codigoPromocional != null
+					&& !solicitud.descuentos.codigoPromocional.trim().isEmpty() && solicitud.lineas != null) {
+				AcumulacionPromoDAO.Pedido lineasConCodigo = new AcumulacionPromoDAO.Pedido();
+				for (MotorSolicitud.Linea linea : solicitud.lineas) {
+					if (linea != null && linea.idproducto > 0) {
+						lineasConCodigo.productos.add(linea.idproducto);
+					}
+				}
+				String motivoNoCombina = null;
+				try {
+					motivoNoCombina = AcumulacionPromoDAO
+							.rechazoDeCodigo(solicitud.descuentos.codigoPromocional.trim(), lineasConCodigo);
+				} catch (IllegalArgumentException sinCodigo) {
+					// El codigo no existe: no hay oferta con que comparar.
+				} catch (Exception exAcumula) {
+					System.err.println("ERROR revisando si el codigo se combina con promociones: " + exAcumula);
+					response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+					out.write("{\"exito\":false,\"mensaje\":\"No fue posible validar el código promocional. Intente de nuevo o quite el código.\"}");
+					return;
+				}
+				if (motivoNoCombina != null) {
+					response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+					Map<String, Object> respCodigo = new HashMap<String, Object>();
+					respCodigo.put("exito", false);
+					respCodigo.put("codigo", "CODIGO_NO_ACUMULA");
+					respCodigo.put("mensaje", motivoNoCombina);
+					out.write(GSON.toJson(respCodigo));
 					return;
 				}
 			}

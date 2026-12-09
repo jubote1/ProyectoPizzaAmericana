@@ -85,6 +85,7 @@ var wompiEndPoint = "";
 var descuentoPesos = 0;
 var descuentoPorcentaje = 0;
 var idOfertaClienteActual = 0;
+var codigoPromocionAplicado = "";
 var idExcepcionOferta = 0;
 var montoFactura = 0;
 var pilotoDomicilioTercerizado = "N";
@@ -3373,6 +3374,12 @@ function ConfirmarPedido()
 		$.alert('Debe agregar por lo menos un item al pedido para poderlo finalizar');
 		return;
 	}
+    //Un código promocional no se combina con promociones (salvo que su oferta lo permita). Se revisa
+    //aquí porque la promoción se puede haber agregado después de aplicar el código.
+    if(dtOferta.data().count() > 0 && !codigoPermiteElPedido(codigoPromocionAplicado))
+    {
+        return;
+    }
     //En este punto vamos a realizar una revisión del descuento si es mayor al valor del pedido general
     var descuentoSobrante = 0;
     if(descuentoPedido > totalpedidogeneral)
@@ -6180,7 +6187,7 @@ function validarCodigoPromocion()
     //Capturamos el código promocional que vamos a validar
     var codigoPromocional = $('#codigopromocional').val();
     $.ajax({ 
-                url: server + 'GetValidarCodigoPromocional?codigopromocional='+ codigoPromocional + '&canal=C' , 
+                url: server + 'GetValidarCodigoPromocional?codigopromocional='+ encodeURIComponent(codigoPromocional) + '&canal=C&idpedido=' + idPedido , 
                 dataType: 'json',
                 type: 'get', 
                 async: false, 
@@ -6214,6 +6221,11 @@ function validarCodigoPromocion()
                         $('#usooferta').val(data2.usooferta);
                         $('#fechacaducidad').val(data2.fechacaducidad);
                         $('#usarcodigo').attr('disabled', true);
+                    }else if(data2.respuesta == 'NOAPLICA')
+                    {
+                        $('#estadocodigo').val('NO SE PUEDE COMBINAR CON PROMOCIONES');
+                        $('#usarcodigo').attr('disabled', true);
+                        $.alert(data2.motivo);
                     }
                 } 
             });
@@ -6240,7 +6252,7 @@ function incluirCodigo()
     //Capturamos el código promocional que vamos a validar
     var codigoPromocional = $('#codigopromocional').val();
     $.ajax({ 
-                url: server + 'GetValidarCodigoPromocional?codigopromocional='+ codigoPromocional + '&canal=C', 
+                url: server + 'GetValidarCodigoPromocional?codigopromocional='+ encodeURIComponent(codigoPromocional) + '&canal=C&idpedido=' + idPedido, 
                 dataType: 'json',
                 type: 'get', 
                 async: false, 
@@ -6250,6 +6262,7 @@ function incluirCodigo()
                     {
                         if(data2.utilizado == 'N')
                         {
+                            codigoPromocionAplicado = codigoPromocional;
                             if(data2.tipooferta == 'C')
                             {
                                 //En este punto realizaríamos la inclusión de la oferta pero necesitamos recuperar la inforamción de dicha oferta
@@ -6335,10 +6348,41 @@ function incluirCodigo()
                         $('#estadocodigo').val(data2.motivo ? data2.motivo : (data2.mensaje ? data2.mensaje : 'CÓDIGO PROMOCIONAL NO EXISTE'));
                         
                     }
+                    else if(data2.respuesta == 'NOAPLICA')
+                    {
+                        $.alert(data2.motivo);
+                    }
                     $('#registrarOferta').modal('hide');
                 }
 
     });
+}
+
+//¿El código aplicado se puede combinar con lo que hoy lleva el pedido? Si no, avisa por qué.
+function codigoPermiteElPedido(codigo)
+{
+    var permite = false;
+    $.ajax({
+        url: server + 'GetValidarCodigoPromocional?accion=acumulacion&codigopromocional=' + encodeURIComponent(codigo) + '&idpedido=' + idPedido,
+        dataType: 'json',
+        type: 'get',
+        async: false,
+        success: function(data)
+        {
+            if(data.respuesta == 'OK')
+            {
+                permite = true;
+            }else
+            {
+                $.alert(data.motivo ? data.motivo : 'No fue posible validar el código promocional.');
+            }
+        },
+        error: function()
+        {
+            $.alert('No fue posible validar el código promocional. Intente de nuevo o quite la oferta.');
+        }
+    });
+    return permite;
 }
 
 function eliminarCodigoPromocion()

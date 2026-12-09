@@ -356,11 +356,21 @@ public class CodigoPromoDAO {
 
 	public static Reserva reservar(final String codigo, final int idTienda, final String usuario, final double total,
 			final boolean esDomicilio, final String tokenPrevio, final String canal) {
+		return reservar(codigo, idTienda, usuario, total, esDomicilio, tokenPrevio, canal, null);
+	}
+
+	/**
+	 * @param pedido que lleva el pedido, para no combinar el codigo con promociones (ver
+	 *               AcumulacionPromoDAO). null = quien llama no lo manda y no se revisa.
+	 */
+	public static Reserva reservar(final String codigo, final int idTienda, final String usuario, final double total,
+			final boolean esDomicilio, final String tokenPrevio, final String canal,
+			final AcumulacionPromoDAO.Pedido pedido) {
 		final ConexionBaseDatos con = new ConexionBaseDatos();
 		Connection cn = null;
 		try {
 			cn = con.obtenerConexionBDPrincipal();
-			return reservar(cn, codigo, idTienda, usuario, total, esDomicilio, tokenPrevio, canal);
+			return reservar(cn, codigo, idTienda, usuario, total, esDomicilio, tokenPrevio, canal, pedido);
 		} catch (final Exception e) {
 			Logger.getLogger("log_file").error("CodigoPromoDAO.reservar: " + e.toString());
 			final Reserva r = new Reserva();
@@ -380,6 +390,12 @@ public class CodigoPromoDAO {
 	public static Reserva reservar(final Connection cn, final String codigo, final int idTienda, final String usuario,
 			final double total, final boolean esDomicilio, final String tokenPrevio, final String canal)
 			throws SQLException {
+		return reservar(cn, codigo, idTienda, usuario, total, esDomicilio, tokenPrevio, canal, null);
+	}
+
+	public static Reserva reservar(final Connection cn, final String codigo, final int idTienda, final String usuario,
+			final double total, final boolean esDomicilio, final String tokenPrevio, final String canal,
+			final AcumulacionPromoDAO.Pedido pedido) throws SQLException {
 		final Reserva r = new Reserva();
 		final Codigo c = buscar(cn, codigo);
 		if (c == null) {
@@ -406,6 +422,13 @@ public class CodigoPromoDAO {
 			//codigo o es este pedido.
 			r.estado = rechazo.startsWith("El codigo vencio") ? "VEN" : ("La oferta esta deshabilitada.".equals(rechazo) ? "DESHAB" : "NOAPLICA");
 			r.mensaje = rechazo;
+			return r;
+		}
+		//Va ANTES de apartar el codigo: si no se puede combinar, el codigo queda libre.
+		final String porPromocion = AcumulacionPromoDAO.rechazo(cn, c.idOferta, pedido);
+		if (porPromocion != null) {
+			r.estado = "NOAPLICA";
+			r.mensaje = porPromocion;
 			return r;
 		}
 		final double descuento = calcularDescuento(c, total);
