@@ -28,7 +28,7 @@ import utilidadesCC.LimitadorIntentos;
  * Tipo: Entrega credencial.  Acceso: publico a proposito (es la puerta), con freno de intentos.
  *
  * Recibe, EN EL CUERPO (form-urlencoded o JSON), nunca en la URL:
- *   aplicacion  DOMICILIARIOS | OPERACIONES
+ *   aplicacion  DOMICILIARIOS  (la app de operaciones no entra por aqui: usa Firebase)
  *   idtienda    entero
  *   clave       la misma clave rapida que la persona usa hoy en el POS
  * Y opcionalmente el encabezado X-App-Version con la version de la app.
@@ -107,7 +107,7 @@ public class AppLogin extends HttpServlet {
 
 		if (aplicacion == null) {
 			response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-			out.write(error("aplicacion debe ser DOMICILIARIOS u OPERACIONES"));
+			out.write(error("aplicacion debe ser DOMICILIARIOS"));
 			return;
 		}
 		if (clave == null || !clave.matches(CLAVE_VALIDA)) {
@@ -226,12 +226,21 @@ public class AppLogin extends HttpServlet {
 		return (v == null ? "" : v.trim());
 	}
 
+	/**
+	 * Solo se emiten tokens de la app de domiciliarios.
+	 *
+	 * La app de operaciones NO entra por aqui a proposito: ya se autentica con Firebase
+	 * (FirebaseAuthHelper), que verifica el token criptograficamente y resuelve el
+	 * empleado y sus roles. Si ademas se le permitiera entrar con una clave rapida de
+	 * tienda, cualquiera con una clave de esas podria aprobar egresos: seria una puerta
+	 * mas debil al lado de una fuerte, que es lo mismo que no tener la fuerte.
+	 */
 	private String normalizarAplicacion(final String texto) {
 		if (texto == null) {
 			return (null);
 		}
 		final String limpia = texto.trim().toUpperCase();
-		if (AppToken.APP_DOMICILIARIOS.equals(limpia) || AppToken.APP_OPERACIONES.equals(limpia)) {
+		if (AppToken.APP_DOMICILIARIOS.equals(limpia)) {
 			return (limpia);
 		}
 		return (null);

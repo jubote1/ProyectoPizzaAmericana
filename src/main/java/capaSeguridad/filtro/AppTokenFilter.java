@@ -140,6 +140,11 @@ public class AppTokenFilter implements Filter {
 			res.setHeader("X-App-Token-Estado", "OK");
 			return (false);
 		}
+		//La app de operaciones ya entra con Firebase: ese token tambien vale.
+		if (TokenApp.firebaseValido(req)) {
+			res.setHeader("X-App-Token-Estado", "OK");
+			return (false);
+		}
 
 		final boolean traia = TokenApp.traeToken(req);
 		final String estado = traia ? "INVALIDO" : "SIN_TOKEN";

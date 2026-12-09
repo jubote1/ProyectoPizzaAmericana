@@ -43,6 +43,7 @@ public final class TokenApp {
 	/** Donde queda el resultado ya calculado, para no validar dos veces la misma peticion. */
 	private static final String ATRIBUTO = "capaSeguridad.TokenApp.resultado";
 	private static final String ATRIBUTO_CALCULADO = "capaSeguridad.TokenApp.calculado";
+	private static final String ATRIBUTO_FIREBASE = "capaSeguridad.TokenApp.firebase";
 
 	private static final SecureRandom AZAR = new SecureRandom();
 
@@ -205,6 +206,56 @@ public final class TokenApp {
 			}
 			AppTokenDAO.marcarUso(idToken, pendientes);
 		}
+	}
+
+	/**
+	 * true si la peticion trae una credencial de app valida, de cualquiera de las dos
+	 * clases que existen hoy:
+	 *
+	 *   - un token emitido por /AppLogin  (app de domiciliarios)
+	 *   - un token de Firebase Auth       (app de operaciones, que ya entra con Firebase)
+	 *
+	 * La app de operaciones NO necesita /AppLogin: ya tiene con que identificarse y
+	 * FirebaseAuthHelper ya lo verifica criptograficamente y resuelve el empleado. Pedirle
+	 * una credencial nueva seria trabajo de mas para quien mantiene esa app y una segunda
+	 * identidad que mantener. Lo que falta no es el login: es que los servicios VIEJOS de
+	 * esa app miren la credencial que la app ya manda.
+	 */
+	public static boolean hayCredencialDeApp(final HttpServletRequest req) {
+		if (deLaPeticion(req) != null) {
+			return (true);
+		}
+		return (firebaseValido(req));
+	}
+
+	/**
+	 * true si la peticion trae un token de Firebase valido.
+	 *
+	 * OJO CON EL CUERPO: FirebaseAuthHelper.authenticate, si no encuentra el encabezado,
+	 * cae a request.getParameter("id_token"), y eso CONSUME el cuerpo de un POST. Un
+	 * filtro que lo llamara a ciegas dejaria sin cuerpo a los servicios que lo leen ellos
+	 * mismos. Por eso aqui solo se llama cuando el encabezado Authorization ya trae un
+	 * Bearer: en ese caso authenticate lo saca de alli y nunca toca los parametros.
+	 */
+	public static boolean firebaseValido(final HttpServletRequest req) {
+		if (req == null) {
+			return (false);
+		}
+		final Object guardado = req.getAttribute(ATRIBUTO_FIREBASE);
+		if (guardado instanceof Boolean) {
+			return (((Boolean) guardado).booleanValue());
+		}
+		boolean valido = false;
+		try {
+			final String cabecera = req.getHeader("Authorization");
+			if (cabecera != null && cabecera.trim().regionMatches(true, 0, "Bearer ", 0, 7)) {
+				valido = FirebaseAuthHelper.authenticate(req) != null;
+			}
+		} catch (final Throwable t) {
+			valido = false;
+		}
+		req.setAttribute(ATRIBUTO_FIREBASE, Boolean.valueOf(valido));
+		return (valido);
 	}
 
 	/** La version de la app, si la manda. Sirve para saber a quien falta empujar. */

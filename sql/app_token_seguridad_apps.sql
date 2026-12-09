@@ -104,3 +104,16 @@ ON DUPLICATE KEY UPDATE valorparametro = valorparametro;
 INSERT INTO pizzaamericana.servicio_acceso (patron_url, clase, modo, riesgo, nota)
 VALUES ('/AppLogin','PUBLICO','LOG','alto','Ingreso de las apps moviles. Valida clave y entrega token. Tiene su propio freno de intentos.')
 ON DUPLICATE KEY UPDATE clase='PUBLICO', nota=VALUES(nota);
+
+-- -------------------------------------------------------------------------------------
+-- 5. Los servicios nuevos de la App de Operaciones ya traen su propia llave.
+--    Validan el token de Firebase ellos mismos (FirebaseAuthHelper) y responden 401 sin
+--    el, asi que NO van en app_servicio: no hay nada que exigirles desde el filtro.
+--    Se clasifican como EXTERNO para que el control de acceso general no los marque.
+-- -------------------------------------------------------------------------------------
+INSERT INTO pizzaamericana.servicio_acceso (patron_url, clase, modo, riesgo, nota) VALUES
+ ('/ObtenerPermisosAPP','EXTERNO','LOG','medio','App de Operaciones. Valida token de Firebase por si misma (FirebaseAuthHelper) y responde 401 sin el.'),
+ ('/ObtenerActasAPP','EXTERNO','LOG','medio','App de Operaciones. Valida token de Firebase por si misma.'),
+ ('/ObtenerTiposActaAPP','EXTERNO','LOG','bajo','App de Operaciones. Valida token de Firebase por si misma.'),
+ ('/GuardarActaAPP','EXTERNO','LOG','alto','App de Operaciones. Escribe actas. Valida token de Firebase por si misma.')
+ON DUPLICATE KEY UPDATE clase=VALUES(clase), nota=VALUES(nota);
