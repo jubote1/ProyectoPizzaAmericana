@@ -50,6 +50,8 @@
 			.pill { display:inline-block; padding:1px 8px; border-radius:10px; font-size:12px; font-weight:700; color:#fff; white-space:nowrap; }
 			.pill.v4 { background:var(--verde); } .pill.v3 { background:#6fb98f; } .pill.v2 { background:var(--ambar); } .pill.v1 { background:var(--rojo); }
 			.pill.si { background:var(--rojo); } .pill.no { background:#9aa3b5; }
+			.pill.alerta { background:var(--ambar); }
+			.ec-sospecha-txt { display:block; font-size:11.5px; color:#8a5700; margin-top:2px; }
 			.ec-palabras a { display:inline-block; margin:3px 6px 3px 0; padding:3px 11px; border-radius:16px; background:#eef1f8; color:var(--azul); font-weight:700; cursor:pointer; text-decoration:none; }
 			.ec-palabras a small { color:var(--gris); font-weight:600; }
 			.ec-vacio { color:#999; font-style:italic; padding:18px 0; }
@@ -170,6 +172,7 @@
 						<select id="detFiltro" class="form-control" onchange="ecPintarDetalle(true)">
 							<option value="todas">Todas las encuestas</option>
 							<option value="bajas">Solo calificaciones bajas o con inconveniente</option>
+							<option value="sospechosas">Solo posibles anomal&iacute;as (repetidas / QR / canal)</option>
 							<option value="coment">Solo las que dejaron comentario</option>
 							<option value="domicilio">Solo domicilio</option>
 							<option value="punto de venta">Solo punto de venta</option>

@@ -120,6 +120,7 @@ public class EncuestaClienteCtrl {
 
 			final HashMap<Integer, String> nombresTienda = nombresTienda();
 			final HashMap<String, String> nombresCliente = EncuestaClienteDAO.obtenerNombres(fechaInicial, hastaExclusivo, idTienda);
+			final HashMap<String, String> sospechas = EncuestaClienteDAO.obtenerSospechas(fechaInicial, hastaExclusivo, idTienda);
 			final Envios envios = EncuestaClienteDAO.obtenerEnvios(fechaInicial, hastaExclusivo, idTienda);
 
 			//--- por pregunta
@@ -141,6 +142,13 @@ public class EncuestaClienteCtrl {
 				}
 			}
 
+			int totalSospechosas = 0;
+			for (final Enc enc : encuestas) {
+				if (sospechas.containsKey(enc.idTienda + "-" + enc.idPedido)) {
+					totalSospechosas++;
+				}
+			}
+
 			//--- totales
 			final JSONObject totales = new JSONObject();
 			totales.put("encuestas", Integer.valueOf(encuestas.size()));
@@ -150,6 +158,7 @@ public class EncuestaClienteCtrl {
 			totales.put("tasaRespuesta", Double.valueOf(envios.enviadas == 0 ? 0d : redondear(100d * envios.contestadas / envios.enviadas)));
 			totales.put("conComentario", Integer.valueOf(conComentario));
 			totales.put("conInconvenientes", Integer.valueOf(conInconvenientes));
+			totales.put("sospechosas", Integer.valueOf(totalSospechosas));
 
 			respuesta.put("resultado", "OK");
 			respuesta.put("totales", totales);
@@ -158,7 +167,7 @@ public class EncuestaClienteCtrl {
 			respuesta.put("tipos", jsonPorTipo(preguntas, encuestas));
 			respuesta.put("dias", jsonPorDia(preguntas, encuestas));
 			respuesta.put("palabras", jsonPalabras(preguntas, encuestas));
-			respuesta.put("detalle", jsonDetalle(preguntas, encuestas, nombresTienda, nombresCliente));
+			respuesta.put("detalle", jsonDetalle(preguntas, encuestas, nombresTienda, nombresCliente, sospechas));
 			respuesta.put("detalleTope", Integer.valueOf(TOPE_DETALLE));
 			respuesta.put("tienda", idTienda > 0 ? nombresTienda.get(Integer.valueOf(idTienda)) : "Todas las tiendas");
 		} catch (final Exception e) {
@@ -466,7 +475,8 @@ public class EncuestaClienteCtrl {
 	/** Una fila por encuesta, de la mas reciente a la mas antigua. */
 	@SuppressWarnings("unchecked")
 	private JSONArray jsonDetalle(final List<Pregunta> preguntas, final List<Enc> encuestas,
-			final Map<Integer, String> nombresTienda, final Map<String, String> nombresCliente) {
+			final Map<Integer, String> nombresTienda, final Map<String, String> nombresCliente,
+			final Map<String, String> sospechas) {
 		final ArrayList<Enc> orden = new ArrayList<Enc>(encuestas);
 		Collections.sort(orden, new Comparator<Enc>() {
 			public int compare(final Enc a, final Enc b) {
@@ -487,8 +497,12 @@ public class EncuestaClienteCtrl {
 			o.put("tienda", tienda == null ? String.valueOf(e.idTienda) : tienda);
 			o.put("pedido", Integer.valueOf(e.idPedido));
 			o.put("tipo", e.tipo);
-			final String cliente = nombresCliente.get(e.idTienda + "-" + e.idPedido);
+			final String clave = e.idTienda + "-" + e.idPedido;
+			final String cliente = nombresCliente.get(clave);
 			o.put("cliente", cliente == null ? "" : cliente);
+			final String motivoSospecha = sospechas.get(clave);
+			o.put("sospecha", Boolean.valueOf(motivoSospecha != null && motivoSospecha.length() > 0));
+			o.put("motivoSospecha", motivoSospecha == null ? "" : motivoSospecha);
 			final JSONObject resp = new JSONObject();
 			final StringBuilder comentario = new StringBuilder();
 			boolean baja = false;

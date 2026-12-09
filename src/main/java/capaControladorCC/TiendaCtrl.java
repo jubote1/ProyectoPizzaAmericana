@@ -24,6 +24,10 @@ import okhttp3.Request;
 import okhttp3.Response;
 
 public class TiendaCtrl {
+
+	private static final long MONITOREO_CACHE_MS = 10_000L;
+	private static volatile String cachedMonitoreoJson = null;
+	private static volatile long cachedMonitoreoAt = 0L;
 	
 	public String obtenerTiendas(){
 		JSONArray listJSON = new JSONArray();
@@ -295,12 +299,22 @@ public class TiendaCtrl {
 	
     
 	public String obtenerMonitoreoEstadoLocal() {
+	    long now = System.currentTimeMillis();
+	    if (cachedMonitoreoJson != null && (now - cachedMonitoreoAt) < MONITOREO_CACHE_MS) {
+	        return cachedMonitoreoJson;
+	    }
+
 	    ArrayList<JSONObject> tiendas = TiendaDAO.obtenerHostTiendas();
 	    Gson gson = new Gson();
-	    OkHttpClient client = utilidadesCC.ClientesHttp.ok();
+	    OkHttpClient client = utilidadesCC.ClientesHttp.ok().newBuilder()
+	            .connectTimeout(3, TimeUnit.SECONDS)
+	            .readTimeout(4, TimeUnit.SECONDS)
+	            .writeTimeout(4, TimeUnit.SECONDS)
+	            .callTimeout(5, TimeUnit.SECONDS)
+	            .build();
 
-	    ExecutorService executor = Executors.newFixedThreadPool(6); // Puedes ajustar el número
 	    List<Callable<MonitoreoTienda>> tasks = new ArrayList<>();
+	    List<String> nombresOrden = new ArrayList<>();
 
 	    for (JSONObject tienda : tiendas) {
 	        String hosbd = (String) tienda.get("hosbd");
@@ -309,15 +323,17 @@ public class TiendaCtrl {
 
 	        if (hosbd == null || hosbd.isEmpty() || !"S".equals(funcional)) continue;
 
+	        nombresOrden.add(nombre);
 	        tasks.add(() -> {
 	            String url = "http://" + hosbd + ":8188/ProyectoTiendaAmericana/ObtenerMonitoreoEstadoPedido";
 	            Request request = new Request.Builder().url(url).build();
 	            MonitoreoTienda estado;
 
 	            try (Response response = client.newCall(request).execute()) {
-	                if (!response.isSuccessful()) throw new IOException("Error en IP: " + hosbd);
+	                if (!response.isSuccessful() || response.body() == null) throw new IOException("Error en IP: " + hosbd);
 	                String json = response.body().string();
 	                estado = gson.fromJson(json, MonitoreoTienda.class);
+	                if (estado == null) estado = new MonitoreoTienda();
 	                estado.tienda = nombre;
 	                estado.error = false;
 	            } catch (Exception e) {
@@ -331,20 +347,41 @@ public class TiendaCtrl {
 	    }
 
 	    List<MonitoreoTienda> resultados = new ArrayList<>();
-	    try {
-	        List<Future<MonitoreoTienda>> futures = executor.invokeAll(tasks, 15, TimeUnit.SECONDS);
-	        for (Future<MonitoreoTienda> future : futures) {
-	            if (future.isDone()) {
-	                resultados.add(future.get());
+	    if (!tasks.isEmpty()) {
+	        ExecutorService executor = Executors.newFixedThreadPool(Math.min(25, tasks.size()));
+	        try {
+	            List<Future<MonitoreoTienda>> futures = executor.invokeAll(tasks, 6, TimeUnit.SECONDS);
+	            for (int i = 0; i < futures.size(); i++) {
+	                Future<MonitoreoTienda> future = futures.get(i);
+	                if (future.isDone() && !future.isCancelled()) {
+	                    try {
+	                        resultados.add(future.get());
+	                    } catch (Exception ex) {
+	                        MonitoreoTienda err = new MonitoreoTienda();
+	                        err.tienda = nombresOrden.get(i);
+	                        err.error = true;
+	                        resultados.add(err);
+	                    }
+	                } else {
+	                    MonitoreoTienda err = new MonitoreoTienda();
+	                    err.tienda = nombresOrden.get(i);
+	                    err.error = true;
+	                    resultados.add(err);
+	                }
 	            }
+	        } catch (Exception e) {
+	            e.printStackTrace();
+	        } finally {
+	            executor.shutdownNow();
 	        }
-	    } catch (Exception e) {
-	        e.printStackTrace(); // Log o manejo de error
-	    } finally {
-	        executor.shutdown();
 	    }
 
-	    return gson.toJson(resultados);
+	    String jsonOut = gson.toJson(resultados);
+	    if (!resultados.isEmpty()) {
+	        cachedMonitoreoJson = jsonOut;
+	        cachedMonitoreoAt = System.currentTimeMillis();
+	    }
+	    return jsonOut;
 	}
 
 	
