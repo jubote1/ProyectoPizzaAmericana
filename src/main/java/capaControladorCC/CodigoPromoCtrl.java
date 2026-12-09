@@ -2,6 +2,7 @@ package capaControladorCC;
 
 import org.json.simple.JSONObject;
 
+import capaDAOCC.AcumulacionPromoDAO;
 import capaDAOCC.CodigoPromoDAO;
 import capaDAOCC.ParametrosDAO;
 
@@ -51,11 +52,18 @@ public class CodigoPromoCtrl {
 	 *              M mostrador, P plataforma. Vacio = no se sabe, y entonces el
 	 *              filtro de canal no rechaza a nadie.
 	 */
-	@SuppressWarnings("unchecked")
 	public static String reservar(final String codigo, final int idTienda, final String usuario, final double total,
 			final boolean esDomicilio, final String tokenPrevio, final String canal) {
+		return reservar(codigo, idTienda, usuario, total, esDomicilio, tokenPrevio, canal, null);
+	}
+
+	/** @param pedido que lleva el pedido, para no combinar el codigo con promociones. */
+	@SuppressWarnings("unchecked")
+	public static String reservar(final String codigo, final int idTienda, final String usuario, final double total,
+			final boolean esDomicilio, final String tokenPrevio, final String canal,
+			final AcumulacionPromoDAO.Pedido pedido) {
 		final CodigoPromoDAO.Reserva r = CodigoPromoDAO.reservar(codigo, idTienda, usuario, total, esDomicilio,
-				tokenPrevio, canal);
+				tokenPrevio, canal, pedido);
 		final JSONObject j = new JSONObject();
 		j.put("respuesta", r.estado);
 		j.put("mensaje", r.mensaje);
@@ -91,6 +99,31 @@ public class CodigoPromoCtrl {
 		final boolean ok = CodigoPromoDAO.liberar(token);
 		final JSONObject j = new JSONObject();
 		j.put("respuesta", ok ? "OK" : "ERROR");
+		return j.toJSONString();
+	}
+
+	/**
+	 * Revision final de un codigo ya aplicado: se puede combinar con lo que ahora lleva el pedido?
+	 * Respuesta: OK, NOAPLICA (con el motivo), NOK (el codigo no existe) o ERROR.
+	 */
+	@SuppressWarnings("unchecked")
+	public static String revisarAcumulacion(final String codigo, final AcumulacionPromoDAO.Pedido pedido) {
+		final JSONObject j = new JSONObject();
+		try {
+			final String motivo = AcumulacionPromoDAO.rechazoDeCodigo(codigo, pedido);
+			j.put("respuesta", motivo == null ? "OK" : "NOAPLICA");
+			if (motivo != null) {
+				j.put("mensaje", motivo);
+				j.put("motivo", motivo);
+			}
+		} catch (final IllegalArgumentException e) {
+			j.put("respuesta", "NOK");
+			j.put("motivo", "El codigo no existe.");
+		} catch (final Exception e) {
+			org.apache.log4j.Logger.getLogger("log_file").error("CodigoPromoCtrl.revisarAcumulacion: " + e);
+			j.put("respuesta", "ERROR");
+			j.put("motivo", "No se pudo revisar el codigo, intente de nuevo.");
+		}
 		return j.toJSONString();
 	}
 

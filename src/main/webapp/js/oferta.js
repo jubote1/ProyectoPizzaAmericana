@@ -258,6 +258,7 @@ function limpiarReglas() {
 	$('#reglaMontoMinimo').val(0);
 	$('#reglaTope').val(0);
 	$('#reglaAplicaA').val('T');
+	$('#reglaAcumula').val('N');
 	$('#reglaMaxUsos').val(0);
 	$('#reglaMaxEmision').val(0);
 	$('#reglaTiendas').val('');
@@ -276,6 +277,7 @@ function cargarReglas(idoferta) {
 		$('#reglaTope').val(d.tope_descuento);
 		$('#reglaAplicaA').val(d.aplica_a);
 		$("#reglaCanales").val(d.canales || "");
+		$('#reglaAcumula').val(d.acumula_promocion || 'N');
 		$('#reglaMaxUsos').val(d.max_usos_cliente);
 		$('#reglaMaxEmision').val(d.max_emision);
 		$('#reglaTiendas').val(d.tiendas);
@@ -294,6 +296,7 @@ function guardarReglas() {
 		montominimo: $('#reglaMontoMinimo').val(), topedescuento: $('#reglaTope').val(),
 		aplicaa: $('#reglaAplicaA').val(), maxusoscliente: $('#reglaMaxUsos').val(),
 		canales: $("#reglaCanales").val(),
+		acumulapromocion: $('#reglaAcumula').val(),
 		maxemision: $('#reglaMaxEmision').val(), tiendas: $('#reglaTiendas').val()
 	}, function (d) {
 		$.alert(d.error ? d.error : d.mensaje);

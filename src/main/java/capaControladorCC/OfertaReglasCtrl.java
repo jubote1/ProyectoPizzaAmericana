@@ -10,6 +10,7 @@ import org.apache.log4j.Logger;
 import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
 
+import capaDAOCC.AcumulacionPromoDAO;
 import capaDAOCC.CodigoPromoDAO;
 import conexionCC.ConexionBaseDatos;
 
@@ -42,7 +43,7 @@ public class OfertaReglasCtrl {
 			"codigo_promocional", "descuento_fijo_porcentaje", "descuento_fijo_valor", "red_parcial",
 			"dias_caducidad", "fecha_desde", "fecha_hasta", "controla_hora", "hora_inicio", "hora_fin",
 			"codigo_general", "monto_minimo", "tope_descuento", "tiendas", "aplica_a", "max_usos_cliente",
-			"max_emision" };
+			"max_emision", "acumula_promocion" };
 
 	private OfertaReglasCtrl() {
 	}
@@ -147,6 +148,8 @@ public class OfertaReglasCtrl {
 					o.put("canales", rs.getString(7) == null ? "" : rs.getString(7));
 				}
 			}
+			//Aparte: si falta correr su SQL, las demas reglas se siguen viendo.
+			o.put("acumula_promocion", AcumulacionPromoDAO.ofertaPermiteCombinar(cn, idOferta) ? "S" : "N");
 		} catch (final Exception e) {
 			Logger.getLogger("log_file").error("OfertaReglasCtrl.obtener: " + e.toString());
 			o.put("error", "Las reglas todavia no estan disponibles (falta actualizar la base de datos).");
@@ -169,10 +172,21 @@ public class OfertaReglasCtrl {
 	 * @param canales vacio = cualquier canal; "V" tienda virtual, "C" contact
 	 *                center, "VC" los dos. El mostrador pasa siempre.
 	 */
-	@SuppressWarnings("unchecked")
 	public static String guardar(final int idOferta, final double montoMinimo, final double topeDescuento,
 			final String tiendas, final String aplicaA, final int maxUsosCliente, final int maxEmision,
 			final String usuario, final String canales) {
+		return guardar(idOferta, montoMinimo, topeDescuento, tiendas, aplicaA, maxUsosCliente, maxEmision,
+				usuario, canales, "");
+	}
+
+	/**
+	 * @param acumulaPromocion "S" el codigo se puede combinar con promociones, "N" no;
+	 *                         vacio = no se toca.
+	 */
+	@SuppressWarnings("unchecked")
+	public static String guardar(final int idOferta, final double montoMinimo, final double topeDescuento,
+			final String tiendas, final String aplicaA, final int maxUsosCliente, final int maxEmision,
+			final String usuario, final String canales, final String acumulaPromocion) {
 		final JSONObject o = new JSONObject();
 		if (montoMinimo < 0 || topeDescuento < 0 || maxUsosCliente < 0 || maxEmision < 0) {
 			o.put("error", "Los valores no pueden ser negativos.");
@@ -237,6 +251,16 @@ public class OfertaReglasCtrl {
 				ps.setString(7, canalesLimpios);
 				ps.setInt(8, idOferta);
 				ps.executeUpdate();
+			}
+			//La foto "antes" solo trae la columna si ya se corrio su SQL.
+			final String acumula = acumulaPromocion == null ? "" : acumulaPromocion.trim().toUpperCase();
+			if (antes.containsKey("acumula_promocion") && (acumula.equals("S") || acumula.equals("N"))) {
+				try (PreparedStatement ps = cn
+						.prepareStatement("update oferta set acumula_promocion = ? where idoferta = ?")) {
+					ps.setString(1, acumula);
+					ps.setInt(2, idOferta);
+					ps.executeUpdate();
+				}
 			}
 		} catch (final Exception e) {
 			Logger.getLogger("log_file").error("OfertaReglasCtrl.guardar: " + e.toString());

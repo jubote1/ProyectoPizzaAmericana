@@ -9,15 +9,19 @@ import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
-import capaControladorCC.ClienteCtrl;
-import capaControladorCC.PromocionesCtrl;;
+import capaControladorCC.CodigoPromoCtrl;
+import capaControladorCC.PromocionesCtrl;
+import capaDAOCC.AcumulacionPromoDAO;
 
 /**
  * Dice si un codigo promocional existe, esta vigente y se puede usar.
  *
  * Ruta: /ProyectoPizzaAmericana/GetValidarCodigoPromocional   Metodos: GET, POST (doPost delega en doGet).
  * Tipo: Consulta.  Acceso: Sin validacion propia.
- * Recibe (query/form): codigopromocional (string).
+ * Recibe (query/form): codigopromocional (string); opcionales canal, productos (ids del POS separados
+ * por coma, tomador nuevo), idpedido (pedido del central, tomador anterior) y accion=acumulacion
+ * (revision final: solo mira si el codigo se puede combinar con lo que lleva el pedido).
+ * Si el codigo sirve pero no se puede combinar con las promociones del pedido responde NOAPLICA.
  * Devuelve: application/json; claves: codigopromocional, fechacaducidad, idcliente, idoferta,
  * idofertacliente, ingresooferta, mensaje, observacion, pqrs, redparcial, respuesta, saldo, ....
  * Lee: oferta, oferta_cliente.
@@ -77,8 +81,22 @@ public class GetValidarCodigoPromocional extends HttpServlet {
 			//nunca se le pidio a quien llama.
 			PromocionesCtrl promoCtrl = new PromocionesCtrl();
 			String canalRecibido = request.getParameter("canal");
-			String respuesta = promoCtrl.retornarOfertaCodigoPromocional(codigoPromocional,
-					canalRecibido == null ? "" : canalRecibido.trim());
+			final String limpio = codigoPromocional == null ? "" : codigoPromocional.trim();
+			final AcumulacionPromoDAO.Pedido pedido = AcumulacionPromoDAO.pedido(request.getParameter("productos"),
+					null, request.getParameter("idpedido"));
+			String respuesta;
+			if("acumulacion".equals(request.getParameter("accion")))
+			{
+				respuesta = CodigoPromoCtrl.revisarAcumulacion(limpio, pedido);
+			}else
+			{
+				respuesta = promoCtrl.retornarOfertaCodigoPromocional(codigoPromocional,
+						canalRecibido == null ? "" : canalRecibido.trim());
+				if(respuesta.contains("\"respuesta\":\"OK\""))
+				{
+					respuesta = completarRespuesta(respuesta, limpio, pedido);
+				}
+			}
 			if(respuesta.contains("\"respuesta\":\"NOK\""))
 			{
 				utilidadesCC.LimitadorIntentos.registrarFallo(origen);
@@ -88,6 +106,41 @@ public class GetValidarCodigoPromocional extends HttpServlet {
 			
 		}catch(Exception e){
 			System.out.println(e.getMessage());
+		}
+	}
+
+	/**
+	 * A un codigo que ya paso las validaciones le revisa la combinacion con promociones y le agrega
+	 * el tope y el monto minimo de la oferta, para que la pantalla calcule lo mismo que el servidor.
+	 * Si no se puede combinar, la respuesta pasa a NOAPLICA: no es NOK a proposito, porque el codigo
+	 * si existe y no debe contar como intento fallido.
+	 */
+	@SuppressWarnings("unchecked")
+	private static String completarRespuesta(final String respuesta, final String codigo,
+			final AcumulacionPromoDAO.Pedido pedido) {
+		try (java.sql.Connection cn = new conexionCC.ConexionBaseDatos().obtenerConexionBDPrincipal()) {
+			final capaDAOCC.CodigoPromoDAO.Codigo c = capaDAOCC.CodigoPromoDAO.buscar(cn, codigo);
+			if(c == null)
+			{
+				return respuesta;
+			}
+			final String motivo = AcumulacionPromoDAO.rechazo(cn, c.idOferta, pedido);
+			final org.json.simple.JSONObject j;
+			if(motivo != null)
+			{
+				j = new org.json.simple.JSONObject();
+				j.put("respuesta", "NOAPLICA");
+				j.put("motivo", motivo);
+			}else
+			{
+				j = (org.json.simple.JSONObject) new org.json.simple.parser.JSONParser().parse(respuesta);
+				j.put("topedescuento", Double.valueOf(c.tope));
+				j.put("montominimo", Double.valueOf(c.montoMinimo));
+			}
+			return j.toJSONString();
+		} catch (final Exception e) {
+			org.apache.log4j.Logger.getLogger("log_file").error("GetValidarCodigoPromocional.completarRespuesta: " + e);
+			return respuesta;
 		}
 	}
 

@@ -2320,7 +2320,8 @@ function aplicarCodigoCupon() {
     $("#btnAplicarCupon").prop("disabled", true).html("<i class='fas fa-spinner fa-spin'></i>");
 
     $.ajax({
-        url: "GetValidarCodigoPromocional?codigopromocional=" + encodeURIComponent(cupon) + "&canal=C",
+        url: "GetValidarCodigoPromocional?codigopromocional=" + encodeURIComponent(cupon) + "&canal=C"
+            + "&productos=" + $.map(draftLineas, function (l) { return l.idproducto; }).join(","),
         dataType: "json",
         type: "GET",
         success: function (data) {
@@ -2341,7 +2342,8 @@ function aplicarCodigoCupon() {
                 descuentoAplicado.justificacion = "";
 
                 cotizarEnVivo();
-                alert("¡Código promocional '" + cupon + "' validado y aplicado con éxito!");
+                alert("¡Código promocional '" + cupon + "' validado y aplicado con éxito!"
+                    + (descuentoAplicado.montoMinimo > 0 ? "\n\nDescuenta a partir de un pedido de $ " + formatearPesos(descuentoAplicado.montoMinimo) + "." : ""));
             } else {
                 var motivoError = (data && data.motivo) ? data.motivo : ((data && data.mensaje) ? data.mensaje : "Código promocional no existe o expiró.");
                 alert("No es posible aplicar el código: " + motivoError);
@@ -2349,13 +2351,8 @@ function aplicarCodigoCupon() {
         },
         error: function () {
             $("#btnAplicarCupon").prop("disabled", false).html("<i class='fas fa-check'></i> Aplicar");
-            // Fallback directo al motor de pedidos
-            descuentoAplicado.tipo = "CUPON";
-            descuentoAplicado.codigoPromocional = cupon;
-            descuentoAplicado.descuentoManual = 0.0;
-            descuentoAplicado.motivoDescuento = "CUPÓN: " + cupon;
-            descuentoAplicado.justificacion = "";
-            cotizarEnVivo();
+            // Un código que no se pudo validar no se aplica.
+            alert("No fue posible validar el código. Revise la conexión e intente de nuevo.");
         }
     });
 }
@@ -2679,6 +2676,36 @@ function calcularDevuelta(origen) {
 /* =========================================================================
    COTIZADOR EN VIVO (MOTOR DE PEDIDO SERVER-SIDE)
    ========================================================================= */
+/** Cuánto descuenta el cupón aplicado sobre lo que hoy lleva la comanda (sin el domicilio). */
+function calcularDescuentoCupon() {
+    if (descuentoAplicado.tipo !== "CUPON" || !descuentoAplicado.codigoPromocional) {
+        return 0.0;
+    }
+    var subtotal = 0;
+    if (resultadoMotor && resultadoMotor.lineas) {
+        $.each(resultadoMotor.lineas, function (i, l) {
+            if (l.origen !== "DOMICILIO") {
+                subtotal += l.valorTotal;
+            }
+        });
+    }
+    var descuento = 0.0;
+    if (subtotal >= (descuentoAplicado.montoMinimo || 0)) {
+        if (descuentoAplicado.descuentoPorcentaje > 0) {
+            descuento = subtotal * (descuentoAplicado.descuentoPorcentaje / 100.0);
+        } else if (descuentoAplicado.descuentoFijoValor > 0) {
+            descuento = descuentoAplicado.descuentoFijoValor;
+        }
+        if (descuentoAplicado.topeDescuento > 0 && descuento > descuentoAplicado.topeDescuento) {
+            descuento = descuentoAplicado.topeDescuento;
+        }
+        if (descuento > subtotal) {
+            descuento = subtotal;
+        }
+    }
+    return descuento;
+}
+
 function cotizarEnVivo() {
     $("#badgeItemCount").text(draftLineas.length + " item(s)");
 
@@ -2707,32 +2734,7 @@ function cotizarEnVivo() {
     var esProg = $("#chkPedidoProgramado").is(":checked");
     var horaProg = esProg ? ($("#selectHoraProgramada").val() || "") : "";
 
-    // Cálculo dinámico de descuento de cupón en frontend si tenemos sus parámetros
-    var descCuponCalculado = 0.0;
-    if (descuentoAplicado.tipo === "CUPON" && descuentoAplicado.codigoPromocional) {
-        var subtotalActual = 0;
-        if (resultadoMotor && resultadoMotor.lineas) {
-            $.each(resultadoMotor.lineas, function (i, l) {
-                if (l.origen !== "DOMICILIO") {
-                    subtotalActual += l.valorTotal;
-                }
-            });
-        }
-        var minReq = descuentoAplicado.montoMinimo || 0;
-        if (subtotalActual >= minReq) {
-            if (descuentoAplicado.descuentoPorcentaje > 0) {
-                descCuponCalculado = subtotalActual * (descuentoAplicado.descuentoPorcentaje / 100.0);
-            } else if (descuentoAplicado.descuentoFijoValor > 0) {
-                descCuponCalculado = descuentoAplicado.descuentoFijoValor;
-            }
-            if (descuentoAplicado.topeDescuento > 0 && descCuponCalculado > descuentoAplicado.topeDescuento) {
-                descCuponCalculado = descuentoAplicado.topeDescuento;
-            }
-            if (descCuponCalculado > subtotalActual) {
-                descCuponCalculado = subtotalActual;
-            }
-        }
-    }
+    var descCuponCalculado = calcularDescuentoCupon();
 
     var solicitud = {
         contexto: {
@@ -2772,6 +2774,11 @@ function cotizarEnVivo() {
         data: JSON.stringify(solicitud),
         success: function (res) {
             resultadoMotor = res;
+            // El cupón se calcula sobre el subtotal: si acaba de cambiar, se cotiza otra vez con el valor correcto.
+            if (Math.abs(calcularDescuentoCupon() - descCuponCalculado) > 0.5) {
+                cotizarEnVivo();
+                return;
+            }
             renderizarComanda(res);
             $("#btnConfirmarPedido").prop("disabled", productosFueraHorarioActual.length > 0);
         },
@@ -3478,6 +3485,7 @@ function ejecutarDespachoTiendaDefinitivo() {
             },
             descuentos: {
                 codigoPromocional: descuentoAplicado.codigoPromocional || "",
+                descuentoCupon: calcularDescuentoCupon(),
                 redimirPuntos: false,
                 descuentoManual: descuentoAplicado.descuentoManual || 0.0,
                 motivoDescuento: descuentoAplicado.motivoDescuento || ""
@@ -3521,6 +3529,9 @@ function ejecutarDespachoTiendaDefinitivo() {
                 try { errBad = JSON.parse(xhr.responseText); } catch (e) {}
                 if (errBad && errBad.mensaje) {
                     alert("⛔ " + errBad.mensaje);
+                    if (errBad.codigo === "CODIGO_NO_ACUMULA") {
+                        $("#modalConfirmarPedido").modal("hide");
+                    }
                     if (errBad.codigo === "FUERA_DE_HORARIO") {
                         cotizarEnVivo();
                     }
