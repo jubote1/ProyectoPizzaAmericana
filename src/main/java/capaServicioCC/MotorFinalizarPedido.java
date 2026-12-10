@@ -356,9 +356,17 @@ public class MotorFinalizarPedido extends HttpServlet {
 							cli = new Cliente();
 							cli.setIdcliente(idCliente);
 						}
+						cli.setIdtienda(idTienda);
 						if (clJson.has("nombres")) cli.setNombres(clJson.get("nombres").getAsString());
 						if (clJson.has("apellidos")) cli.setApellidos(clJson.get("apellidos").getAsString());
-						if (clJson.has("telefono")) cli.setTelefonoCelular(clJson.get("telefono").getAsString());
+						if (clJson.has("telefono")) {
+							String telEnv = clJson.get("telefono").getAsString();
+							telEnv = telEnv != null ? telEnv.trim() : "";
+							cli.setTelefonoCelular(telEnv);
+							if (cli.getTelefono() == null || cli.getTelefono().trim().isEmpty()) {
+								cli.setTelefono(telEnv);
+							}
+						}
 						if (clJson.has("direccion")) cli.setDireccion(clJson.get("direccion").getAsString());
 						if (clJson.has("municipio")) cli.setMunicipio(clJson.get("municipio").getAsString());
 						if (clJson.has("zona")) cli.setZonaDireccion(clJson.get("zona").getAsString());
@@ -390,26 +398,73 @@ public class MotorFinalizarPedido extends HttpServlet {
 						if (clJson.has("politicadatos")) {
 							cli.setPoliticaDatos(clJson.get("politicadatos").getAsString());
 						}
-						if (cli.getIdcliente() > 0) {
+						int idMuniRes = (clJson.has("idmunicipio") && clJson.get("idmunicipio").getAsInt() > 0)
+								? clJson.get("idmunicipio").getAsInt()
+								: cli.getIdMunicipio();
+						if (idMuniRes <= 0 && cli.getMunicipio() != null && !cli.getMunicipio().trim().isEmpty()) {
+							try (PreparedStatement psMun = con.prepareStatement(
+									"SELECT idmunicipio FROM pizzaamericana.municipio WHERE LOWER(TRIM(nombre)) = LOWER(TRIM(?)) LIMIT 1")) {
+								psMun.setString(1, cli.getMunicipio().trim());
+								try (ResultSet rsMun = psMun.executeQuery()) {
+									if (rsMun.next()) {
+										idMuniRes = rsMun.getInt(1);
+									}
+								}
+							} catch (Exception ignored) {
+							}
+						}
+						if (idMuniRes <= 0) {
+							idMuniRes = 1;
+						}
+						cli.setIdMunicipio(idMuniRes);
+
+						// Si es cliente nuevo en Central (idCliente == 0) con datos reales, registrarlo en pizzaamericana.cliente
+						// para que el pedido no quede huerfano (idcliente = 0) al consultar o reenviar.
+						String telAct = cli.getTelefonoCelular() != null ? cli.getTelefonoCelular().trim() : "";
+						String nomAct = cli.getNombres() != null ? cli.getNombres().trim() : "";
+						boolean esClienteReal = (!telAct.isEmpty() && !"3000000000".equals(telAct))
+								|| (!nomAct.isEmpty() && !"Cliente Mostrador".equalsIgnoreCase(nomAct));
+						if (cli.getIdcliente() <= 0 && esClienteReal) {
+							if (cli.getNombres() == null) cli.setNombres("");
+							if (cli.getApellidos() == null) cli.setApellidos("");
+							if (cli.getNombreCompania() == null) cli.setNombreCompania("");
+							if (cli.getDireccion() == null) cli.setDireccion("");
+							if (cli.getZonaDireccion() == null) cli.setZonaDireccion("");
+							if (cli.getObservacion() == null) cli.setObservacion("");
+							if (cli.getTelefono() == null || cli.getTelefono().trim().isEmpty()) cli.setTelefono(telAct);
+							if (cli.getNumNomenclatura() == null) cli.setNumNomenclatura("");
+							if (cli.getNumNomenclatura2() == null) cli.setNumNomenclatura2("");
+							if (cli.getNum3() == null) cli.setNum3("");
+							if (cli.getEmail() == null) cli.setEmail("");
+							if (cli.getPoliticaDatos() == null || cli.getPoliticaDatos().trim().isEmpty()) cli.setPoliticaDatos("S");
+							int idCliNuevo = ClienteDAO.insertarCliente(cli);
+							if (idCliNuevo > 0) {
+								idCliente = idCliNuevo;
+								cli.setIdcliente(idCliNuevo);
+							}
+						} else if (cli.getIdcliente() > 0) {
 							try (PreparedStatement psUpdCli = con.prepareStatement(
-									"update pizzaamericana.cliente set politica_datos = ?, telefono_celular = ?, email = ?, "
+									"update pizzaamericana.cliente set politica_datos = ?, telefono_celular = ?, "
+									+ "telefono = COALESCE(NULLIF(telefono, ''), ?), email = ?, "
 									+ "direccion = COALESCE(NULLIF(?, ''), direccion), "
 									+ "latitud = CASE WHEN ? != 0 THEN ? ELSE latitud END, "
 									+ "longitud = CASE WHEN ? != 0 THEN ? ELSE longitud END, "
 									+ "zona = COALESCE(NULLIF(?, ''), zona), "
 									+ "observacion = COALESCE(NULLIF(?, ''), observacion) "
 									+ "where idcliente = ?")) {
+								String celUpd = cli.getTelefonoCelular() != null ? cli.getTelefonoCelular() : "";
 								psUpdCli.setString(1, cli.getPoliticaDatos() != null ? cli.getPoliticaDatos() : "S");
-								psUpdCli.setString(2, cli.getTelefonoCelular() != null ? cli.getTelefonoCelular() : "");
-								psUpdCli.setString(3, cli.getEmail() != null ? cli.getEmail() : "");
-								psUpdCli.setString(4, cli.getDireccion() != null ? cli.getDireccion() : "");
-								psUpdCli.setFloat(5, cli.getLatitud());
+								psUpdCli.setString(2, celUpd);
+								psUpdCli.setString(3, celUpd);
+								psUpdCli.setString(4, cli.getEmail() != null ? cli.getEmail() : "");
+								psUpdCli.setString(5, cli.getDireccion() != null ? cli.getDireccion() : "");
 								psUpdCli.setFloat(6, cli.getLatitud());
-								psUpdCli.setFloat(7, cli.getLontitud());
+								psUpdCli.setFloat(7, cli.getLatitud());
 								psUpdCli.setFloat(8, cli.getLontitud());
-								psUpdCli.setString(9, cli.getZonaDireccion() != null ? cli.getZonaDireccion() : "");
-								psUpdCli.setString(10, cli.getObservacion() != null ? cli.getObservacion() : "");
-								psUpdCli.setInt(11, cli.getIdcliente());
+								psUpdCli.setFloat(9, cli.getLontitud());
+								psUpdCli.setString(10, cli.getZonaDireccion() != null ? cli.getZonaDireccion() : "");
+								psUpdCli.setString(11, cli.getObservacion() != null ? cli.getObservacion() : "");
+								psUpdCli.setInt(12, cli.getIdcliente());
 								psUpdCli.executeUpdate();
 							} catch (Exception exUpdCli) {
 								// Ignorado si falla el update puntual

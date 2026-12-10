@@ -339,7 +339,7 @@ public class MotorPedidoV1 implements MotorPedido {
 			MotorResultado.Linea sobre = lineaDeProducto.get(m.sobreProducto);
 			int refSobre = sobre != null ? sobre.ref : maestra.ref;
 			double precioMod = mp.precio("precio1");
-			if ("SIN".equalsIgnoreCase(m.tipo) || m.precio == 0.0 || (m.tipo != null && m.tipo.startsWith("ARMA"))) {
+			if ("SIN".equalsIgnoreCase(m.tipo) || m.precio == 0.0) {
 				precioMod = 0.0;
 			} else if (m.precio > 0.0) {
 				precioMod = m.precio;

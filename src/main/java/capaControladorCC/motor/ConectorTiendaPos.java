@@ -421,9 +421,16 @@ public class ConectorTiendaPos {
 		mapCliente.put("nombrecompania",
 				cliente != null && cliente.getNombreCompania() != null ? cliente.getNombreCompania() : "");
 		mapCliente.put("direccion", cliente != null && cliente.getDireccion() != null ? cliente.getDireccion() : "");
-		mapCliente.put("telefono", cliente != null && cliente.getTelefono() != null ? cliente.getTelefono() : "");
-		mapCliente.put("telefonocelular",
-				cliente != null && cliente.getTelefonoCelular() != null ? cliente.getTelefonoCelular() : "");
+		String telFijo = cliente != null && cliente.getTelefono() != null ? cliente.getTelefono().trim() : "";
+		String telCel = cliente != null && cliente.getTelefonoCelular() != null ? cliente.getTelefonoCelular().trim() : "";
+		if (telFijo.isEmpty() && !telCel.isEmpty()) {
+			telFijo = telCel;
+		}
+		if (telCel.isEmpty() && !telFijo.isEmpty()) {
+			telCel = telFijo;
+		}
+		mapCliente.put("telefono", telFijo);
+		mapCliente.put("telefonocelular", telCel);
 		mapCliente.put("email", cliente != null && cliente.getEmail() != null ? cliente.getEmail() : "");
 		mapCliente.put("municipio", cliente != null && cliente.getMunicipio() != null ? cliente.getMunicipio() : "");
 		mapCliente.put("idmunicipio", cliente != null ? cliente.getIdMunicipio() : 0);

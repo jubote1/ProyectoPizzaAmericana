@@ -399,10 +399,13 @@ public class ClienteDAO {
 		Connection con1 = con.obtenerConexionBDPrincipal();
 		try
 		{
-			Statement stm = con1.createStatement();
-			String consulta = "select a.idcliente, b.nombre nombreTienda, a.idtienda, a.nombre, a.apellido, a.nombrecompania, a.direccion, a.zona, a.observacion, a.telefono, c.nombre nombremunicipio, a.latitud, a.longitud, a.distancia_tienda, a.memcode, a.idnomenclatura, a.num_nomencla1, a.num_nomencla2, a.num3, d.nomenclatura, a.activo, a.telefono_celular, a.email, a.politica_datos from cliente a left outer join tienda b on a.idtienda = b.idtienda left outer join municipio c on a.idmunicipio = c.idmunicipio left outer join nomenclatura_direccion d on a.idnomenclatura = d.idnomenclatura where a.telefono = '" + tel +"'";
+			String consulta = "select a.idcliente, b.nombre nombreTienda, a.idtienda, a.nombre, a.apellido, a.nombrecompania, a.direccion, a.zona, a.observacion, a.telefono, c.nombre nombremunicipio, a.latitud, a.longitud, a.distancia_tienda, a.memcode, a.idnomenclatura, a.num_nomencla1, a.num_nomencla2, a.num3, d.nomenclatura, a.activo, a.telefono_celular, a.email, a.politica_datos from cliente a left outer join tienda b on a.idtienda = b.idtienda left outer join municipio c on a.idmunicipio = c.idmunicipio left outer join nomenclatura_direccion d on a.idnomenclatura = d.idnomenclatura where (a.telefono = ? or a.telefono_celular = ?)";
 			logger.info(consulta);
-			ResultSet rs = stm.executeQuery(consulta);
+			PreparedStatement pst = con1.prepareStatement(consulta);
+			String telTrim = tel == null ? "" : tel.trim();
+			pst.setString(1, telTrim);
+			pst.setString(2, telTrim);
+			ResultSet rs = pst.executeQuery();
 			int idcliente;
 			String nombreTienda;
 			String nombreCliente;
@@ -460,7 +463,7 @@ public class ClienteDAO {
 				clientes.add(clien);
 			}
 			rs.close();
-			stm.close();
+			pst.close();
 			con1.close();
 		}catch (Exception e){
 			logger.error(e.toString());
