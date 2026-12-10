@@ -584,6 +584,10 @@ $(document).ready(function () {
         guardarProductoDesdeModal();
     });
 
+    $("#btnAgregarTodosCondimentos").on("click", function () {
+        agregarTodosLosCondimentosRapido();
+    });
+
     // Eventos de Reinicio de Pedido con Autenticación
     $("#btnReiniciarPedidoPOS, .btn-trigger-reiniciar-pedido").on("click", function () {
         solicitarReinicioPedidoPOS();
@@ -2272,7 +2276,7 @@ function guardarProductoDesdeModal() {
                     idproducto: parseInt($(this).attr("data-id")),
                     cantidad: 1.0,
                     sobreProducto: idSaborEntera,
-                    precio: 0.0
+                    precio: -1
                 });
             });
         }
@@ -2292,7 +2296,7 @@ function guardarProductoDesdeModal() {
                     idproducto: parseInt($(this).attr("data-id")),
                     cantidad: 0.5,
                     sobreProducto: idSaborM1,
-                    precio: 0.0
+                    precio: -1
                 });
             });
         }
@@ -2311,7 +2315,7 @@ function guardarProductoDesdeModal() {
                     idproducto: parseInt($(this).attr("data-id")),
                     cantidad: 0.5,
                     sobreProducto: idSaborM2,
-                    precio: 0.0
+                    precio: -1
                 });
             });
         }
@@ -2361,6 +2365,39 @@ function guardarProductoDesdeModal() {
     $("#modalProductoConfig").modal("hide");
     productoEnEdicion = null;
 
+    cotizarEnVivo();
+}
+
+function agregarTodosLosCondimentosRapido() {
+    if (!clienteUbicado) {
+        alert("¡Atención! Es obligatorio ingresar los datos del cliente y ubicar su dirección en el mapa antes de tomar el pedido.");
+        abrirModalMapa();
+        return;
+    }
+
+    var idCond = 554;
+    if (catalogoMenu && catalogoMenu.multimenus) {
+        for (var i = 0; i < catalogoMenu.multimenus.length; i++) {
+            var items = catalogoMenu.multimenus[i].items || [];
+            for (var j = 0; j < items.length; j++) {
+                var desc = (items[j].descripcion || "").toLowerCase();
+                if (desc.indexOf("todos los condimentos") !== -1) {
+                    idCond = items[j].idproducto;
+                    break;
+                }
+            }
+        }
+    }
+
+    draftLineas.push({
+        idproducto: idCond,
+        cantidad: 1,
+        selecciones: [],
+        modificadores: [],
+        observacion: "",
+        esEmpleado: false,
+        precioPuntos: 0
+    });
     cotizarEnVivo();
 }
 
@@ -3508,6 +3545,7 @@ function ejecutarDespachoTiendaDefinitivo() {
             telefono: clienteActual.telefono,
             direccion: clienteActual.direccion,
             municipio: clienteActual.municipio,
+            idmunicipio: clienteActual.idmunicipio || 1,
             zona: clienteActual.zona,
             observacion: clienteActual.observacion || "",
             latitud: clienteActual.latitud,
