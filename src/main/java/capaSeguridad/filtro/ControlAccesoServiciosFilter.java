@@ -185,6 +185,13 @@ public class ControlAccesoServiciosFilter implements Filter {
 		if (codigo == null) {
 			return null;
 		}
+		//Una credencial de app valida basta: estas apps no tienen sesion de navegador ni
+		//llaman desde la red interna. Vale el token de /AppLogin (domiciliarios) y el de
+		//Firebase (operaciones). Se pregunta solo aqui, cuando la peticion iba a quedar
+		//marcada, para no consultar por cada llamada con Authorization de otra integracion.
+		if (capaSeguridad.TokenApp.hayCredencialDeApp(req)) {
+			return null;
+		}
 		return new Veredicto(codigo, clase, enforceGlobal && regla.enforce, http);
 	}
 

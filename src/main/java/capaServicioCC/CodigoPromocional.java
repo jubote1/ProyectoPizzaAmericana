@@ -10,6 +10,7 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
 import capaControladorCC.CodigoPromoCtrl;
+import capaDAOCC.AcumulacionPromoDAO;
 import utilidadesCC.LimitadorIntentos;
 
 /**
@@ -20,7 +21,9 @@ import utilidadesCC.LimitadorIntentos;
  * Tipo: Modifica datos.  Acceso: Exige token de tienda.
  * Recibe (query/form): accion (string), idtienda (string), codigo (string), usuario (string),
  * total (string), esdomicilio (string), token (string), idpedido (string), descuento (string),
- * origen (string).
+ * origen (string), productos y productosmarcados (ids separados por coma).
+ * Acciones: reservar, confirmar, liberar y acumulacion (revision final: el codigo se puede
+ * combinar con lo que lleva el pedido?).
  * Devuelve: application/json; charset=UTF-8; claves: codigo, descuentopesos, fechacaducidad,
  * idoferta, idofertacliente, mensaje, nombreoferta, redparcial, respuesta, saldoposterior,
  * tipooferta, token.
@@ -65,7 +68,23 @@ public class CodigoPromocional extends HttpServlet {
 					texto(request.getParameter("usuario")), decimal(request.getParameter("total")),
 					"S".equalsIgnoreCase(texto(request.getParameter("esdomicilio"))),
 					texto(request.getParameter("token")),
-					texto(request.getParameter("canal")));
+					texto(request.getParameter("canal")),
+					//El POS viejo no manda productos: entonces no se revisa la combinacion.
+					AcumulacionPromoDAO.pedido(request.getParameter("productos"),
+							request.getParameter("productosmarcados"), null));
+			if (respuesta.contains("\"respuesta\":\"NOK\"")) {
+				LimitadorIntentos.registrarFallo(origen);
+			}
+			out.write(respuesta);
+
+		} else if ("acumulacion".equals(accion)) {
+			if (LimitadorIntentos.bloqueado(origen)) {
+				out.write(CodigoPromoCtrl.bloqueado());
+				return;
+			}
+			final String respuesta = CodigoPromoCtrl.revisarAcumulacion(texto(request.getParameter("codigo")),
+					AcumulacionPromoDAO.pedido(request.getParameter("productos"),
+							request.getParameter("productosmarcados"), null));
 			if (respuesta.contains("\"respuesta\":\"NOK\"")) {
 				LimitadorIntentos.registrarFallo(origen);
 			}
