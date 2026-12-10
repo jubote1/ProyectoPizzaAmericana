@@ -17,8 +17,14 @@ $(document).ready(function() {
 	//Definimos el datatable en el cual recibiremos la información de los estados pedido de la tineda
 	//Definimos los colores de la fila de acuerdo al valor del campo estatus.
     dtestadopedido = $('#grid-pedidostienda').DataTable( {
+    		"iDisplayLength": 25,
+    		"aaSorting": [],
+    		"oLanguage": {
+    			"sSearch": "Buscar (nombre, teléfono, dirección, tienda):"
+    		},
     		"aoColumns": [
-    		{ "mData": "domiciliario" },
+    		{ "mData": "tienda", "sDefaultContent": "" },
+    		{ "mData": "domiciliario", "sDefaultContent": "" },
             {
                 "mData": "estatus",
                 // Un pedido que se lleva Rappi Cargo sale sin domiciliario y queda en
@@ -112,66 +118,126 @@ function validarVigenciaLogueo()
 	}
 		    		
 }
-// Función que consume el servicio para obtener las tiendas y adicionalmente se encarga de pintarlas en un select html.
+// Función que consume el servicio para obtener las tiendas funcionales y llenar el select,
+// incluyendo la opción consolidada para consultar todas las tiendas activas a la vez.
 function getListaTiendas(){
-	$.getJSON(server + 'GetTiendas', function(data){
+	$.getJSON(server + 'GetTiendasFuncionales', function(data){
 		tiendas = data;
-		var str = '';
-		for(var i = 0; i < data.length;i++){
-			var cadaTienda  = data[i];
-			str +='<option value="'+ cadaTienda.nombre +'" id ="'+ cadaTienda.id +'">' + cadaTienda.nombre +'</option>';
+		var str = '<option value="TODAS" id="0" selected>-- TODAS LAS TIENDAS --</option>';
+		for(var i = 0; i < data.length; i++){
+			var cadaTienda = data[i];
+			if (parseInt(cadaTienda.id, 10) === 12) {
+				continue;
+			}
+			str += '<option value="' + cadaTienda.nombre + '" id="' + cadaTienda.id + '">' + cadaTienda.nombre + '</option>';
 		}
 		$('#selectTiendas').html(str);
 	});
 }
 
+function escapeHtml(texto) {
+	if (texto === null || texto === undefined) return '';
+	return String(texto)
+		.replace(/&/g, '&amp;')
+		.replace(/</g, '&lt;')
+		.replace(/>/g, '&gt;');
+}
 
+function setEstadoConsulta(loading, tipoAlerta, mensaje) {
+	var $btn = $('#btnConsultarEstados');
+	var $estado = $('#estadoConsultaTiendas');
+	if (loading) {
+		$btn.prop('disabled', true).val('Consultando...');
+	} else {
+		$btn.prop('disabled', false).val('Estados Pedidos Tienda');
+	}
+	if (!mensaje) {
+		$estado.html('');
+	} else {
+		$estado.html('<div class="alert alert-' + tipoAlerta + '" style="margin-bottom:0;padding:8px 12px;">' + mensaje + '</div>');
+	}
+}
 
-
-//Método para consultar los estados de pedidos de las tiendas, toma la tienda seleccionada
-//Consume un servicio para obtener la url de la tienda y el dsn de la tienda, posteriormente invoca el servicio en el sistema
-// de la tienda y se encarga del resultado recibido en formato json, formatearlo en un datatable para su presentación.
+// Método para consultar los estados de pedidos: si selecciona Todas (id=0) consulta en paralelo
+// desde el servidor central; si selecciona una tienda puntual consulta esa tienda.
 function consultarEstadosPedido() 
 {
-
-	var tienda= $('#selectTiendas option:selected').attr('id');
+	var $sel = $('#selectTiendas option:selected');
+	var tienda = $sel.attr('id');
+	var nombreTienda = $sel.val();
 	if (tienda == '' || tienda == null)
 	{
-
-		alert ('La tienda no puede estar vacía');
+		alert('La tienda no puede estar vacía');
 		return;
 	}
-	//
-	// Si pasa a este punto es porque paso las validaciones
-	if ( $.fn.dataTable.isDataTable( '#grid-pedidostienda' ) ) {
-    		table = $('#grid-pedidostienda').DataTable();
-    }
-    var dsnodbc;
-    var pos;
-    // servicio para obtener info tienda
-    
-    $.ajax({ 
-	    				url: server + 'ObtenerUrlTienda?idtienda=' + tienda, 
-	    				dataType: 'json', 
-	    				async: false, 
-	    				success: function(data2){ 
-	    					console.log(data2);
-							urlTienda = data2[0].urltienda;
-	                		dsnodbc = data2[0].dsnodbc;
-	                		pos = data2[0].pos;
-								
-						} 
-						});
-    //
-	$.getJSON(urlTienda + 'ConsultarEstadosPedidoTienda?dsnodbc=' + dsnodbc + "&pos=" + pos , function(data1){
-	                		
-	                		console.log(data1);
-	                		table.clear().draw();
-							for(var i = 0; i < data1.length;i++){
-								table.row.add(data1[i]).draw();
-							}
-							
-					});
 
+	var table = $('#grid-pedidostienda').DataTable();
 
+	if (String(tienda) === '0') {
+		setEstadoConsulta(true, 'info', 'Consultando todas las tiendas activas en paralelo...');
+		$.ajax({
+			url: server + 'ConsultarEstadosPedidoTienda?idtienda=0',
+			dataType: 'json',
+			timeout: 15000,
+			success: function(resp) {
+				var pedidos = (resp && $.isArray(resp.pedidos)) ? resp.pedidos : [];
+				table.clear().rows.add(pedidos).draw();
+
+				var ok = resp && resp.tiendas_ok != null ? resp.tiendas_ok : 0;
+				var total = resp && resp.tiendas_total != null ? resp.tiendas_total : 0;
+				var errores = (resp && $.isArray(resp.tiendas_error)) ? resp.tiendas_error : [];
+
+				if (errores.length > 0) {
+					setEstadoConsulta(false, 'warning',
+						'Consultadas <strong>' + ok + ' de ' + total + '</strong> tiendas (' + pedidos.length + ' pedidos). Sin respuesta: <strong>' + escapeHtml(errores.join(', ')) + '</strong>.');
+				} else {
+					setEstadoConsulta(false, 'info',
+						'Consultadas <strong>' + ok + ' de ' + total + '</strong> tiendas activas &mdash; <strong>' + pedidos.length + '</strong> pedidos encontrados.');
+				}
+			},
+			error: function() {
+				setEstadoConsulta(false, 'danger', 'Error consultando las tiendas en paralelo. Intente nuevamente.');
+			}
+		});
+		return;
+	}
+
+	setEstadoConsulta(true, 'info', 'Consultando ' + escapeHtml(nombreTienda) + '...');
+	$.ajax({
+		url: server + 'ObtenerUrlTienda?idtienda=' + tienda,
+		dataType: 'json',
+		timeout: 8000,
+		success: function(data2) {
+			if (!data2 || !data2.length) {
+				setEstadoConsulta(false, 'danger', 'No se encontró configuración para la tienda seleccionada.');
+				return;
+			}
+			urlTienda = data2[0].urltienda;
+			var dsnodbc = data2[0].dsnodbc;
+			var pos = data2[0].pos;
+
+			$.ajax({
+				url: urlTienda + 'ConsultarEstadosPedidoTienda?dsnodbc=' + encodeURIComponent(dsnodbc) + '&pos=' + pos,
+				dataType: 'json',
+				timeout: 10000,
+				success: function(data1) {
+					var filas = $.isArray(data1) ? data1 : [];
+					for (var i = 0; i < filas.length; i++) {
+						if (!filas[i].tienda) {
+							filas[i].tienda = nombreTienda;
+						}
+					}
+					table.clear().rows.add(filas).draw();
+					setEstadoConsulta(false, 'info',
+						'<strong>' + escapeHtml(nombreTienda) + '</strong>: <strong>' + filas.length + '</strong> pedidos encontrados.');
+				},
+				error: function() {
+					setEstadoConsulta(false, 'danger', 'No fue posible conectar con la tienda <strong>' + escapeHtml(nombreTienda) + '</strong>.');
+				}
+			});
+		},
+		error: function() {
+			setEstadoConsulta(false, 'danger', 'Error consultando la URL de la tienda seleccionada.');
+		}
+	});
 }
