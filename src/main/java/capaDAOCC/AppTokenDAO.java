@@ -3,6 +3,9 @@ package capaDAOCC;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.util.ArrayList;
+
+import org.json.simple.JSONObject;
 
 import org.apache.log4j.Logger;
 
@@ -223,5 +226,135 @@ public class AppTokenDAO {
 			}
 		}
 		return (empleado);
+	}
+
+	/**
+	 * Los tokens para la pantalla de administracion.
+	 *
+	 * @param soloVivos true = solo los que sirven ahora mismo; false = tambien los
+	 *                  vencidos y revocados de los ultimos siete dias.
+	 *
+	 * NUNCA sale el token ni su huella: con la huella no se puede entrar, pero tampoco
+	 * hace falta verla, y lo que no se muestra no se filtra.
+	 */
+	public static ArrayList<JSONObject> listar(final boolean soloVivos) {
+		final ArrayList<JSONObject> filas = new ArrayList<JSONObject>();
+		final ConexionBaseDatos con = new ConexionBaseDatos();
+		final Connection con1 = con.obtenerConexionBDPrincipal();
+		try {
+			final StringBuilder consulta = new StringBuilder();
+			consulta.append("select t.idtoken, t.aplicacion, t.idempleado, t.idtienda, t.nombre, ");
+			consulta.append("t.administrador, t.emitido, t.vence, t.ultimo_uso, t.usos, t.revocado, ");
+			consulta.append("t.revocado_por, t.ip_emision, t.version_app, ");
+			consulta.append("case when t.revocado = 'S' then 'REVOCADO' ");
+			consulta.append("     when t.vence <= now() then 'VENCIDO' else 'VIVO' end as estado, ");
+			consulta.append("coalesce(ti.nombre, '') as tienda ");
+			consulta.append("from app_token t left join tienda ti on ti.idtienda = t.idtienda ");
+			if (soloVivos) {
+				consulta.append("where t.revocado = 'N' and t.vence > now() ");
+			} else {
+				consulta.append("where t.emitido > date_sub(now(), interval 7 day) ");
+			}
+			consulta.append("order by (t.revocado = 'N' and t.vence > now()) desc, t.emitido desc limit 500");
+			final PreparedStatement ps = con1.prepareStatement(consulta.toString());
+			final ResultSet rs = ps.executeQuery();
+			while (rs.next()) {
+				final JSONObject fila = new JSONObject();
+				fila.put("idtoken", Integer.valueOf(rs.getInt("idtoken")));
+				fila.put("aplicacion", rs.getString("aplicacion"));
+				fila.put("idempleado", Integer.valueOf(rs.getInt("idempleado")));
+				fila.put("idtienda", Integer.valueOf(rs.getInt("idtienda")));
+				fila.put("tienda", rs.getString("tienda"));
+				fila.put("nombre", rs.getString("nombre"));
+				fila.put("administrador", rs.getString("administrador"));
+				fila.put("emitido", texto(rs.getTimestamp("emitido")));
+				fila.put("vence", texto(rs.getTimestamp("vence")));
+				fila.put("ultimo_uso", texto(rs.getTimestamp("ultimo_uso")));
+				fila.put("usos", Integer.valueOf(rs.getInt("usos")));
+				fila.put("estado", rs.getString("estado"));
+				fila.put("revocado_por", rs.getString("revocado_por") == null ? "" : rs.getString("revocado_por"));
+				fila.put("ip", rs.getString("ip_emision"));
+				fila.put("version", rs.getString("version_app"));
+				filas.add(fila);
+			}
+			rs.close();
+			ps.close();
+		} catch (final Exception e) {
+			//Si la tabla no existe todavia, la pantalla muestra la lista vacia.
+		} finally {
+			try {
+				con1.close();
+			} catch (final Exception e) {
+			}
+		}
+		return (filas);
+	}
+
+	/**
+	 * Saca UN token: el del telefono que se perdio. Devuelve true si quedo revocado.
+	 * Un token ya revocado o vencido no se vuelve a tocar.
+	 */
+	public static boolean revocarToken(final int idToken, final String quien) {
+		final ConexionBaseDatos con = new ConexionBaseDatos();
+		final Connection con1 = con.obtenerConexionBDPrincipal();
+		boolean hecho = false;
+		try {
+			final PreparedStatement ps = con1.prepareStatement("update app_token set revocado = 'S', "
+					+ "revocado_por = ?, revocado_el = now() where idtoken = ? and revocado = 'N'");
+			ps.setString(1, quien == null ? "" : quien);
+			ps.setInt(2, idToken);
+			hecho = ps.executeUpdate() > 0;
+			ps.close();
+		} catch (final Exception e) {
+			hecho = false;
+		} finally {
+			try {
+				con1.close();
+			} catch (final Exception e) {
+			}
+		}
+		return (hecho);
+	}
+
+	/** Cuantos tokens vivos hay, por aplicacion. Para el encabezado de la pantalla. */
+	public static JSONObject resumen() {
+		final JSONObject resumen = new JSONObject();
+		resumen.put("vivos", Integer.valueOf(0));
+		resumen.put("domiciliarios", Integer.valueOf(0));
+		resumen.put("operaciones", Integer.valueOf(0));
+		final ConexionBaseDatos con = new ConexionBaseDatos();
+		final Connection con1 = con.obtenerConexionBDPrincipal();
+		try {
+			final PreparedStatement ps = con1.prepareStatement("select aplicacion, count(*) n "
+					+ "from app_token where revocado = 'N' and vence > now() group by aplicacion");
+			final ResultSet rs = ps.executeQuery();
+			int total = 0;
+			while (rs.next()) {
+				final int n = rs.getInt("n");
+				total += n;
+				if ("OPERACIONES".equalsIgnoreCase(rs.getString("aplicacion"))) {
+					resumen.put("operaciones", Integer.valueOf(n));
+				} else {
+					resumen.put("domiciliarios", Integer.valueOf(n));
+				}
+			}
+			resumen.put("vivos", Integer.valueOf(total));
+			rs.close();
+			ps.close();
+		} catch (final Exception e) {
+		} finally {
+			try {
+				con1.close();
+			} catch (final Exception e) {
+			}
+		}
+		return (resumen);
+	}
+
+	private static String texto(final java.sql.Timestamp fecha) {
+		if (fecha == null) {
+			return ("");
+		}
+		return (new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm").format(fecha));
 	}
 }

@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="es">
+	<head>
+		<title>SESIONES DE LAS APPS</title>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<link href="css/bootstrap.min.css" rel="stylesheet" type="text/css" />
+		<link href="css/marca.css" rel="stylesheet" type="text/css" />
+		<script type="text/javascript" src="js/jquery-1.11.0.min.js"></script>
+		<style type="text/css">
+			:root { --azul:#102F6F; --rojo:#E42528; --amarillo:#FDC806; --verde:#0b8a4a; --ambar:#d98c00; --gris:#6C7482; --borde:#DEE2E6; --fondo:#f4f6fb; }
+			body { background:#fff; }
+			.tk-sub { color:var(--gris); margin:-4px 0 14px 0; font-size:14px; max-width:900px; }
+			.tk-tarjetas { display:flex; flex-wrap:wrap; gap:12px; margin-bottom:16px; }
+			.tk-tarjeta { flex:0 1 190px; background:var(--fondo); border-radius:12px; padding:12px 16px; }
+			.tk-tarjeta .k { font-size:11px; letter-spacing:1.2px; font-weight:700; color:var(--gris); text-transform:uppercase; }
+			.tk-tarjeta .v { font-size:30px; font-weight:800; color:var(--azul); line-height:1.15; }
+			.tk-tarjeta .p { font-size:12px; color:var(--gris); }
+
+			.tk-barra { background:var(--fondo); border-radius:10px; padding:12px 16px; margin-bottom:14px; display:flex; align-items:center; gap:18px; flex-wrap:wrap; }
+			.tk-barra label { font-size:13px; color:var(--azul); font-weight:600; margin:0; cursor:pointer; }
+			.tk-barra .nota { font-size:12.5px; color:var(--gris); }
+
+			.tk-tabla { width:100%; border-collapse:collapse; font-size:13px; }
+			.tk-tabla th { background:var(--azul); color:#fff; padding:7px 8px; text-align:left; font-size:12px; position:sticky; top:0; z-index:2; }
+			.tk-tabla td { padding:6px 8px; border-bottom:1px solid var(--borde); }
+			.tk-tabla tbody tr:hover { background:#eef3ff; }
+			.tk-scroll { max-height:560px; overflow:auto; border:1px solid var(--borde); border-radius:10px; }
+			.num { text-align:right; white-space:nowrap; }
+			.cen { text-align:center; }
+			.nowrap { white-space:nowrap; }
+
+			.etq { display:inline-block; padding:1px 8px; border-radius:10px; font-size:11px; font-weight:700; white-space:nowrap; }
+			.etq-vivo { background:#e2f4ea; color:#0b6b3c; }
+			.etq-vencido { background:#e6e9ef; color:#41495A; }
+			.etq-revocado { background:#ffd9d9; color:#9e1b1b; }
+			.etq-dom { background:#e0ecff; color:#102F6F; }
+			.etq-ope { background:#fff1cc; color:#8a6100; }
+
+			.tk-vacio { color:var(--gris); font-size:13px; padding:26px; text-align:center; }
+			.tk-aviso { background:#fff6e0; box-shadow:inset 0 0 0 2px var(--amarillo); border-radius:10px; padding:11px 16px; font-size:13px; color:#6b5200; margin-bottom:14px; }
+			.tk-btn-rev { font-size:11.5px; padding:2px 10px; }
+			.tk-msj { font-size:13px; margin-left:4px; }
+			.tk-msj.ok { color:var(--verde); }
+			.tk-msj.mal { color:var(--rojo); }
+		</style>
+	</head>
+	<body>
+		<div id="cargarMenu"></div>
+
+		<script type="text/javascript">
+			//El servidor sale de la URL con la que se abrio la pagina.
+			var loc = window.location;
+			var pathName = loc.pathname.substring(0, loc.pathname.lastIndexOf('/') + 1);
+			var server = loc.href.substring(0, loc.href.length - ((loc.pathname + loc.search + loc.hash).length - pathName.length));
+			var respuesta = '';
+			var usuario = '';
+			var roles = [];
+			$.ajax({
+				url: server + 'ValidarUsuarioAplicacion',
+				dataType: 'json',
+				type: 'post',
+				async: false,
+				success: function (data) {
+					respuesta = data[0].respuesta;
+					usuario = data[0].nombreusuario;
+					roles = data[0].roles || [];
+				}
+			});
+			if (respuesta === 'OK' && roles.indexOf('Administrador de Tienda') !== -1) {
+				$('#cargarMenu').load('MenuDinamico.html', function () { $('#cargarMenu').find('#usuariologin').html(usuario); });
+			} else {
+				switch (respuesta) {
+					case 'OK':
+						$('#cargarMenu').load('Menu.html', function () { $('#cargarMenu').find('#usuariologin').html(usuario); });
+						break;
+					case 'OKA':
+						$('#cargarMenu').load('MenuAdm.html', function () { $('#cargarMenu').find('#usuariologin').html(usuario); });
+						break;
+					case 'OKP':
+						$('#cargarMenu').load('MenuPQRS.html', function () { $('#cargarMenu').find('#usuariologin').html(usuario); });
+						break;
+					default:
+						location.href = server + 'Index.html';
+						break;
+				}
+			}
+		</script>
+
+		<div class="container-fluid" style="padding:18px 22px;">
+
+			<h3 style="color:var(--azul); font-weight:800; margin-bottom:2px;">Sesiones de las apps</h3>
+			<div class="tk-sub">
+				Quién está dentro de la app de domiciliarios en este momento, y desde qué teléfono.
+				Revocar una sesión saca a esa persona: es lo que hay que hacer cuando alguien se va
+				de la empresa o pierde el celular. Vuelve a entrar solo si conoce la clave.
+			</div>
+
+			<div class="tk-aviso">
+				Mientras las apps estén migrando, revocar una sesión <b>no deja a nadie sin trabajar</b>:
+				la versión vieja de la app no usa sesión y sigue respondiendo igual. Eso se acaba
+				cuando se cierre cada servicio, y ahí sí revocar deja a la persona por fuera.
+			</div>
+
+			<div class="tk-tarjetas">
+				<div class="tk-tarjeta">
+					<div class="k">Sesiones activas</div>
+					<div class="v" id="tkVivos">—</div>
+					<div class="p">ahora mismo</div>
+				</div>
+				<div class="tk-tarjeta">
+					<div class="k">Domiciliarios</div>
+					<div class="v" id="tkDom">—</div>
+					<div class="p">entraron por la app</div>
+				</div>
+				<div class="tk-tarjeta">
+					<div class="k">Operaciones</div>
+					<div class="v" id="tkOpe">—</div>
+					<div class="p">esa app usa Firebase</div>
+				</div>
+			</div>
+
+			<div class="tk-barra">
+				<label><input type="checkbox" id="tkHistorico" /> Mostrar también las vencidas y revocadas de los últimos 7 días</label>
+				<button class="btn btn-default btn-sm" id="tkRefrescar">Actualizar</button>
+				<span class="nota" id="tkEstado"></span>
+			</div>
+
+			<div class="tk-scroll">
+				<table class="tk-tabla">
+					<thead>
+						<tr>
+							<th>Estado</th>
+							<th>App</th>
+							<th>Persona</th>
+							<th>Tienda</th>
+							<th>Entró</th>
+							<th>Vence</th>
+							<th>Última llamada</th>
+							<th class="num">Llamadas</th>
+							<th>Versión</th>
+							<th>IP</th>
+							<th></th>
+						</tr>
+					</thead>
+					<tbody id="tkCuerpo">
+						<tr><td colspan="11" class="tk-vacio">Cargando…</td></tr>
+					</tbody>
+				</table>
+			</div>
+
+		</div>
+		<script src="js/tokensApp.js?v=20261209a" type="text/javascript"></script>
+	</body>
+</html>
