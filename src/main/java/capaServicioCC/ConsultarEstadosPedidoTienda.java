@@ -9,15 +9,18 @@ import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
+import capaControladorCC.EstadosPedidosTodasCtrl;
 import capaControladorCC.PedidoCtrl;
 
 /**
- * Servicio de consulta de Tiendas y operacion: invoca PedidoCtrl.consultarEstadosPedidoTienda.
+ * Servicio de consulta de Tiendas y operacion: invoca PedidoCtrl.consultarEstadosPedidoTienda
+ * para una tienda puntual (idtienda > 0) o EstadosPedidosTodasCtrl.consultarTodas() cuando
+ * idtienda = 0 (consolida todas las tiendas funcionales en paralelo).
  *
  * Ruta: /ProyectoPizzaAmericana/ConsultarEstadosPedidoTienda   Metodos: GET, POST (doPost delega en doGet).
  * Tipo: Consulta.  Acceso: Sin validacion propia.
- * Recibe (query/form): idtienda (integer).
- * Devuelve: texto; claves: resultado, tipo_error.
+ * Recibe (query/form): idtienda (integer; 0 = todas las tiendas funcionales).
+ * Devuelve: application/json; para idtienda = 0 devuelve objeto {pedidos, tiendas_ok, tiendas_total, tiendas_error}.
  * Lee: tienda.
  *
  * Documentacion detallada: "Catalogo de servicios del central" (carpeta INVENTARIO SERVICIOS), ficha ConsultarEstadosPedidoTienda.
@@ -37,14 +40,15 @@ public class ConsultarEstadosPedidoTienda extends HttpServlet {
 
 	/**
 	 * @see HttpServlet#doGet(HttpServletRequest request, HttpServletResponse response)
-	 * El servicio recibe como parámetro el idpedido, el idformapgo, el idcliente asociado al pedido, un marcador que nos
-	 * indica si el cliente fue insertado o por el contrario actualizado, valor de la forma pago del cliente, con los datos
-	 * anteriores se invocará el método de la capa controlador pedido FinalizarPedido.
+	 * El servicio recibe como parámetro el idtienda (0 para todas las tiendas funcionales en paralelo)
+	 * y retorna el JSON con los pedidos de la(s) tienda(s).
 	 */
 	protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
 		// TODO Auto-generated method stub
 		response.addHeader("Access-Control-Allow-Origin", "*");
-		int idTienda =  0;
+		response.setContentType("application/json");
+		response.setCharacterEncoding("UTF-8");
+		int idTienda = 0;
 		try
 		{
 			idTienda = Integer.parseInt(request.getParameter("idtienda"));
@@ -52,8 +56,13 @@ public class ConsultarEstadosPedidoTienda extends HttpServlet {
 		{
 			idTienda = 0;
 		}
-		PedidoCtrl PedidoCtrl = new PedidoCtrl();
-        String respuesta = PedidoCtrl.consultarEstadosPedidoTienda(idTienda);
+		String respuesta;
+		if (idTienda <= 0) {
+			respuesta = EstadosPedidosTodasCtrl.consultarTodas();
+		} else {
+			PedidoCtrl PedidoCtrl = new PedidoCtrl();
+			respuesta = PedidoCtrl.consultarEstadosPedidoTienda(idTienda);
+		}
         PrintWriter out = response.getWriter();
 		out.write(respuesta);
 	}
