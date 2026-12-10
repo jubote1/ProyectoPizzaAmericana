@@ -201,6 +201,7 @@ var clienteActual = {
 $(document).ready(function () {
     verificarRolUsuario();
     cargarTiendas();
+    cargarMunicipiosParametricos();
     cargarMenuPOS();
     consultarTiempoTienda();
     cargarCatalogoMarcaciones();
@@ -735,7 +736,7 @@ function seleccionarClienteDeTabla(cli) {
     $("#cliApellidos").val(clienteActual.apellidos);
     $("#cliDireccion").val(clienteActual.direccion);
     $("#cliZona").val(clienteActual.zona);
-    $("#cliMunicipio").val(clienteActual.municipio);
+    asignarMunicipioSelect("#cliMunicipio", clienteActual.municipio);
     $("#cliEmail").val(clienteActual.email);
     $("#cliObservacion").val(clienteActual.observacion);
     $("#telcelular").val(clienteActual.telefono);
@@ -883,13 +884,70 @@ function actualizarEstadoUbicacionUI() {
     }
 }
 
+function cargarMunicipiosParametricos() {
+    $.getJSON("CRUDMunicipio?idoperacion=5", function (data) {
+        if (!Array.isArray(data) || data.length === 0) return;
+        var selPrincipal = $("#cliMunicipio").val() || (clienteActual ? clienteActual.municipio : "Medellin") || "Medellin";
+        var selMapa = $("#mapaBusqMunicipio").val() || selPrincipal;
+
+        var $combos = $("#cliMunicipio, #mapaBusqMunicipio");
+        $combos.empty();
+        $.each(data, function (i, m) {
+            if (!m || !m.nombre) return;
+            var opt = $("<option></option>").val(m.nombre).text(m.nombre);
+            if (m.idmunicipio) {
+                opt.attr("data-idmunicipio", m.idmunicipio);
+            }
+            $combos.append(opt);
+        });
+
+        asignarMunicipioSelect("#cliMunicipio", selPrincipal);
+        asignarMunicipioSelect("#mapaBusqMunicipio", selMapa);
+    });
+}
+
+function asignarMunicipioSelect(selector, mun) {
+    var $sel = $(selector);
+    if (!$sel.length) return;
+    var val = (mun || "Medellin").trim();
+    var norm = val.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    var encontrado = "";
+    $sel.find("option").each(function () {
+        var optVal = $(this).val();
+        var optNorm = optVal.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+        if (optNorm === norm) {
+            encontrado = optVal;
+            return false;
+        }
+        if ((norm === "san antonio de prado" || norm === "san antonio prado") &&
+            (optNorm === "san antonio de prado" || optNorm === "san antonio prado")) {
+            encontrado = optVal;
+            return false;
+        }
+    });
+    if (encontrado) {
+        $sel.val(encontrado);
+    } else {
+        $sel.val(val);
+        if (!$sel.val()) {
+            $sel.find("option").each(function () {
+                var optNorm = $(this).val().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+                if (optNorm === "medellin") {
+                    $sel.val($(this).val());
+                    return false;
+                }
+            });
+        }
+    }
+}
+
 function abrirModalMapa() {
     var dir = $("#cliDireccion").val().trim();
     var mun = $("#cliMunicipio").val();
     var barrio = $("#cliZona").val().trim();
 
     $("#mapaBusqDireccion").val(dir);
-    $("#mapaBusqMunicipio").val(mun || "Medellin");
+    asignarMunicipioSelect("#mapaBusqMunicipio", mun || "Medellin");
     $("#mapaBusqBarrio").val(barrio);
 
     $("#modalMapaCliente").modal("show");
@@ -1073,7 +1131,7 @@ function confirmarUbicacionDesdeMapa() {
     clienteActual.nombreTienda = coberturaTemporal.infoAdicional || "";
 
     $("#cliDireccion").val(clienteActual.direccion);
-    $("#cliMunicipio").val(clienteActual.municipio);
+    asignarMunicipioSelect("#cliMunicipio", clienteActual.municipio);
     $("#cliZona").val(clienteActual.zona);
 
     // Persistir la nueva dirección y coordenadas en la base de datos si el cliente ya existe
