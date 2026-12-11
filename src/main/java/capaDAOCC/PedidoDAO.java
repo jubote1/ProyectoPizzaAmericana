@@ -7426,4 +7426,57 @@ public class PedidoDAO {
 			return(info);
 		}
 
+
+	/**
+	 * Si al pedido se le cancela por no pagar el link virtual.
+	 *
+	 * Espeja EXACTAMENTE el final de ConsultarPagosVirtualSinPagarEspecial, la
+	 * consulta de Servicios que hace la cancelacion:
+	 *
+	 *     and a.origen NOT IN ('APP','TK') and a.programado != 'S'
+	 *
+	 * Incluido el detalle de los nulos: en SQL, "origen NOT IN (...)" con origen
+	 * nulo no da verdadero sino nulo, asi que esa fila NO entra a la cancelacion.
+	 * Aqui se pregunta igual -con los "is not null" explicitos- para que las dos
+	 * no se separen; si algun dia se cambia alla, hay que cambiarlo aqui.
+	 *
+	 * Lo usa VencimientoLinkPago para no vencerle el link a un pedido que va a
+	 * seguir vivo (los programados y los de APP y TK).
+	 */
+	public static boolean seCancelaPorNoPago(int idpedido)
+	{
+		Logger logger = Logger.getLogger("log_file");
+		ConexionBaseDatos con = new ConexionBaseDatos();
+		Connection con1 = con.obtenerConexionBDPrincipal();
+		boolean seCancela = false;
+		try
+		{
+			String consulta = "select (p.programado is not null and p.programado <> 'S' "
+					+ "and p.origen is not null and p.origen not in ('APP','TK')) as cancelable "
+					+ "from pedido p where p.idpedido = ?";
+			java.sql.PreparedStatement ps = con1.prepareStatement(consulta);
+			ps.setInt(1, idpedido);
+			ResultSet rs = ps.executeQuery();
+			if (rs.next()) {
+				seCancela = rs.getBoolean("cancelable");
+			}
+			rs.close();
+			ps.close();
+			con1.close();
+		}
+		catch (Exception e){
+			logger.error(e.toString());
+			try
+			{
+				con1.close();
+			}catch(Exception e1)
+			{
+			}
+			//Sin respuesta se asume que NO se cancela, que es lo que deja el link
+			//con el vencimiento largo de siempre: no quitarle al cliente la forma
+			//de pagar por una consulta que fallo.
+			seCancela = false;
+		}
+		return(seCancela);
+	}
 }
