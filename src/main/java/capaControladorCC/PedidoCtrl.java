@@ -12306,15 +12306,11 @@ public class PedidoCtrl {
 				.retornarValorAlfanumerico(produccion ? "WOMPIENDPOINTP" : "WOMPIENDPOINTC");
 		String wompiUrl = ParametrosDAO.retornarValorAlfanumerico("WOMPIURL");
 
-		Calendar calendarioActual = Calendar.getInstance();
-		calendarioActual.add(Calendar.DAY_OF_YEAR, 1);
-		SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd");
-		String strFechaExt = dateFormat.format(calendarioActual.getTime());
 
 		String jsonLinkPago = "{" + "\"amount_in_cents\":" + ((long) (total * 100)) + ","
 				+ "\"currency\": \"COP\"," + "\"name\": \"Pizza Americana "
 				+ escaparJSON(pedido.getTienda()) + "\"," + "\"description\": \"Pedido #" + idPedido + "\","
-				+ "\"expires_at\": \"" + strFechaExt + "T23:00:00.000Z\","
+				+ "\"expires_at\": \"" + utilidadesCC.VencimientoLinkPago.calcular(idPedido) + "\","
 				+ "\"redirect_url\": \"https://pizzaamericana.co/wompi/\"," + "\"single_use\": true,"
 				+ "\"sku\": \"" + idPedido + "\"," + "\"collect_shipping\": false" + "}";
 
