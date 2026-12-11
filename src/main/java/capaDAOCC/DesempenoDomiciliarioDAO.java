@@ -346,12 +346,24 @@ public class DesempenoDomiciliarioDAO {
 		//obligaria a parsear, y el formato de fecha ya ha dado guerra aca.
 		//En el datamart cada cruce lleva idtienda: los ids se repiten entre tiendas.
 		//
-		//SOLO DOMICILIOS PROPIOS. Se dejan por fuera los tiquetes de mostrador que el enrutamiento
-		//mete dentro de un viaje (tipo_pedido.esdomicilio = 0: Punto de Venta, Para Llevar y
-		//Virtual Recoger; 46 filas en noviembre de 2026 en las once tiendas) y los pedidos que se
-		//llevo un tercero como Rappi Cargo, que no entrego el domiciliario. Esos renglones le
-		//sumaban domicilios que la liquidacion no le paga: el caso que destapo esto fue un tiquete
-		//de mostrador de $0 metido en un viaje.
+		//FUERA LOS TERCERIZADOS. Un pedido que se llevo Rappi Cargo no lo entrego el domiciliario,
+		//asi que no es suyo. Son pocos -una fila en noviembre de 2026 en las once tiendas- y se
+		//reconocen solos: en ese caso la salida duro 81 segundos entre que abrio y cerro.
+		//
+		//NO se filtra por idtipopedido, aunque a primera vista parezca que habria que hacerlo. Hay
+		//pedidos en estado "Entregado PV" o "Entregado - Llevar" dentro de viajes reales, y NO son
+		//tiquetes de mostrador: son domicilios que el domiciliario SI llevo y que despues, en la
+		//tienda, reabrieron y pasaron a punto de venta. cambios_estado_pedido lo muestra sin
+		//ninguna duda; por ejemplo el pedido 360468 de la tienda 3 el 30 de noviembre de 2026:
+		//
+		//  18:52  En Espera -> En Ruta     (sale el domiciliario)
+		//  19:54  En Ruta   -> Entregado   (62 minutos de calle)
+		//  19:58  -> Entregado PV          (otro usuario, ya en la tienda)
+		//
+		//De las 46 filas que no son tipo domicilio en noviembre, 29 tienen hora de entrega, con
+		//27,5 minutos de calle en promedio y 23 viajes de mas de diez minutos. Filtrarlas le
+		//borraria al domiciliario trabajo que si hizo. Si algun dia se decide que esos no se le
+		//abonan, es una regla de negocio y va aparte, no escondida en esta consulta.
 		//
 		//El ifnull deja pasar la fila si por alguna razon no aparece el pedido, para no perder una
 		//entrega real por un dato que falta. Hoy no hay ninguna huerfana, pero el dia que la haya
@@ -373,7 +385,6 @@ public class DesempenoDomiciliarioDAO {
 				+ "where " + (datamart ? "r.idtienda = ? and " : "")
 				+ "r.id_domiciliario = ? and r.fecha >= ? and r.fecha <= ? "
 				+ "and d.hora_entrega is not null "
-				+ "and ifnull(p.idtipopedido, 1) = 1 "
 				+ "and ifnull(p.domicilio_tercerizado, 'N') <> 'S' "
 				+ "order by r.fecha, r.id, d.orden_planificada";
 		final PreparedStatement ps = cn.prepareStatement(sql);
@@ -412,21 +423,21 @@ public class DesempenoDomiciliarioDAO {
 	/** Un renglon por salida, con el regreso a la tienda. */
 	private static void cargarSalidas(final Connection cn, final ResultadoTienda res,
 			final int idEmpleado, final String desde, final String hasta, final boolean datamart) throws Exception {
-		//Los pedidos del viaje se cuentan DISTINTOS y solo los domicilios propios, con el mismo
-		//criterio de cargarEntregas: count(d.id) contaba filas, asi que un pedido repetido dentro
-		//del mismo viaje sumaba dos, y los tiquetes de mostrador y los tercerizados sumaban como
-		//si el domiciliario los hubiera llevado.
+		//Los pedidos del viaje se cuentan DISTINTOS y sin los tercerizados, con el mismo criterio
+		//de cargarEntregas: count(d.id) contaba filas, asi que un pedido repetido dentro del mismo
+		//viaje sumaba dos, y los que se llevo Rappi Cargo sumaban como si los hubiera llevado el
+		//domiciliario. Aqui tampoco se filtra por idtipopedido: ver la explicacion en cargarEntregas.
 		//
 		//El cruce con pedido va como LEFT JOIN y el filtro dentro del count, NO en el where: una
-		//salida sin ningun domicilio propio tiene que seguir apareciendo como salida (con cero
+		//salida sin ningun pedido propio tiene que seguir apareciendo como salida (con cero
 		//pedidos), porque el viaje existio. Si el filtro fuera al where, esa salida desapareceria
 		//y se perderia el conteo de viajes.
 		//
 		//max(d.hora_entrega) se deja sin filtrar a proposito: marca cuando termino de entregar
 		//antes de devolverse, y para eso sirve la ultima entrega del viaje sea del tipo que sea.
 		final String sql = "select r.id, r.fecha, "
-				+ "count(distinct case when ifnull(p.idtipopedido, 1) = 1 "
-				+ "and ifnull(p.domicilio_tercerizado, 'N') <> 'S' then d.id_pedido end) as pedidos, "
+				+ "count(distinct case when ifnull(p.domicilio_tercerizado, 'N') <> 'S' "
+				+ "then d.id_pedido end) as pedidos, "
 				+ "(r.hora_regreso is null) as sin_regreso, "
 				+ "timestampdiff(minute, max(d.hora_entrega), r.hora_regreso) as min_regreso "
 				+ "from despacho_real r "
