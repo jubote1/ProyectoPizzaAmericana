@@ -526,13 +526,34 @@ public class DesempenoDomiciliarioCtrl {
 		//LinkedHashMap para que los dias salgan en el orden en que llegaron,
 		//que ya viene ordenado por fecha desde la consulta.
 		final Map<String, int[]> dias = new LinkedHashMap<String, int[]>();
+		//Los pedidos del dia se cuentan DISTINTOS, con la misma regla del total general.
+		//
+		//Este era el numero que el domiciliario veia inflado en su aplicacion. El total ya contaba
+		//pedidos distintos (arriba, con pedidosDistintos), pero el detalle dia por dia sumaba una
+		//unidad por cada renglon de despacho_real_det: un pedido que salio dos veces -salio, se
+		//devolvio sin entregar y volvio a salir- aparecia dos veces ese dia. Por eso la app
+		//mostraba mas domicilios que la hoja de liquidacion y el reclamo parecia tener razon.
+		//Medido en noviembre de 2026: 409 pedidos repetidos en las once tiendas, 456 domicilios
+		//contados de mas.
+		//
+		//La llave lleva la tienda por lo mismo que el total: los idpedidotienda se repiten entre
+		//tiendas y este metodo tambien arma el consolidado de varias.
+		//
+		//Los tiempos (medibles, a_tiempo, promedio_calle) siguen yendo por RENGLON y no por pedido
+		//distinto, igual que en el total: si le toco volver a salir, las dos salidas gastaron
+		//calle y las dos cuentan para el tiempo. Lo que no se puede es abonarle dos domicilios.
+		final Map<String, java.util.HashSet<String>> pedidosDelDia =
+				new LinkedHashMap<String, java.util.HashSet<String>>();
 		for (final DesempenoDomiciliarioDAO.Entrega e : entregas) {
 			int[] d = dias.get(e.fecha);
 			if (d == null) {
+				//d[0] quedo sin usar: era el conteo por renglon que ahora sale de pedidosDelDia.
+				//Se deja el tamano para no renumerar d[1], d[2] y d[3].
 				d = new int[4];
 				dias.put(e.fecha, d);
+				pedidosDelDia.put(e.fecha, new java.util.HashSet<String>());
 			}
-			d[0]++;
+			pedidosDelDia.get(e.fecha).add(e.idTienda + "-" + e.idPedido);
 			if (e.medible) {
 				d[1]++;
 				if (e.minutosTotal <= e.prometido) {
@@ -550,7 +571,7 @@ public class DesempenoDomiciliarioCtrl {
 			final int[] d = dias.get(fecha);
 			final JSONObject o = new JSONObject();
 			o.put("fecha", fecha);
-			o.put("pedidos", d[0]);
+			o.put("pedidos", pedidosDelDia.get(fecha).size());
 			o.put("medibles", d[1]);
 			o.put("a_tiempo", d[2]);
 			o.put("porcentaje", d[1] > 0 ? redondear(d[2] * 100.0 / d[1], 1) : 0);

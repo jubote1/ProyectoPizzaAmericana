@@ -345,6 +345,22 @@ public class DesempenoDomiciliarioDAO {
 		//Los minutos los calcula MySQL: traer las fechas y restarlas en Java
 		//obligaria a parsear, y el formato de fecha ya ha dado guerra aca.
 		//En el datamart cada cruce lleva idtienda: los ids se repiten entre tiendas.
+		//
+		//SOLO DOMICILIOS PROPIOS. Se dejan por fuera los tiquetes de mostrador que el enrutamiento
+		//mete dentro de un viaje (tipo_pedido.esdomicilio = 0: Punto de Venta, Para Llevar y
+		//Virtual Recoger; 46 filas en noviembre de 2026 en las once tiendas) y los pedidos que se
+		//llevo un tercero como Rappi Cargo, que no entrego el domiciliario. Esos renglones le
+		//sumaban domicilios que la liquidacion no le paga: el caso que destapo esto fue un tiquete
+		//de mostrador de $0 metido en un viaje.
+		//
+		//El ifnull deja pasar la fila si por alguna razon no aparece el pedido, para no perder una
+		//entrega real por un dato que falta. Hoy no hay ninguna huerfana, pero el dia que la haya
+		//es mejor contarla de mas que perderla.
+		//
+		//OJO: aqui NO se quitan los pedidos repetidos. Un pedido que salio dos veces deja dos
+		//renglones a proposito, porque las dos salidas gastaron calle y las dos tienen que contar
+		//para los promedios de tiempo. Quien cuenta pedidos DISTINTOS es DesempenoDomiciliarioCtrl,
+		//que ya lo hace para el total y publica la diferencia en "reintentos".
 		final String sql = "select r.fecha, d.id_pedido, d.orden_planificada, "
 				+ "ifnull(p.tiempopedido, 0) as prometido, ifnull(p.programado, 'N') as programado, "
 				+ "timestampdiff(minute, p.fechainsercion, d.hora_entrega) as min_total, "
@@ -357,6 +373,8 @@ public class DesempenoDomiciliarioDAO {
 				+ "where " + (datamart ? "r.idtienda = ? and " : "")
 				+ "r.id_domiciliario = ? and r.fecha >= ? and r.fecha <= ? "
 				+ "and d.hora_entrega is not null "
+				+ "and ifnull(p.idtipopedido, 1) = 1 "
+				+ "and ifnull(p.domicilio_tercerizado, 'N') <> 'S' "
 				+ "order by r.fecha, r.id, d.orden_planificada";
 		final PreparedStatement ps = cn.prepareStatement(sql);
 		int k = 1;
@@ -394,12 +412,28 @@ public class DesempenoDomiciliarioDAO {
 	/** Un renglon por salida, con el regreso a la tienda. */
 	private static void cargarSalidas(final Connection cn, final ResultadoTienda res,
 			final int idEmpleado, final String desde, final String hasta, final boolean datamart) throws Exception {
-		final String sql = "select r.id, r.fecha, count(d.id) as pedidos, "
+		//Los pedidos del viaje se cuentan DISTINTOS y solo los domicilios propios, con el mismo
+		//criterio de cargarEntregas: count(d.id) contaba filas, asi que un pedido repetido dentro
+		//del mismo viaje sumaba dos, y los tiquetes de mostrador y los tercerizados sumaban como
+		//si el domiciliario los hubiera llevado.
+		//
+		//El cruce con pedido va como LEFT JOIN y el filtro dentro del count, NO en el where: una
+		//salida sin ningun domicilio propio tiene que seguir apareciendo como salida (con cero
+		//pedidos), porque el viaje existio. Si el filtro fuera al where, esa salida desapareceria
+		//y se perderia el conteo de viajes.
+		//
+		//max(d.hora_entrega) se deja sin filtrar a proposito: marca cuando termino de entregar
+		//antes de devolverse, y para eso sirve la ultima entrega del viaje sea del tipo que sea.
+		final String sql = "select r.id, r.fecha, "
+				+ "count(distinct case when ifnull(p.idtipopedido, 1) = 1 "
+				+ "and ifnull(p.domicilio_tercerizado, 'N') <> 'S' then d.id_pedido end) as pedidos, "
 				+ "(r.hora_regreso is null) as sin_regreso, "
 				+ "timestampdiff(minute, max(d.hora_entrega), r.hora_regreso) as min_regreso "
 				+ "from despacho_real r "
 				+ "left join despacho_real_det d on d.despacho_real_id = r.id"
 				+ (datamart ? " and d.idtienda = r.idtienda " : " ")
+				+ "left join pedido p on p.idpedidotienda = d.id_pedido"
+				+ (datamart ? " and p.idtienda = r.idtienda " : " ")
 				+ "where " + (datamart ? "r.idtienda = ? and " : "")
 				+ "r.id_domiciliario = ? and r.fecha >= ? and r.fecha <= ? "
 				+ "group by r.id, r.fecha, r.hora_regreso "
