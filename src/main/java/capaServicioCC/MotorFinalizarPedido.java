@@ -677,7 +677,13 @@ public class MotorFinalizarPedido extends HttpServlet {
 				try {
 					JsonObject marcJson = root.getAsJsonObject("marcacion");
 					if (marcJson != null && marcJson.has("nombremarcacion")) {
-						plataforma = marcJson.get("nombremarcacion").getAsString();
+						String nomMarc = marcJson.get("nombremarcacion").getAsString().trim();
+						if (!nomMarc.isEmpty()) {
+							String domiPropio = marcJson.has("domiciliopropio")
+									? marcJson.get("domiciliopropio").getAsString().trim()
+									: "";
+							plataforma = ConectorTiendaPos.formatearPlataformaMarcacion(nomMarc, domiPropio);
+						}
 						String obsMarc = marcJson.has("observacion") ? marcJson.get("observacion").getAsString() : "";
 						if (obsMarc != null && !obsMarc.trim().isEmpty()) {
 							idPedidoAlt = obsMarc.trim();
@@ -687,14 +693,10 @@ public class MotorFinalizarPedido extends HttpServlet {
 				}
 			}
 
-			String altDespacho = "";
-			if (idPedidoAlt != null && !idPedidoAlt.trim().isEmpty()) {
-				altDespacho = (plataforma != null && !plataforma.trim().isEmpty() ? (plataforma + "-" + idPedidoAlt) : idPedidoAlt)
-						+ " [NM-" + idPedidoPosGenerado + "]";
-			} else {
-				altDespacho = "NM-" + idPedidoPosGenerado;
-			}
-			String origenDespacho = (origenRaw != null && !origenRaw.trim().isEmpty() && !origenRaw.equals("C")) ? origenRaw : "CC-NUEVO";
+			String altDespacho = (idPedidoAlt != null && !idPedidoAlt.trim().isEmpty())
+					? idPedidoAlt.trim()
+					: "NM";
+			String origenDespacho = (origen != null && !origen.trim().isEmpty()) ? origen.trim() : "C";
 
 			// 5. Bifurcación: ¿Pago Virtual o Despacho Directo a Tienda?
 			if (esFormaPagoVirtual) {

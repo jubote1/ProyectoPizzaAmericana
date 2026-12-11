@@ -79,14 +79,17 @@ public class ProyectorPedidoLegacy {
 				}
 			}
 
-			// 2. Guardar lineas en pos_central.detalle_pedido
+			CatalogoEquivalencias eq = cargarCatalogoEquivalencias(con);
+
+			// 2. Guardar lineas en pos_central.detalle_pedido en formato POS de dos mitades
+			List<MotorResultado.Linea> lineasPos = ConectorTiendaPos.normalizarLineasParaPos(resultado.lineas, eq.posTipo);
 			String sqlPosDet = "insert into pos_central.detalle_pedido (idpedidotienda, idtienda, idproducto, cantidad, "
 					+ "valorunitario, valortotal, valorimpuesto, iddetalle_pedido_master, iddetalle_modificador) "
 					+ "values (?,?,?,?,?,?,?,?,?)";
 
 			Map<Integer, Integer> mapaRefToIdDetalle = new HashMap<Integer, Integer>();
 			try (PreparedStatement ps = con.prepareStatement(sqlPosDet, Statement.RETURN_GENERATED_KEYS)) {
-				for (MotorResultado.Linea l : resultado.lineas) {
+				for (MotorResultado.Linea l : lineasPos) {
 					ps.setInt(1, idPedidoPosGenerado > 0 ? idPedidoPosGenerado : idPedidoCentral);
 					ps.setInt(2, idTienda);
 					ps.setInt(3, l.idproducto);
@@ -98,8 +101,11 @@ public class ProyectorPedidoLegacy {
 					int masterId = (l.refMaster > 0 && mapaRefToIdDetalle.containsKey(l.refMaster))
 							? mapaRefToIdDetalle.get(l.refMaster)
 							: l.refMaster;
+					int modId = (l.refModificador > 0 && mapaRefToIdDetalle.containsKey(l.refModificador))
+							? mapaRefToIdDetalle.get(l.refModificador)
+							: 0;
 					ps.setInt(8, masterId);
-					ps.setInt(9, l.refModificador);
+					ps.setInt(9, modId);
 					ps.executeUpdate();
 					try (ResultSet rs = ps.getGeneratedKeys()) {
 						if (rs.next()) {
@@ -111,8 +117,6 @@ public class ProyectorPedidoLegacy {
 
 			// 3. Proyeccion hacia pizzaamericana.detalle_pedido
 			limpiarDetalleLegacy(con, idPedidoCentral);
-
-			CatalogoEquivalencias eq = cargarCatalogoEquivalencias(con);
 
 			// Agrupar hijas por refMaster manteniendo orden
 			Map<Integer, List<MotorResultado.Linea>> hijasPorMaster = new HashMap<Integer, List<MotorResultado.Linea>>();
