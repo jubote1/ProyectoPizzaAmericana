@@ -4564,24 +4564,13 @@ public class PedidoCtrl {
 		// Se debe hacer la creación del link y la inserción en la tabla
 		// Obtenemos la tienda
 		Tienda tienda = TiendaDAO.retornarTienda(idTienda);
-		// Creamos la fecha Actual
-		Date dateFecha = new Date();
-		Calendar calendarioActual = Calendar.getInstance();
-		try {
-			calendarioActual.add(Calendar.DAY_OF_YEAR, 1);
-		} catch (Exception e) {
-
-		}
-		dateFecha = calendarioActual.getTime();
-		SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd");
-		String strFechaExt = dateFormat.format(dateFecha);
 		// Creamos el JSON para consumir el servicio
 		String jsonLinkPago = '{' + "\"amount_in_cents\":" + (int) totalPedido * 100 + "," + "\"currency\": \"COP\","
 				+ "\"taxes\": [" + "      {" + "\"type\": \"CONSUMPTION\", " + "\"amount_in_cents\":"
 				+ (int) ((totalPedido * 100) * 0.08 / 1.08) + "}" + "]," + "\"name\": \"Pizza Americana" + " "
 				+ tienda.getNombreTienda() + "\" ," + "\"description\": \"Pedido #" + idPedidoTienda + "\","
-				+ "\"expires_at\": \"" + strFechaExt + "T23:00:00.000Z\","
-				+ "\"redirect_url\": \"https://pizzaamericana.co\"," + "\"single_use\": false," + "\"sku\": \""
+				+ "\"expires_at\": \"" + utilidadesCC.VencimientoLinkPago.calcular(idPedidoTienda) + "\","
+				+ "\"redirect_url\": \"https://pizzaamericana.co\"," + "\"single_use\": true," + "\"sku\": \""
 				+ idPedidoTienda + "\"," + "\"collect_shipping\": false" + "}";
 		// Realizamos la invocación mediante el uso de HTTPCLIENT
 		HttpClient client = utilidadesCC.ClientesHttp.apache();
@@ -4658,14 +4647,6 @@ public class PedidoCtrl {
 				return resp;
 			}
 
-			// 🔹 2. Fecha expiración (mañana 23:00 UTC)
-			Calendar calendarioActual = Calendar.getInstance();
-			calendarioActual.add(Calendar.DAY_OF_YEAR, 1);
-			Date dateFecha = calendarioActual.getTime();
-
-			SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd");
-			String strFechaExt = dateFormat.format(dateFecha);
-
 			int amountInCents = (int) Math.round(totalPedido * 100);
 			int taxInCents = (int) Math.round((amountInCents * 0.08) / 1.08);
 
@@ -4683,9 +4664,9 @@ public class PedidoCtrl {
 			json.put("taxes", taxes);
 			json.put("name", "Pizza Americana " + tienda.getNombreTienda());
 			json.put("description", "Pedido #" + idPedidoTienda);
-			json.put("expires_at", strFechaExt + "T23:00:00.000Z");
+			json.put("expires_at", utilidadesCC.VencimientoLinkPago.calcular(idPedidoTienda));
 			json.put("redirect_url", "https://pizzaamericana.co");
-			json.put("single_use", false);
+			json.put("single_use", true);
 			json.put("sku", String.valueOf(idPedidoTienda));
 			json.put("collect_shipping", false);
 
@@ -4786,24 +4767,14 @@ public class PedidoCtrl {
 		// Se debe hacer la creación del link y la inserción en la tabla
 		// Obtenemos la tienda
 		Tienda tienda = TiendaDAO.retornarTienda(idTienda);
-		// Creamos la fecha Actual
-		Date dateFecha = new Date();
-		Calendar calendarioActual = Calendar.getInstance();
-		try {
-			calendarioActual.add(Calendar.DAY_OF_YEAR, 1);
-		} catch (Exception e) {
-
-		}
-		dateFecha = calendarioActual.getTime();
-		SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd");
-		String strFechaExt = dateFormat.format(dateFecha);
 		// Creamos el JSON para consumir el servicio
 		String jsonLinkPago = '{' + "\"amount_in_cents\":" + (int) totalPedido * 100 + "," + "\"currency\": \"COP\","
 				+ "\"currency\": \"COP\"," + "\"taxes\": [" + "      {" + "\"type\": \"CONSUMPTION\", "
 				+ "\"amount_in_cents\":" + (int) ((totalPedido * 100) * 0.08 / 1.08) + "}" + "],"
 				+ "\"name\": \"Pizza Americana" + " " + tienda.getNombreTienda() + "\" ,"
-				+ "\"description\": \"Pedido #" + idPedidoTienda + "\"," + "\"expires_at\": \"" + strFechaExt
-				+ "T23:00:00.000Z\"," + "\"redirect_url\": \"https://pizzaamericana.co\"," + "\"single_use\": false,"
+				+ "\"description\": \"Pedido #" + idPedidoTienda + "\"," + "\"expires_at\": \""
+				+ utilidadesCC.VencimientoLinkPago.calcular(idPedidoTienda)
+				+ "\"," + "\"redirect_url\": \"https://pizzaamericana.co\"," + "\"single_use\": true,"
 				+ "\"sku\": \"" + idPedidoTienda + "\"," + "\"collect_shipping\": false" + "}";
 		// Realizamos la invocación mediante el uso de HTTPCLIENT
 		HttpClient client = utilidadesCC.ClientesHttp.apache();
