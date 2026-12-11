@@ -103,10 +103,11 @@ public class ConectorTiendaPos {
 				urlTienda += "/";
 			}
 
+			Map<Integer, String> posTipo = cargarTiposProductoPos(con);
 			Map<String, Object> mapPedido = construirMapaPayload(
 					idPedidoCentral, cliente, solicitud, resultado, idFormaPagoTienda, valorFormaPago,
 					usuario, tiempoPedido, origen, idPedidoAlt, plataforma, idPedidoPos,
-					dsnTienda, pos, "N", "");
+					dsnTienda, pos, "N", "", posTipo);
 
 			String payloadJson = GSON.toJson(mapPedido);
 
@@ -392,10 +393,11 @@ public class ConectorTiendaPos {
 					? origen.trim()
 					: fuentePedido;
 
+			Map<Integer, String> posTipo = cargarTiposProductoPos(con);
 			Map<String, Object> mapPedido = construirMapaPayload(
 					idPedidoCentral, cliente, solicitud, res, idFormaPagoTienda, valorFormaPago,
 					usuario, tiempoPedido, origenDespacho, altDespacho, plataforma, idPedidoPos,
-					dsnTienda, pos, domTerc, empTerc);
+					dsnTienda, pos, domTerc, empTerc, posTipo);
 			if (urlTienda != null && !urlTienda.trim().isEmpty()) {
 				mapPedido.put("url", urlTienda.trim());
 			}
@@ -410,7 +412,8 @@ public class ConectorTiendaPos {
 	private static Map<String, Object> construirMapaPayload(int idPedidoCentral, Cliente cliente,
 			MotorSolicitud solicitud, MotorResultado resultado, int idFormaPagoTienda, double valorFormaPago,
 			String usuario, double tiempoPedido, String origen, String idPedidoAlt, String plataforma, int idPedidoPos,
-			String dsnTienda, int pos, String domicilioTercerizado, String empresaTercerizada) {
+			String dsnTienda, int pos, String domicilioTercerizado, String empresaTercerizada,
+			Map<Integer, String> posTipo) {
 
 		// Construir objeto Cliente en formato JSON para la tienda
 		Map<String, Object> mapCliente = new HashMap<String, Object>();
@@ -523,14 +526,17 @@ public class ConectorTiendaPos {
 		mapPedido.put("empresatercerizada", empresaTercerizada != null ? empresaTercerizada : "");
 		mapPedido.put("cliente", GSON.toJson(arrayCliente));
 
-		// Agregar cada linea de MotorResultado indexada 1..N
+		// Normalizar pizzas al formato nativo POS de dos mitades (D1 0.5 + A/MC/MS M1 + D2 0.5 + A/MC/MS M2)
+		List<MotorResultado.Linea> lineasEnvio = normalizarLineasParaPos(resultado.lineas, posTipo);
+
+		// Agregar cada linea indexada 1..N
 		Map<Integer, Integer> refToIdProducto = new HashMap<Integer, Integer>();
-		for (MotorResultado.Linea l : resultado.lineas) {
+		for (MotorResultado.Linea l : lineasEnvio) {
 			refToIdProducto.put(l.ref, l.idproducto);
 		}
 
 		int contador = 1;
-		for (MotorResultado.Linea l : resultado.lineas) {
+		for (MotorResultado.Linea l : lineasEnvio) {
 			int idModificadorProd = 0;
 			if (l.refModificador > 0 && refToIdProducto.containsKey(l.refModificador)) {
 				idModificadorProd = refToIdProducto.get(l.refModificador);
@@ -548,5 +554,230 @@ public class ConectorTiendaPos {
 		mapPedido.put("cantidaditempedido", totalItems);
 
 		return mapPedido;
+	}
+
+	/**
+	 * Carga el mapa idproducto -> tipo_producto desde pos_central.producto.
+	 */
+	public static Map<Integer, String> cargarTiposProductoPos(Connection con) {
+		Map<Integer, String> posTipo = new HashMap<Integer, String>();
+		if (con == null) {
+			return posTipo;
+		}
+		String sql = "SELECT idproducto, tipo_producto FROM pos_central.producto";
+		try (PreparedStatement ps = con.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
+			while (rs.next()) {
+				String tipo = rs.getString(2);
+				posTipo.put(rs.getInt(1), tipo != null ? tipo.trim().toUpperCase() : "");
+			}
+		} catch (Exception e) {
+			System.err.println("Advertencia cargando tipos de producto POS: " + e.getMessage());
+		}
+		return posTipo;
+	}
+
+	/**
+	 * Normaliza las lineas del motor al formato que espera el POS y la pantalla de cocina de la tienda:
+	 * toda pizza con sabor (tipo 'D') se emite como dos mitades secuenciales [D1, A/MC/MS M1, D2, A/MC/MS M2],
+	 * dividiendo en 0.5 + 0.5 los sabores enteros y las adiciones/modificadores aplicados a toda la pizza.
+	 * Es idempotente si las lineas ya vienen divididas en dos mitades.
+	 */
+	public static List<MotorResultado.Linea> normalizarLineasParaPos(List<MotorResultado.Linea> origen,
+			Map<Integer, String> posTipo) {
+		if (origen == null || origen.isEmpty() || posTipo == null || posTipo.isEmpty()) {
+			return origen;
+		}
+
+		Map<Integer, List<MotorResultado.Linea>> hijasPorMaster = new HashMap<Integer, List<MotorResultado.Linea>>();
+		for (MotorResultado.Linea l : origen) {
+			if (l.refMaster > 0) {
+				if (!hijasPorMaster.containsKey(l.refMaster)) {
+					hijasPorMaster.put(l.refMaster, new ArrayList<MotorResultado.Linea>());
+				}
+				hijasPorMaster.get(l.refMaster).add(l);
+			}
+		}
+
+		List<MotorResultado.Linea> salida = new ArrayList<MotorResultado.Linea>();
+		int nextRef = 1;
+
+		for (MotorResultado.Linea masterOrig : origen) {
+			if (masterOrig.refMaster != 0) {
+				continue;
+			}
+			MotorResultado.Linea masterNueva = clonarLinea(masterOrig, nextRef++, 0, 0, masterOrig.cantidad,
+					masterOrig.mitad);
+			salida.add(masterNueva);
+
+			List<MotorResultado.Linea> hijas = hijasPorMaster.get(masterOrig.ref);
+			if (hijas == null || hijas.isEmpty()) {
+				continue;
+			}
+
+			List<Integer> dIndices = new ArrayList<Integer>();
+			for (int i = 0; i < hijas.size(); i++) {
+				if ("D".equals(obtenerTipoPos(posTipo, hijas.get(i).idproducto))) {
+					dIndices.add(i);
+				}
+			}
+
+			if (dIndices.isEmpty() || dIndices.size() > 2) {
+				Map<Integer, Integer> refMap = new HashMap<Integer, Integer>();
+				refMap.put(masterOrig.ref, masterNueva.ref);
+				for (MotorResultado.Linea h : hijas) {
+					int refMod = remapearRef(h.refModificador, refMap);
+					MotorResultado.Linea hn = clonarLinea(h, nextRef++, masterNueva.ref, refMod, h.cantidad, h.mitad);
+					refMap.put(h.ref, hn.ref);
+					salida.add(hn);
+				}
+				continue;
+			}
+
+			double qMaster = masterOrig.cantidad > 0 ? masterOrig.cantidad : 1.0;
+			MotorResultado.Linea d1Orig;
+			MotorResultado.Linea d2Orig;
+			int d2IdxEnHijas = -1;
+			MotorResultado.Linea d1Nueva;
+			MotorResultado.Linea d2Nueva;
+
+			if (dIndices.size() == 1) {
+				d1Orig = hijas.get(dIndices.get(0));
+				d2Orig = d1Orig;
+				d1Nueva = clonarLinea(d1Orig, 0, masterNueva.ref, 0, d1Orig.cantidad / 2.0, 1);
+				d2Nueva = clonarLinea(d1Orig, 0, masterNueva.ref, 0, d1Orig.cantidad / 2.0, 2);
+			} else {
+				int idx0 = dIndices.get(0);
+				int idx1 = dIndices.get(1);
+				MotorResultado.Linea firstD = hijas.get(idx0);
+				MotorResultado.Linea secondD = hijas.get(idx1);
+				if (firstD.mitad == 2 && secondD.mitad == 1) {
+					d1Orig = secondD;
+					d2Orig = firstD;
+					d2IdxEnHijas = idx0;
+				} else {
+					d1Orig = firstD;
+					d2Orig = secondD;
+					d2IdxEnHijas = idx1;
+				}
+				d1Nueva = clonarLinea(d1Orig, 0, masterNueva.ref, 0, d1Orig.cantidad, 1);
+				d2Nueva = clonarLinea(d2Orig, 0, masterNueva.ref, 0, d2Orig.cantidad, 2);
+			}
+
+			List<MotorResultado.Linea> m1Items = new ArrayList<MotorResultado.Linea>();
+			List<MotorResultado.Linea> m2Items = new ArrayList<MotorResultado.Linea>();
+			List<MotorResultado.Linea> otrosItems = new ArrayList<MotorResultado.Linea>();
+
+			for (int i = 0; i < hijas.size(); i++) {
+				if (dIndices.contains(i)) {
+					continue;
+				}
+				MotorResultado.Linea h = hijas.get(i);
+				String tip = obtenerTipoPos(posTipo, h.idproducto);
+				boolean esAdicion = "A".equals(tip);
+				boolean esMod = "MC".equals(tip) || "MS".equals(tip) || "MODIFICADOR".equals(h.origen);
+
+				if (!esAdicion && !esMod) {
+					otrosItems.add(h);
+					continue;
+				}
+
+				int destino; // 0 = ambas mitades, 1 = mitad 1, 2 = mitad 2
+				if (h.mitad == 1) {
+					destino = 1;
+				} else if (h.mitad == 2) {
+					destino = 2;
+				} else if (dIndices.size() == 1) {
+					destino = (h.cantidad >= qMaster - 1e-6) ? 0 : 1;
+				} else {
+					if (esMod && h.refModificador == d2Orig.ref && h.refModificador != d1Orig.ref
+							&& h.cantidad <= d2Orig.cantidad + 1e-6) {
+						destino = 2;
+					} else if (esMod && h.refModificador == d1Orig.ref && h.refModificador != d2Orig.ref
+							&& h.cantidad <= d1Orig.cantidad + 1e-6) {
+						destino = 1;
+					} else if (h.cantidad >= qMaster - 1e-6) {
+						destino = 0;
+					} else {
+						destino = (d2IdxEnHijas >= 0 && i > d2IdxEnHijas) ? 2 : 1;
+					}
+				}
+
+				if (destino == 0) {
+					double mitadCant = h.cantidad / 2.0;
+					m1Items.add(clonarLinea(h, 0, masterNueva.ref, h.refModificador, mitadCant, 1));
+					m2Items.add(clonarLinea(h, 0, masterNueva.ref, h.refModificador, mitadCant, 2));
+				} else if (destino == 1) {
+					m1Items.add(clonarLinea(h, 0, masterNueva.ref, h.refModificador, h.cantidad, 1));
+				} else {
+					m2Items.add(clonarLinea(h, 0, masterNueva.ref, h.refModificador, h.cantidad, 2));
+				}
+			}
+
+			d1Nueva.ref = nextRef++;
+			salida.add(d1Nueva);
+			for (MotorResultado.Linea item : m1Items) {
+				item.ref = nextRef++;
+				if (item.refModificador > 0) {
+					item.refModificador = d1Nueva.ref;
+				}
+				salida.add(item);
+			}
+
+			d2Nueva.ref = nextRef++;
+			salida.add(d2Nueva);
+			for (MotorResultado.Linea item : m2Items) {
+				item.ref = nextRef++;
+				if (item.refModificador > 0) {
+					item.refModificador = d2Nueva.ref;
+				}
+				salida.add(item);
+			}
+
+			Map<Integer, Integer> refMapOtros = new HashMap<Integer, Integer>();
+			refMapOtros.put(masterOrig.ref, masterNueva.ref);
+			refMapOtros.put(d1Orig.ref, d1Nueva.ref);
+			refMapOtros.put(d2Orig.ref, d2Nueva.ref);
+			for (MotorResultado.Linea otro : otrosItems) {
+				int refMod = remapearRef(otro.refModificador, refMapOtros);
+				MotorResultado.Linea on = clonarLinea(otro, nextRef++, masterNueva.ref, refMod, otro.cantidad,
+						otro.mitad);
+				refMapOtros.put(otro.ref, on.ref);
+				salida.add(on);
+			}
+		}
+
+		return salida;
+	}
+
+	private static String obtenerTipoPos(Map<Integer, String> posTipo, int idProducto) {
+		if (posTipo == null) {
+			return "";
+		}
+		String tip = posTipo.get(idProducto);
+		return tip != null ? tip.trim().toUpperCase() : "";
+	}
+
+	private static int remapearRef(int refOrig, Map<Integer, Integer> refMap) {
+		if (refOrig <= 0) {
+			return 0;
+		}
+		return refMap.containsKey(refOrig) ? refMap.get(refOrig) : 0;
+	}
+
+	private static MotorResultado.Linea clonarLinea(MotorResultado.Linea src, int newRef, int newMaster, int newMod,
+			double newCantidad, int newMitad) {
+		MotorResultado.Linea c = new MotorResultado.Linea();
+		c.ref = newRef;
+		c.idproducto = src.idproducto;
+		c.descripcion = src.descripcion;
+		c.cantidad = newCantidad;
+		c.valorUnitario = src.valorUnitario;
+		c.valorTotal = newCantidad * src.valorUnitario;
+		c.refMaster = newMaster;
+		c.refModificador = newMod;
+		c.origen = src.origen;
+		c.mitad = newMitad;
+		c.esAdicion = src.esAdicion;
+		return c;
 	}
 }
