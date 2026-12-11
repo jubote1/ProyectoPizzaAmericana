@@ -25,7 +25,9 @@ import com.google.gson.JsonParser;
 
 import capaControladorCC.motor.ConectorTiendaPos;
 import capaDAOCC.ClienteDAO;
+import capaDAOCC.MarcacionPedidoDAO;
 import capaModeloCC.Cliente;
+import capaModeloCC.MarcacionPedido;
 import capaModeloCC.motor.MotorResultado;
 import capaModeloCC.motor.MotorSolicitud;
 import conexionCC.ConexionBaseDatos;
@@ -236,8 +238,8 @@ public class ReintentarDespachoPedido extends HttpServlet {
 			double valorFormaPago = totalNetoBD;
 			String usuarioEfectivo = usuarioPedidoBD != null && !usuarioPedidoBD.trim().isEmpty() ? usuarioPedidoBD : "MOTOR";
 			double tiempoEfectivo = tiempoPedidoBD > 0 ? tiempoPedidoBD : 30.0;
-			String origenDespacho = "CC-NUEVO";
-			String altDespacho = "";
+			String origenDespacho = "C";
+			String altDespacho = "NM";
 			String plataforma = "";
 
 			JsonObject payloadObj = root.has("payload") && root.get("payload").isJsonObject()
@@ -297,10 +299,20 @@ public class ReintentarDespachoPedido extends HttpServlet {
 				}
 			}
 
-			if (payloadObj == null && fuentePedidoBD != null && !fuentePedidoBD.trim().isEmpty()) {
-				origenDespacho = (origenBD != null && !origenBD.trim().isEmpty() && !"C".equalsIgnoreCase(origenBD.trim()))
-						? origenBD.trim()
-						: fuentePedidoBD.trim();
+			if (payloadObj == null) {
+				origenDespacho = (origenBD != null && !origenBD.trim().isEmpty()
+						&& !"CC-NUEVO".equalsIgnoreCase(origenBD.trim()))
+								? origenBD.trim()
+								: "C";
+				MarcacionPedido marPedido = MarcacionPedidoDAO.obtenerMarcacionPedido(idPedido);
+				if (marPedido != null && marPedido.getNombreMarcacion() != null
+						&& !marPedido.getNombreMarcacion().trim().isEmpty()) {
+					plataforma = ConectorTiendaPos.formatearPlataformaMarcacion(marPedido.getNombreMarcacion(),
+							marPedido.getMarketplace());
+					if (marPedido.getObservacion() != null && !marPedido.getObservacion().trim().isEmpty()) {
+						altDespacho = marPedido.getObservacion().trim();
+					}
+				}
 			}
 
 			if (res == null || res.lineas == null || res.lineas.isEmpty()) {

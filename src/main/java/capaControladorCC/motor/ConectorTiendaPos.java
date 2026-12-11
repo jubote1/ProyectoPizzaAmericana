@@ -372,26 +372,20 @@ public class ConectorTiendaPos {
 					: "";
 
 			String plataforma = "";
-			String altDespacho = "NM-" + idPedidoPos;
+			String altDespacho = "NM";
 			MarcacionPedido marPedido = MarcacionPedidoDAO.obtenerMarcacionPedido(idPedidoCentral);
 			if (marPedido != null && marPedido.getNombreMarcacion() != null
 					&& !marPedido.getNombreMarcacion().trim().isEmpty()) {
-				if ("S".equalsIgnoreCase(marPedido.getMarketplace())) {
-					plataforma = marPedido.getNombreMarcacion() + " DOMI-Prop";
-				} else if ("N".equalsIgnoreCase(marPedido.getMarketplace())) {
-					plataforma = marPedido.getNombreMarcacion() + " DOMI-Plat";
-				} else {
-					plataforma = marPedido.getNombreMarcacion();
-				}
+				plataforma = formatearPlataformaMarcacion(marPedido.getNombreMarcacion(), marPedido.getMarketplace());
 				if (marPedido.getObservacion() != null && !marPedido.getObservacion().trim().isEmpty()) {
-					altDespacho = marPedido.getNombreMarcacion() + "-" + marPedido.getObservacion().trim()
-							+ " [NM-" + idPedidoPos + "]";
+					altDespacho = marPedido.getObservacion().trim();
 				}
 			}
 
-			String origenDespacho = (!"C".equalsIgnoreCase(origen) && !origen.trim().isEmpty())
-					? origen.trim()
-					: fuentePedido;
+			String origenDespacho = (origen != null && !origen.trim().isEmpty()
+					&& !"CC-NUEVO".equalsIgnoreCase(origen.trim()))
+							? origen.trim()
+							: "C";
 
 			Map<Integer, String> posTipo = cargarTiposProductoPos(con);
 			Map<String, Object> mapPedido = construirMapaPayload(
@@ -506,11 +500,12 @@ public class ConectorTiendaPos {
 
 		String idAltCalculado = (idPedidoAlt != null && !idPedidoAlt.trim().isEmpty())
 				? idPedidoAlt.trim()
-				: (idPedidoPos > 0 ? "NM-" + idPedidoPos : "NM-" + idPedidoCentral);
+				: "NM";
 
-		String origenCalculado = (origen != null && !origen.trim().isEmpty() && !origen.equals("C"))
-				? origen
-				: "CC-NUEVO";
+		String origenCalculado = (origen != null && !origen.trim().isEmpty()
+				&& !"CC-NUEVO".equalsIgnoreCase(origen.trim()))
+						? origen.trim()
+						: "C";
 
 		mapPedido.put("origen", origenCalculado);
 		mapPedido.put("programado",
@@ -554,6 +549,23 @@ public class ConectorTiendaPos {
 		mapPedido.put("cantidaditempedido", totalItems);
 
 		return mapPedido;
+	}
+
+	/**
+	 * Formatea el nombre de plataforma con el sufijo de domicilio propio/plataforma
+	 * requerido por FinalizarPedidoPixel en tienda.
+	 */
+	public static String formatearPlataformaMarcacion(String nombreMarcacion, String indicadorDomiPropio) {
+		if (nombreMarcacion == null || nombreMarcacion.trim().isEmpty()) {
+			return "";
+		}
+		String nom = nombreMarcacion.trim();
+		if ("S".equalsIgnoreCase(indicadorDomiPropio)) {
+			return nom + " DOMI-Prop";
+		} else if ("N".equalsIgnoreCase(indicadorDomiPropio)) {
+			return nom + " DOMI-Plat";
+		}
+		return nom;
 	}
 
 	/**
