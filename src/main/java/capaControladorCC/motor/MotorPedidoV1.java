@@ -248,10 +248,18 @@ public class MotorPedidoV1 implements MotorPedido {
 					//
 					// Esto NO cambia la plata: sigue sin descontar. Solo lo hace visible, para que
 					// se note en la cotizacion y se pueda decidir que hacer con esas filas.
-					r.advertencias.add(new MotorResultado.Advertencia("DESCUENTO_TIPO_DESCONOCIDO",
-							"El descuento configurado para el producto " + dg.idProducto + " tiene tipo '"
-									+ dg.tipoDescuento + "', que el motor no aplica. No se descontó nada.",
-							dg.idProducto));
+					// Solo si el producto esta de verdad en la comanda. Sin esta condicion el aviso
+					// salia por CADA fila mal configurada de la tabla, estuviera o no el producto en
+					// el pedido: cuatro avisos en una comanda de un solo producto.
+					for (MotorResultado.Linea ml : r.lineas) {
+						if (ml.refMaster == 0 && ml.idproducto == dg.idProducto) {
+							r.advertencias.add(new MotorResultado.Advertencia("DESCUENTO_TIPO_DESCONOCIDO",
+									"El descuento configurado para el producto " + dg.idProducto + " tiene tipo '"
+											+ dg.tipoDescuento + "', que el motor no aplica. No se descontó nada.",
+									dg.idProducto));
+							break;
+						}
+					}
 				}
 			}
 		}

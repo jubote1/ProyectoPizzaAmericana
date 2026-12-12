@@ -836,13 +836,14 @@ public class MotorFinalizarPedido extends HttpServlet {
 
 			// 3.1 Registrar forma de pago en pos_central.pedido_forma_pago
 			if (idPedidoPosGenerado > 0) {
-				String sqlInsFPPos = "insert into pos_central.pedido_forma_pago (idpedidotienda, idforma_pago, valortotal, valorformapago) "
-						+ "values (?, ?, ?, ?)";
+				String sqlInsFPPos = "insert into pos_central.pedido_forma_pago (idpedidotienda, idforma_pago, valortotal, valorformapago, valordisminuido) "
+						+ "values (?, ?, ?, ?, ?)";
 				try (PreparedStatement psFPPos = con.prepareStatement(sqlInsFPPos)) {
 					psFPPos.setInt(1, idPedidoPosGenerado);
 					psFPPos.setInt(2, idFormaPagoTienda > 0 ? idFormaPagoTienda : 1);
 					psFPPos.setDouble(3, res.total);
 					psFPPos.setDouble(4, (!esFormaPagoVirtual && idFormaPagoTienda == 1 && valorFormaPago > 0) ? valorFormaPago : res.total);
+					psFPPos.setDouble(5, 0.0);
 					psFPPos.executeUpdate();
 				} catch (Exception exFPPos) {
 					// La forma de pago no es un adorno: sin ella el pedido sale a la tienda y el
