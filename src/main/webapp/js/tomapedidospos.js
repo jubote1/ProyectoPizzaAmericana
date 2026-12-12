@@ -1468,6 +1468,8 @@ function abrirModalProducto(idProducto, esEmpleadoHint, precioPuntosHint) {
    MODIFICADORES CON Y SIN Y ARMA TU PIZZA (ESTILO TIENDA POS)
    ========================================================================= */
 var cacheModificadores = {};
+var modificadoresSeleccionadosModal = []; // [{ mitad: 0|1|2, tipo: 'CON'|'SIN', idproducto, nombre, precio, sobreProducto, sobreNombre }]
+var modTargetMitadActual = 0; // 0 = Toda la pizza, 1 = Mitad 1, 2 = Mitad 2
 
 function obtenerModificadores(idProducto, callback) {
     if (!idProducto || idProducto <= 0) {
@@ -1573,9 +1575,145 @@ function renderizarArmaTuPizzaBox($boxContainer, idSabor, mitadNum, estadoPrevio
     });
 }
 
-function actualizarModificadoresTienda(idSabor) {
+function obtenerContextoSaboresModal() {
+    var $pBox = $("#modalProductoBody .pregunta-box[data-permite-dividir='2'][data-es-adicion-divisible='0']").first();
+    if ($pBox.length === 0) {
+        return {
+            esMitades: false,
+            entera: {
+                id: productoEnEdicion ? productoEnEdicion.idproducto : 0,
+                nombre: productoEnEdicion ? productoEnEdicion.descripcion : ""
+            }
+        };
+    }
+    var modo = $pBox.attr("data-modo-activo") || "entera";
+    if (modo === "mitad") {
+        var $m1 = $pBox.find(".opcion-btn[data-mitad='1'].selected").first();
+        var $m2 = $pBox.find(".opcion-btn[data-mitad='2'].selected").first();
+        return {
+            esMitades: true,
+            mitad1: {
+                id: $m1.length ? parseInt($m1.attr("data-idopcion")) : 0,
+                nombre: $m1.length ? $m1.find("span").first().text().trim() : "Mitad 1"
+            },
+            mitad2: {
+                id: $m2.length ? parseInt($m2.attr("data-idopcion")) : 0,
+                nombre: $m2.length ? $m2.find("span").first().text().trim() : "Mitad 2"
+            }
+        };
+    } else {
+        var $ent = $pBox.find(".opcion-btn[data-mitad='0'].selected").first();
+        return {
+            esMitades: false,
+            entera: {
+                id: $ent.length ? parseInt($ent.attr("data-idopcion")) : 0,
+                nombre: $ent.length ? $ent.find("span").first().text().trim() : (productoEnEdicion ? productoEnEdicion.descripcion : "")
+            }
+        };
+    }
+}
+
+function renderizarResumenModificadoresModal() {
+    var $res = $("#resumenModificadoresModal");
+    if ($res.length === 0) return;
+    $res.empty();
+
+    if (modificadoresSeleccionadosModal.length === 0) {
+        $res.hide();
+        return;
+    }
+    $res.show();
+
+    $.each(modificadoresSeleccionadosModal, function (idx, item) {
+        var prefijo = (item.mitad === 1)
+            ? ("Mitad 1 · " + (item.sobreNombre || ""))
+            : ((item.mitad === 2) ? ("Mitad 2 · " + (item.sobreNombre || "")) : "Toda la Pizza");
+        var cls = (item.tipo === "SIN") ? "badge-danger" : "badge-success";
+        var $pill = $("<span class='badge " + cls + " mr-1 mb-1 py-1 px-2' style='font-size:0.78rem;'></span>")
+            .text("[" + prefijo + "] " + item.tipo + " " + item.nombre + " ");
+        var $x = $("<i class='fas fa-times ml-1' style='cursor:pointer;' title='Quitar'></i>").on("click", function () {
+            modificadoresSeleccionadosModal.splice(idx, 1);
+            sincronizarChipsModificadoresActivos();
+            renderizarResumenModificadoresModal();
+        });
+        $pill.append($x);
+        $res.append($pill);
+    });
+}
+
+function sincronizarChipsModificadoresActivos() {
+    var cntCon = 0;
+    var cntSin = 0;
+    $.each(modificadoresSeleccionadosModal, function (i, item) {
+        if (item.tipo === "CON") cntCon++;
+        else if (item.tipo === "SIN") cntSin++;
+    });
+    if (cntCon > 0) $("#badgeCountModCon").text(cntCon).show(); else $("#badgeCountModCon").hide().text("0");
+    if (cntSin > 0) $("#badgeCountModSin").text(cntSin).show(); else $("#badgeCountModSin").hide().text("0");
+
+    $("#gridModCon .chip-mod-con").each(function () {
+        var idP = parseInt($(this).attr("data-id"));
+        var sel = modificadoresSeleccionadosModal.some(function (m) {
+            return m.mitad === modTargetMitadActual && m.tipo === "CON" && m.idproducto === idP;
+        });
+        $(this).toggleClass("selected btn-success text-white font-weight-bold", sel)
+               .toggleClass("btn-outline-secondary", !sel);
+    });
+
+    $("#gridModSin .chip-mod-sin").each(function () {
+        var idP = parseInt($(this).attr("data-id"));
+        var sel = modificadoresSeleccionadosModal.some(function (m) {
+            return m.mitad === modTargetMitadActual && m.tipo === "SIN" && m.idproducto === idP;
+        });
+        $(this).toggleClass("selected btn-danger text-white font-weight-bold", sel)
+               .toggleClass("btn-outline-secondary", !sel);
+    });
+}
+
+function limpiarModificadoresPorCambioSabor(mitadChanged, nuevoIdSabor) {
+    modificadoresSeleccionadosModal = modificadoresSeleccionadosModal.filter(function (m) {
+        if (m.mitad === mitadChanged && m.sobreProducto !== nuevoIdSabor) {
+            return false;
+        }
+        return true;
+    });
+    renderizarResumenModificadoresModal();
+}
+
+function actualizarModificadoresTienda(idSabor, mitadForzada) {
     var $sec = $("#seccionModificadoresTienda");
     if ($sec.length === 0) return;
+
+    var ctx = obtenerContextoSaboresModal();
+    var $barra = $("#barraObjetivoModificadores");
+
+    if (ctx.esMitades) {
+        $barra.show();
+        $("#btnModTargetM1").html("<i class='fas fa-adjust mr-1'></i> Mitad 1: <b>" + (ctx.mitad1.nombre || "Sin elegir") + "</b>");
+        $("#btnModTargetM2").html("<i class='fas fa-adjust mr-1'></i> Mitad 2: <b>" + (ctx.mitad2.nombre || "Sin elegir") + "</b>");
+
+        if (mitadForzada === 0 || mitadForzada === 1 || mitadForzada === 2) {
+            modTargetMitadActual = mitadForzada;
+        } else if (modTargetMitadActual !== 0 && modTargetMitadActual !== 1 && modTargetMitadActual !== 2) {
+            modTargetMitadActual = 1;
+        }
+        // Si las dos mitades son distintas y venia en 0 por cambio de modo, enfocar la mitad correspondiente si fue forzada
+        $("#btnModTargetToda").toggleClass("active btn-dark text-white", modTargetMitadActual === 0).toggleClass("btn-outline-dark", modTargetMitadActual !== 0);
+        $("#btnModTargetM1").toggleClass("active btn-danger text-white", modTargetMitadActual === 1).toggleClass("btn-outline-danger", modTargetMitadActual !== 1);
+        $("#btnModTargetM2").toggleClass("active btn-primary text-white", modTargetMitadActual === 2).toggleClass("btn-outline-primary", modTargetMitadActual !== 2);
+
+        if (!idSabor || idSabor <= 0) {
+            if (modTargetMitadActual === 2) idSabor = ctx.mitad2.id;
+            else idSabor = ctx.mitad1.id || ctx.mitad2.id;
+        }
+    } else {
+        $barra.hide();
+        modTargetMitadActual = 0;
+        if (!idSabor || idSabor <= 0) {
+            idSabor = ctx.entera.id;
+        }
+    }
+
     if (!idSabor || idSabor <= 0) {
         $sec.hide();
         return;
@@ -1588,6 +1726,14 @@ function actualizarModificadoresTienda(idSabor) {
 
         var $gridCon = $("#gridModCon").empty();
         var $gridSin = $("#gridModSin").empty();
+
+        var sobreNombreActual = "Toda la Pizza";
+        if (ctx.esMitades) {
+            if (modTargetMitadActual === 1) sobreNombreActual = ctx.mitad1.nombre;
+            else if (modTargetMitadActual === 2) sobreNombreActual = ctx.mitad2.nombre;
+        } else {
+            sobreNombreActual = ctx.entera.nombre;
+        }
 
         // Modificadores CON
         if (data.modificadoresCon && data.modificadoresCon.length > 0) {
@@ -1604,13 +1750,29 @@ function actualizarModificadoresTienda(idSabor) {
                     $b.append(" <small class='text-danger font-weight-bold'>+$" + formatearPesos(c.precio) + "</small>");
                 }
                 $b.on("click", function () {
-                    $(this).toggleClass("selected btn-outline-secondary btn-success text-white font-weight-bold");
-                    var cnt = $("#gridModCon .chip-mod-con.selected").length;
-                    if (cnt > 0) {
-                        $("#badgeCountModCon").text(cnt).show();
-                    } else {
-                        $("#badgeCountModCon").hide();
+                    var idxExist = -1;
+                    for (var k = 0; k < modificadoresSeleccionadosModal.length; k++) {
+                        var m = modificadoresSeleccionadosModal[k];
+                        if (m.mitad === modTargetMitadActual && m.tipo === "CON" && m.idproducto === c.idproducto) {
+                            idxExist = k;
+                            break;
+                        }
                     }
+                    if (idxExist >= 0) {
+                        modificadoresSeleccionadosModal.splice(idxExist, 1);
+                    } else {
+                        modificadoresSeleccionadosModal.push({
+                            mitad: modTargetMitadActual,
+                            tipo: "CON",
+                            idproducto: c.idproducto,
+                            nombre: nom,
+                            precio: c.precio || 0,
+                            sobreProducto: idSabor,
+                            sobreNombre: sobreNombreActual
+                        });
+                    }
+                    sincronizarChipsModificadoresActivos();
+                    renderizarResumenModificadoresModal();
                 });
                 $gridCon.append($b);
             });
@@ -1630,13 +1792,29 @@ function actualizarModificadoresTienda(idSabor) {
                     .attr("data-nombre", s.descripcion)
                     .text("SIN " + nom);
                 $b.on("click", function () {
-                    $(this).toggleClass("selected btn-outline-secondary btn-danger text-white font-weight-bold");
-                    var cnt = $("#gridModSin .chip-mod-sin.selected").length;
-                    if (cnt > 0) {
-                        $("#badgeCountModSin").text(cnt).show();
-                    } else {
-                        $("#badgeCountModSin").hide();
+                    var idxExist = -1;
+                    for (var k = 0; k < modificadoresSeleccionadosModal.length; k++) {
+                        var m = modificadoresSeleccionadosModal[k];
+                        if (m.mitad === modTargetMitadActual && m.tipo === "SIN" && m.idproducto === s.idproducto) {
+                            idxExist = k;
+                            break;
+                        }
                     }
+                    if (idxExist >= 0) {
+                        modificadoresSeleccionadosModal.splice(idxExist, 1);
+                    } else {
+                        modificadoresSeleccionadosModal.push({
+                            mitad: modTargetMitadActual,
+                            tipo: "SIN",
+                            idproducto: s.idproducto,
+                            nombre: nom,
+                            precio: 0.0,
+                            sobreProducto: idSabor,
+                            sobreNombre: sobreNombreActual
+                        });
+                    }
+                    sincronizarChipsModificadoresActivos();
+                    renderizarResumenModificadoresModal();
                 });
                 $gridSin.append($b);
             });
@@ -1644,12 +1822,14 @@ function actualizarModificadoresTienda(idSabor) {
             $gridSin.html("<small class='text-muted'>No hay modificadores SIN disponibles para este sabor.</small>");
         }
 
-        $("#badgeCountModCon").hide().text("0");
-        $("#badgeCountModSin").hide().text("0");
+        sincronizarChipsModificadoresActivos();
+        renderizarResumenModificadoresModal();
     });
 }
 
 function renderizarModalProducto(prod) {
+    modificadoresSeleccionadosModal = [];
+    modTargetMitadActual = 0;
     var $c = $("<div></div>");
 
     var $cab = $("<div></div>").addClass("mb-2 d-flex justify-content-between align-items-center p-2 rounded bg-light border");
@@ -1798,8 +1978,9 @@ function renderizarModalProducto(prod) {
                     $btn.on("click", function () {
                         $gridM1.find(".opcion-btn").removeClass("selected");
                         $(this).addClass("selected");
+                        limpiarModificadoresPorCambioSabor(1, op.idproducto);
                         renderizarArmaTuPizzaBox($armaBoxM1, op.idproducto, 1);
-                        actualizarModificadoresTienda(op.idproducto);
+                        actualizarModificadoresTienda(op.idproducto, 1);
                     });
                     $btn.on("dblclick", function () {
                         $gridM1.find(".opcion-btn").removeClass("selected");
@@ -1826,7 +2007,9 @@ function renderizarModalProducto(prod) {
                     $btn.on("click", function () {
                         $gridM2.find(".opcion-btn").removeClass("selected");
                         $(this).addClass("selected");
+                        limpiarModificadoresPorCambioSabor(2, op.idproducto);
                         renderizarArmaTuPizzaBox($armaBoxM2, op.idproducto, 2);
+                        actualizarModificadoresTienda(op.idproducto, 2);
                     });
                     if (preg.obligaEleccion === 1 && j === 1) {
                         $btn.addClass("selected");
@@ -1852,7 +2035,7 @@ function renderizarModalProducto(prod) {
                         $gridEntera.find(".opcion-btn").removeClass("selected");
                         $gridEntera.find(".opcion-btn[data-idopcion='" + idM1 + "']").addClass("selected");
                         renderizarArmaTuPizzaBox($armaBoxEntera, idM1, 0);
-                        actualizarModificadoresTienda(idM1);
+                        actualizarModificadoresTienda(idM1, 0);
                     }
                 });
                 $btnMitad.on("click", function () {
@@ -1865,7 +2048,9 @@ function renderizarModalProducto(prod) {
                         $gridM1.find(".opcion-btn").removeClass("selected");
                         $gridM1.find(".opcion-btn[data-idopcion='" + idEnt + "']").addClass("selected");
                         renderizarArmaTuPizzaBox($armaBoxM1, idEnt, 1);
-                        actualizarModificadoresTienda(idEnt);
+                        actualizarModificadoresTienda(idEnt, 1);
+                    } else {
+                        actualizarModificadoresTienda(0, 1);
                     }
                 });
                 $pBox.attr("data-modo-activo", "entera");
@@ -2027,6 +2212,14 @@ function renderizarModalProducto(prod) {
         + "  <span class='font-weight-bold text-dark' style='font-size:0.85rem;'><i class='fas fa-sliders-h text-primary mr-1'></i>MODIFICADORES DE LA PIZZA</span>"
         + "  <small class='text-muted'>Estilo Tienda POS</small>"
         + "</div>"
+        + "<div id='barraObjetivoModificadores' class='mb-2 p-2 bg-light border rounded' style='display:none;'>"
+        + "  <div class='small font-weight-bold text-dark mb-1'><i class='fas fa-bullseye text-danger mr-1'></i>¿Para cuál parte de la pizza aplica el CON / SIN?</div>"
+        + "  <div class='btn-group btn-group-sm d-flex' role='group' style='gap:4px;'>"
+        + "    <button type='button' class='btn btn-outline-dark flex-fill font-weight-bold' id='btnModTargetToda'><i class='fas fa-pizza-slice mr-1'></i> Toda la Pizza</button>"
+        + "    <button type='button' class='btn btn-danger flex-fill font-weight-bold active' id='btnModTargetM1'><i class='fas fa-adjust mr-1'></i> Mitad 1</button>"
+        + "    <button type='button' class='btn btn-outline-primary flex-fill font-weight-bold' id='btnModTargetM2'><i class='fas fa-adjust mr-1'></i> Mitad 2</button>"
+        + "  </div>"
+        + "</div>"
         + "<div class='row no-gutters' style='gap:6px;'>"
         + "  <div class='col pr-1'>"
         + "    <button type='button' class='btn btn-outline-success btn-block font-weight-bold py-2 position-relative' id='btnToggleModCon'>"
@@ -2041,6 +2234,7 @@ function renderizarModalProducto(prod) {
         + "    </button>"
         + "  </div>"
         + "</div>"
+        + "<div id='resumenModificadoresModal' class='mt-2 p-2 border rounded bg-light' style='display:none;'></div>"
         + "<div id='panelModCon' class='mt-2 p-2 border rounded bg-light' style='display:none; max-height:160px; overflow-y:auto;'>"
         + "  <div class='d-flex justify-content-between align-items-center mb-1'>"
         + "    <small class='font-weight-bold text-success'><i class='fas fa-plus-circle mr-1'></i>Ingredientes adicionales (CON):</small>"
@@ -2072,6 +2266,17 @@ function renderizarModalProducto(prod) {
     $("#modalProductoBody").html($c);
 
     // Eventos de botones y paneles de modificadores CON y SIN estilo tienda
+    $("#btnModTargetToda").on("click", function () {
+        actualizarModificadoresTienda(0, 0);
+    });
+    $("#btnModTargetM1").on("click", function () {
+        var ctx = obtenerContextoSaboresModal();
+        actualizarModificadoresTienda(ctx.esMitades ? ctx.mitad1.id : 0, 1);
+    });
+    $("#btnModTargetM2").on("click", function () {
+        var ctx = obtenerContextoSaboresModal();
+        actualizarModificadoresTienda(ctx.esMitades ? ctx.mitad2.id : 0, 2);
+    });
     $("#btnToggleModCon").on("click", function () {
         $("#panelModSin").hide();
         $("#panelModCon").slideToggle(150);
@@ -2328,29 +2533,17 @@ function guardarProductoDesdeModal() {
         }
     }
 
-    // 2. Modificadores Tienda CON y SIN
-    var $secMod = $("#seccionModificadoresTienda");
-    if ($secMod.length > 0 && $secMod.is(":visible")) {
-        var idSaborMod = parseInt($secMod.attr("data-sabor-id")) || productoEnEdicion.idproducto;
-        var cantModPorcion = (modoMitadActivo === "mitad") ? 0.5 : 1.0;
-
-        $("#gridModCon .chip-mod-con.selected").each(function () {
+    // 2. Modificadores Tienda CON y SIN (con mitad exacta: 0 = Toda, 1 = Mitad 1, 2 = Mitad 2)
+    if (modificadoresSeleccionadosModal && modificadoresSeleccionadosModal.length > 0) {
+        $.each(modificadoresSeleccionadosModal, function (i, m) {
+            var cantMod = (modoMitadActivo === "mitad" && (m.mitad === 1 || m.mitad === 2)) ? 0.5 : 1.0;
             modificadores.push({
-                tipo: "CON",
-                idproducto: parseInt($(this).attr("data-id")),
-                cantidad: cantModPorcion,
-                sobreProducto: idSaborMod,
-                precio: -1
-            });
-        });
-
-        $("#gridModSin .chip-mod-sin.selected").each(function () {
-            modificadores.push({
-                tipo: "SIN",
-                idproducto: parseInt($(this).attr("data-id")),
-                cantidad: cantModPorcion,
-                sobreProducto: idSaborMod,
-                precio: 0.0
+                tipo: m.tipo,
+                idproducto: m.idproducto,
+                cantidad: cantMod,
+                sobreProducto: m.sobreProducto,
+                mitad: (modoMitadActivo === "mitad") ? m.mitad : 0,
+                precio: (m.tipo === "SIN") ? 0.0 : -1
             });
         });
     }
@@ -2957,11 +3150,19 @@ function formatearLineaHijaComanda(h, draftItem) {
         var labelMod = isSin ? "SIN" : "CON";
         var badgeColor = isSin ? "badge-danger" : "badge-success";
         var nombreLimpio = descH.replace(/^(con|sin)\s+/i, "").trim();
+        var porcionMod = "Toda";
+        if (h.mitad === 1) {
+            porcionMod = "Mitad 1";
+        } else if (h.mitad === 2) {
+            porcionMod = "Mitad 2";
+        } else if (h.cantidad < 1.0) {
+            porcionMod = "Mitad";
+        }
         return {
             tipo: "MODIFICADOR",
             esAdicion: false,
             nombre: (isSin ? "SIN " : "CON ") + nombreLimpio,
-            porcion: (h.cantidad < 1.0 ? "Mitad" : "Toda"),
+            porcion: porcionMod,
             badgeColor: badgeColor,
             precio: h.valorTotal
         };

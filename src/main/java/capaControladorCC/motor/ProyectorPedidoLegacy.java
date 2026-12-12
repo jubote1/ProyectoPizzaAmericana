@@ -225,18 +225,31 @@ public class ProyectorPedidoLegacy {
 							String nomNorm = normalizar(nomH);
 
 							if ("MODIFICADOR".equals(h.origen)) {
-								int half = (h.mitad == 1 || h.mitad == 2) ? h.mitad
-										: (refToMitad.containsKey(h.refModificador)
-												? refToMitad.get(h.refModificador)
-												: 1);
-								StringBuilder sbMod = (half == 2) ? modEsp2 : modEsp1;
-								if (sbMod.length() == 0) {
-									sbMod.append(" ");
-								}
-								sbMod.append(nomH).append(" / ");
 								int idModLegacy = resolverProductoSimpleLegacy(eq, h.idproducto, nomH);
-								modificadoresPendientes.add(new ModificadorPendiente(
-										idModLegacy, half, h.cantidad, h.valorUnitario, h.valorTotal));
+								if (h.mitad == 0 && !refToMitad.isEmpty() && h.cantidad >= master.cantidad - 1e-6) {
+									if (modEsp1.length() == 0) modEsp1.append(" ");
+									modEsp1.append(nomH).append(" / ");
+									if (modEsp2.length() == 0) modEsp2.append(" ");
+									modEsp2.append(nomH).append(" / ");
+									double cantMitad = h.cantidad / 2.0;
+									double valMitad = h.valorTotal / 2.0;
+									modificadoresPendientes.add(new ModificadorPendiente(
+											idModLegacy, 1, cantMitad, h.valorUnitario, valMitad));
+									modificadoresPendientes.add(new ModificadorPendiente(
+											idModLegacy, 2, cantMitad, h.valorUnitario, valMitad));
+								} else {
+									int half = (h.mitad == 1 || h.mitad == 2) ? h.mitad
+											: (refToMitad.containsKey(h.refModificador)
+													? refToMitad.get(h.refModificador)
+													: 1);
+									StringBuilder sbMod = (half == 2) ? modEsp2 : modEsp1;
+									if (sbMod.length() == 0) {
+										sbMod.append(" ");
+									}
+									sbMod.append(nomH).append(" / ");
+									modificadoresPendientes.add(new ModificadorPendiente(
+											idModLegacy, half, h.cantidad, h.valorUnitario, h.valorTotal));
+								}
 							} else if (esBebida(eq, h)) {
 								if (nomNorm.startsWith("no desea")) {
 									totalPadre += h.valorTotal;

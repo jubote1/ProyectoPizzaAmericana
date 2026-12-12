@@ -167,6 +167,11 @@ En la comanda lateral y en la comanda de cocina de la tienda se imprime:
 * **Formulario Light:** Al elegir `4 - Virtual Recoger`, se ocultan los campos de dirección, municipio, barrio y mapa, exigiendo únicamente **Teléfono celular** y **Nombre del cliente** (más Política de Datos para el envío del link).
 * **Regla de formas de pago:** Para `1 - Domicilio` (`tipopago = T`) se muestran todas las formas de pago activas; para `4 - Virtual Recoger` (`tipopago = PV`) se filtra automáticamente mostrando **únicamente Link de Pago Wompi (`4 - Pago Virtual`)**, llegando homologado a todas las tiendas con `idtipopedido = 4` y `idformapago = 4`.
 
+### Novedad 13: Modificadores `CON` y `SIN` con Selección Exacta de Mitad o Toda la Pizza
+* **Selector de objetivo en Mitad y Mitad:** Antes de marcar `PRODUCTO CON` o `PRODUCTO SIN`, el asesor elige explícitamente si aplica a **Toda la Pizza** (`mitad = 0`, se divide 0.5 en cada mitad al enviar a tienda), **Mitad 1** (`mitad = 1`, amarrado a `D1`) o **Mitad 2** (`mitad = 2`, amarrado a `D2`).
+* **Sin pérdida al cambiar de mitad:** Se pueden combinar modificadores distintos en Mitad 1, Mitad 2 y Toda la Pizza dentro del mismo pedido, visualizando un resumen con etiquetas claras en el modal y en la comanda (`Mitad 1`, `Mitad 2`, `Toda`).
+* **Trazabilidad en Motor y POS de Tienda:** `MotorSolicitud.Modificador.mitad`, `MotorPedidoV1`, `ConectorTiendaPos.normalizarLineasParaPos` y `ProyectorPedidoLegacy` respetan la mitad exacta para que la comanda de cocina en tienda siempre imprima el `CON` / `SIN` debajo de la especialidad correcta.
+
 ---
 
 > [!IMPORTANT]
