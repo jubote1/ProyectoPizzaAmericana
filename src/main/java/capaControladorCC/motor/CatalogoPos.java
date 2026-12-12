@@ -514,4 +514,58 @@ public class CatalogoPos {
 		h.horaInicial[1] = rs.getString(c++);
 		h.horaFinal[1] = rs.getString(c++);
 	}
+
+	// =====================================================================
+	// CATALOGO VIGENTE: UNA SOLA COPIA PARA COTIZAR Y PARA DESPACHAR
+	// =====================================================================
+	//
+	// Antes cada servicio resolvia esto por su cuenta: MotorCotizar guardaba una copia
+	// durante 10 minutos y MotorFinalizarPedido cargaba el catalogo fresco en cada pedido.
+	// Entre uno y otro cabia una ventana de hasta 10 minutos en la que la pantalla mostraba
+	// un precio y el pedido se guardaba con otro, sin que nadie lo notara.
+	//
+	// Con esto los dos leen la MISMA copia: lo que el asesor vio es lo que se despacha.
+	// El precio nuevo sigue tardando hasta 10 minutos en entrar, igual que antes al cotizar.
+
+	private static final long VIGENCIA_MS = 10 * 60_000L;
+	private static final Object CANDADO = new Object();
+	private static volatile CatalogoPos vigente;
+
+	/** El catalogo que deben usar TODOS los servicios del motor. */
+	public static CatalogoPos obtenerVigente(Connection con) throws Exception {
+		final long ahora = System.currentTimeMillis();
+		if (vigente != null && (ahora - vigente.cargadoEn < VIGENCIA_MS)) {
+			return vigente;
+		}
+		synchronized (CANDADO) {
+			final long ahora2 = System.currentTimeMillis();
+			if (vigente != null && (ahora2 - vigente.cargadoEn < VIGENCIA_MS)) {
+				return vigente;
+			}
+			vigente = cargar(con);
+			return vigente;
+		}
+	}
+
+	/**
+	 * Igual que el anterior, pero abriendo conexion SOLO si de verdad toca recargar.
+	 * Lo usa quien no tiene una conexion a la mano (MotorCotizar): si el catalogo sigue
+	 * vigente no se pide conexion ninguna.
+	 */
+	public static CatalogoPos obtenerVigente() throws Exception {
+		final long ahora = System.currentTimeMillis();
+		if (vigente != null && (ahora - vigente.cargadoEn < VIGENCIA_MS)) {
+			return vigente;
+		}
+		synchronized (CANDADO) {
+			final long ahora2 = System.currentTimeMillis();
+			if (vigente != null && (ahora2 - vigente.cargadoEn < VIGENCIA_MS)) {
+				return vigente;
+			}
+			try (Connection con = new conexionCC.ConexionBaseDatos().obtenerConexionBDPrincipal()) {
+				vigente = cargar(con);
+			}
+			return vigente;
+		}
+	}
 }

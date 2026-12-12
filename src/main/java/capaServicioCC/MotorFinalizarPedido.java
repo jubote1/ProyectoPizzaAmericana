@@ -83,7 +83,11 @@ public class MotorFinalizarPedido extends HttpServlet {
 			return;
 		}
 
-		try (Connection con = new ConexionBaseDatos().obtenerConexionBDPrincipal()) {
+		// La conexion se declara aqui afuera, no en un try-with-resources, para que el catch
+		// y el finally de abajo la alcancen: sin eso no hay donde hacer rollback.
+		Connection con = null;
+		try {
+			con = new ConexionBaseDatos().obtenerConexionBDPrincipal();
 			JsonObject root = JsonParser.parseString(jsonEntrada).getAsJsonObject();
 
 			int idTienda = root.has("idTienda") ? root.get("idTienda").getAsInt() : 1;
@@ -173,8 +177,106 @@ public class MotorFinalizarPedido extends HttpServlet {
 			}
 
 			// 1. Cotizar con el motor
-			CatalogoPos cat = CatalogoPos.cargar(con);
+			CatalogoPos cat = CatalogoPos.obtenerVigente(con);
 			MotorPedidoV1 motor = new MotorPedidoV1(cat);
+
+			// 1.001 EL DESCUENTO DEL CUPON LO CALCULA EL SERVIDOR. LO QUE MANDE LA PANTALLA NO CUENTA.
+			//
+			// Antes se tomaba `descuentos.descuentoCupon` tal como venia en el cuerpo y el motor lo
+			// sumaba sin mirarlo (MotorPedidoV1: totalDescuento += s.descuentos.descuentoCupon). La
+			// validacion de verdad -buscar el codigo, ver si aplica, calcular cuanto- solo vivia en
+			// MotorCotizar, que cotiza pero NO crea el pedido. En la practica bastaba
+			//
+			//     POST /api/motor/finalizar-pedido
+			//     { "solicitud": { "descuentos": { "descuentoCupon": 50000 } } }
+			//
+			// para despachar un pedido con 50.000 de descuento, sin cupon y sin rastro.
+			//
+			// Ahora el valor que llega se descarta SIEMPRE y se vuelve a calcular aqui, con el mismo
+			// criterio de MotorCotizar. Un valor sin codigo se rechaza: la pantalla nunca lo manda
+			// (calcularDescuentoCupon devuelve 0 si no hay codigo), asi que solo puede venir de afuera.
+			if (solicitud.descuentos != null) {
+				final double cuponQueLlego = solicitud.descuentos.descuentoCupon;
+				final String codigoCupon = (solicitud.descuentos.codigoPromocional != null)
+						? solicitud.descuentos.codigoPromocional.trim() : "";
+				solicitud.descuentos.descuentoCupon = 0.0;
+				if (codigoCupon.isEmpty()) {
+					if (cuponQueLlego > 0) {
+						utilidadesCC.RegistroUsoServicio.anotar("MotorFinalizarPedido-CUPON-SIN-CODIGO", request,
+								"usuario=" + usuario + " valor=" + (int) cuponQueLlego);
+						response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+						out.write("{\"exito\":false,\"mensaje\":\"Se recibió un descuento de cupón sin código promocional. El pedido no fue despachado.\"}");
+						return;
+					}
+				} else {
+					capaDAOCC.CodigoPromoDAO.Codigo cupon = capaDAOCC.CodigoPromoDAO.buscar(con, codigoCupon);
+					if (cupon == null) {
+						response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+						out.write("{\"exito\":false,\"mensaje\":\"El código promocional no existe. El pedido no fue despachado.\"}");
+						return;
+					}
+					// Subtotal de productos elegibles: el domicilio no cuenta para el cupon.
+					final MotorResultado preCot = motor.cotizar(solicitud);
+					double subtotalElegible = 0.0;
+					for (MotorResultado.Linea lc : preCot.lineas) {
+						if (!"DOMICILIO".equalsIgnoreCase(lc.origen)) {
+							subtotalElegible += lc.valorTotal;
+						}
+					}
+					final boolean esDom = solicitud.contexto.esDomicilio;
+					final String canalCupon = (solicitud.contexto.canal != null) ? solicitud.contexto.canal : "C";
+					final String rechazoCupon = capaDAOCC.CodigoPromoDAO.motivoDeRechazo(con, cupon, idTienda,
+							subtotalElegible, esDom, canalCupon);
+					if (rechazoCupon != null) {
+						response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+						Map<String, Object> respCup = new HashMap<String, Object>();
+						respCup.put("exito", false);
+						respCup.put("codigo", "CUPON_RECHAZADO");
+						respCup.put("mensaje", rechazoCupon);
+						out.write(GSON.toJson(respCup));
+						return;
+					}
+					solicitud.descuentos.descuentoCupon =
+							capaDAOCC.CodigoPromoDAO.calcularDescuento(cupon, subtotalElegible);
+				}
+			}
+			// 1.002 EL DESCUENTO MANUAL LO AUTORIZA EL SERVIDOR, NO EL NAVEGADOR.
+			//
+			// El descuento manual no existe en el tomador actual (Pedidos.html): es nuevo. La
+			// pantalla esconde el boton a quien no sea lider o administrador, pero ese control
+			// vive SOLO en el navegador: `if (!esAdministrador)` en tomapedidospos.js. Quien
+			// pueda mandar el POST lo manda igual, y el motor sumaba el valor sin preguntar
+			// nada (MotorPedidoV1: totalDescuento += s.descuentos.descuentoManual).
+			//
+			// Se valida con el mismo criterio que usa la pantalla para decidir si lo muestra:
+			// UsuarioDAO.validarAutenticacion devuelve "S" para administrador, que es el "OKA"
+			// de ValidarUsuarioAplicacion. Asi no hay dos reglas distintas que se puedan separar.
+			boolean descuentoManualAutorizado = false;
+			if (solicitud.descuentos != null && solicitud.descuentos.descuentoManual > 0) {
+				String nivelUsuario = "";
+				try {
+					nivelUsuario = capaDAOCC.UsuarioDAO.validarAutenticacion(new Usuario(usuario));
+				} catch (Exception exRol) {
+					nivelUsuario = "";
+				}
+				if (!"S".equalsIgnoreCase(nivelUsuario)) {
+					utilidadesCC.RegistroUsoServicio.anotar("MotorFinalizarPedido-DESCUENTO-SIN-ROL", request,
+							"usuario=" + usuario + " valor=" + (int) solicitud.descuentos.descuentoManual);
+					response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+					out.write("{\"exito\":false,\"mensaje\":\"Los descuentos manuales solo los puede aplicar un líder o administrador. El pedido no fue despachado.\"}");
+					return;
+				}
+				// El motivo es obligatorio: sin el, el descuento queda sin explicacion en la auditoria.
+				String motivoManual = (solicitud.descuentos.motivoDescuento != null)
+						? solicitud.descuentos.motivoDescuento.trim() : "";
+				if (motivoManual.isEmpty()) {
+					response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+					out.write("{\"exito\":false,\"mensaje\":\"El descuento manual exige un motivo. El pedido no fue despachado.\"}");
+					return;
+				}
+				descuentoManualAutorizado = true;
+			}
+
 			MotorResultado res = motor.cotizar(solicitud);
 
 			if (!MotorResultado.OK.equals(res.estado)) {
@@ -325,12 +427,28 @@ public class MotorFinalizarPedido extends HttpServlet {
 
 				double puntosRedimidosConfirmados = 0;
 				for (int idRed : idsRedencion) {
-					String sqlChkRed = "SELECT puntos_redimidos, estado FROM pizzaamericana.fidelizacion_redencion WHERE idredencion = ?";
+					// Una redencion sirve para UN pedido. Antes solo se miraba el estado, asi que la
+					// misma redencion CONFIRMADA validaba tantas veces como se mandara: un doble clic
+					// o un reintento creaba un segundo pedido con los mismos puntos, y el estado nunca
+					// cambia a "usada" (en la tabla solo existen CONFIRMADA y REVERSADA). El amarre
+					// real es `idpedidotienda`, que mas abajo (2.06) se escribe con este pedido.
+					String sqlChkRed = "SELECT puntos_redimidos, estado, idpedidotienda "
+							+ "FROM pizzaamericana.fidelizacion_redencion WHERE idredencion = ?";
 					try (PreparedStatement psR = con.prepareStatement(sqlChkRed)) {
 						psR.setInt(1, idRed);
 						try (ResultSet rsR = psR.executeQuery()) {
 							if (rsR.next()) {
 								String est = rsR.getString("estado");
+								int pedidoDeLaRedencion = rsR.getInt("idpedidotienda");
+								if (pedidoDeLaRedencion > 0) {
+									utilidadesCC.RegistroUsoServicio.anotar("MotorFinalizarPedido-REDENCION-REUSADA", request,
+											"usuario=" + usuario + " idredencion=" + idRed + " ya en pedido " + pedidoDeLaRedencion);
+									response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+									out.write("{\"exito\":false,\"mensaje\":\"La redención de puntos #" + idRed
+											+ " ya fue usada en el pedido " + pedidoDeLaRedencion
+											+ ". El pedido no fue despachado.\"}");
+									return;
+								}
 								if ("CONFIRMADA".equalsIgnoreCase(est)) {
 									puntosRedimidosConfirmados += rsR.getDouble("puntos_redimidos");
 								}
@@ -530,6 +648,17 @@ public class MotorFinalizarPedido extends HttpServlet {
 				}
 			}
 
+			// LA CREACION DEL PEDIDO ES UNA SOLA OPERACION, NO SIETE SUELTAS.
+			//
+			// De aqui en adelante se escriben la cabecera, el detalle proyectado en pos_central,
+			// las dos formas de pago, la auditoria del descuento y el amarre de las redenciones.
+			// Todo eso corria en autocommit: si algo fallaba a mitad quedaba un pedido partido
+			// -cabecera sin detalle, o detalle sin forma de pago- y nadie se enteraba.
+			//
+			// Se confirma mas abajo, antes de salir a la tienda o a Wompi, para no sostener la
+			// transaccion abierta mientras se espera por la red.
+			con.setAutoCommit(false);
+
 			// 2. Crear cabecera inicial en pizzaamericana.pedido para obtener idpedido central
 			// Si es virtual: idestadopedido = 2 (Pendiente Pago Virtual), enviadopixel = 2 (Pendiente confirmación)
 			// Si no es virtual: idestadopedido = 1 (Nuevo), enviadopixel = 0
@@ -571,9 +700,33 @@ public class MotorFinalizarPedido extends HttpServlet {
 			}
 
 			if (idPedidoCentral <= 0) {
+				con.rollback();
+				con.setAutoCommit(true);
 				response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
 				out.write("{\"exito\":false,\"mensaje\":\"No fue posible generar el numero de pedido central.\"}");
 				return;
+			}
+
+			// 2.035 Dejar rastro del descuento manual: quien lo dio, por que y cuanto.
+			// Antes solo quedaba `pedido.descuento`, un numero sin autor ni motivo. La tabla es
+			// gemela de auditoria_domicilio_exonerado (sql/2026_12_12_01_auditoria_descuento_manual.sql).
+			if (descuentoManualAutorizado) {
+				String sqlAudDesc = "INSERT INTO pizzaamericana.auditoria_descuento_manual "
+						+ "(idpedido, idtienda, usuario, motivo, valor_descuento, total_pedido, fecha_hora) "
+						+ "VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP())";
+				try (PreparedStatement psAudD = con.prepareStatement(sqlAudDesc)) {
+					psAudD.setInt(1, idPedidoCentral);
+					psAudD.setInt(2, idTienda);
+					psAudD.setString(3, usuario);
+					String motAud = solicitud.descuentos.motivoDescuento.trim();
+					psAudD.setString(4, motAud.length() > 100 ? motAud.substring(0, 100) : motAud);
+					psAudD.setDouble(5, solicitud.descuentos.descuentoManual);
+					psAudD.setDouble(6, res.total);
+					psAudD.executeUpdate();
+				} catch (Exception exAudD) {
+					System.err.println("ERROR registrando auditoria_descuento_manual del pedido "
+							+ idPedidoCentral + ": " + exAudD.getMessage());
+				}
 			}
 
 			// 2.04 Si el pedido aplicó código promocional de cupón, asentar uso de oferta en oferta_cliente
@@ -667,7 +820,15 @@ public class MotorFinalizarPedido extends HttpServlet {
 				psFP.setDouble(4, (!esFormaPagoVirtual && idFormaPagoTienda == 1 && valorFormaPago > 0) ? valorFormaPago : res.total);
 				psFP.executeUpdate();
 			} catch (Exception exFP) {
-				System.err.println("Advertencia insertando pedido_forma_pago para pedido " + idPedidoCentral + ": " + exFP.getMessage());
+				// Ver la nota de pos_central.pedido_forma_pago mas abajo: un pedido sin forma de
+				// pago registrada es un descuadre esperando. No se despacha.
+				System.err.println("ERROR insertando pedido_forma_pago del pedido "
+						+ idPedidoCentral + ": " + exFP.getMessage());
+				con.rollback();
+				con.setAutoCommit(true);
+				response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+				out.write("{\"exito\":false,\"mensaje\":\"No fue posible registrar la forma de pago del pedido. El pedido NO fue despachado.\"}");
+				return;
 			}
 
 			// 3. Proyectar en pos_central y pizzaamericana.detalle_pedido
@@ -684,9 +845,25 @@ public class MotorFinalizarPedido extends HttpServlet {
 					psFPPos.setDouble(4, (!esFormaPagoVirtual && idFormaPagoTienda == 1 && valorFormaPago > 0) ? valorFormaPago : res.total);
 					psFPPos.executeUpdate();
 				} catch (Exception exFPPos) {
-					System.err.println("Advertencia insertando pos_central.pedido_forma_pago: " + exFPPos.getMessage());
+					// La forma de pago no es un adorno: sin ella el pedido sale a la tienda y el
+					// cierre no cuadra. Antes esto solo imprimia una advertencia y seguia de largo,
+					// que es una de las maneras conocidas de llegar a un descuadre de forma de pago.
+					System.err.println("ERROR insertando pos_central.pedido_forma_pago del pedido "
+							+ idPedidoCentral + ": " + exFPPos.getMessage());
+					con.rollback();
+					con.setAutoCommit(true);
+					response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+					out.write("{\"exito\":false,\"mensaje\":\"No fue posible registrar la forma de pago del pedido. El pedido NO fue despachado.\"}");
+					return;
 				}
 			}
+
+			// Hasta aqui llega lo que tiene que quedar junto: cabecera, detalle proyectado,
+			// formas de pago, auditoria y el amarre de las redenciones. Se confirma de una vez,
+			// ANTES de salir a la tienda o a Wompi, para no sostener una transaccion abierta
+			// mientras se espera por la red.
+			con.commit();
+			con.setAutoCommit(true);
 
 			// 4. Extraer datos de trazabilidad, plataforma y contingencia operativa
 			String idPedidoAlt = root.has("idPedidoAlt") ? root.get("idPedidoAlt").getAsString() : "";
@@ -820,7 +997,18 @@ public class MotorFinalizarPedido extends HttpServlet {
 			if (dr != null) {
 				respFinal.put("despachoTienda", dr);
 			} else {
-				respFinal.put("mensaje", "Pedido registrado y proyectado en Central con id #" + idPedidoCentral);
+				// NO SE DESPACHO. Que se note.
+				//
+				// Si la tienda no esta en MOTOR_PILOTO_TIENDAS, el pedido queda creado en el
+				// central y NUNCA sale a la tienda. Antes la respuesta decia exito con un
+				// mensaje suave ("registrado y proyectado en Central") y el asesor podia leerlo
+				// como despachado. Hoy el parametro esta en TODAS y esto no se ve, pero el dia
+				// que se limite a unas pocas tiendas, los pedidos de las demas se quedan quietos.
+				respFinal.put("despachadoATienda", false);
+				respFinal.put("mensaje", "ATENCIÓN: el pedido #" + idPedidoCentral
+						+ " quedó registrado en el central pero NO fue enviado a la tienda, porque la tienda "
+						+ idTienda + " no está habilitada en el motor (parámetro MOTOR_PILOTO_TIENDAS)."
+						+ " Avise a sistemas antes de prometerle el pedido al cliente.");
 			}
 			respFinal.put("resultadoMotor", res);
 
@@ -828,8 +1016,26 @@ public class MotorFinalizarPedido extends HttpServlet {
 			out.write(GSON.toJson(respFinal));
 
 		} catch (Throwable t) {
+			// Si quedo una transaccion abierta (ver "LA CREACION DEL PEDIDO ES UNA SOLA
+			// OPERACION" mas abajo), se deshace aqui. Antes la conexion vivia en un
+			// try-with-resources y en este catch ni siquiera estaba a la vista.
+			if (con != null) {
+				try {
+					con.rollback();
+				} catch (Exception exRb) {
+					System.err.println("No se pudo deshacer el pedido a medio crear: " + exRb.getMessage());
+				}
+			}
 			response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
 			out.write("{\"exito\":false,\"mensaje\":\"Error interno procesando pedido: " + t.getMessage() + "\"}");
+		} finally {
+			if (con != null) {
+				try {
+					con.close();
+				} catch (Exception exCl) {
+					System.err.println("No se pudo cerrar la conexion del pedido: " + exCl.getMessage());
+				}
+			}
 		}
 	}
 

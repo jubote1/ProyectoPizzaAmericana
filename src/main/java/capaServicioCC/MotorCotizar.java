@@ -35,11 +35,7 @@ public class MotorCotizar extends HttpServlet {
 
 	private static final long serialVersionUID = 1L;
 	private static final Gson GSON = new Gson();
-	private static final Object LOCK = new Object();
-	private static final long VIGENCIA_CATALOGO_MS = 10 * 60_000L; // 10 minutos
 
-	private static volatile CatalogoPos catalogoCache;
-	private static volatile long catalogoCargadoEn = 0L;
 
 	@Override
 	protected void doOptions(HttpServletRequest request, HttpServletResponse response)
@@ -169,21 +165,13 @@ public class MotorCotizar extends HttpServlet {
 		}
 	}
 
+	/**
+	 * El catalogo sale de la copia compartida (CatalogoPos.obtenerVigente). Antes este
+	 * servicio guardaba la suya propia durante 10 minutos mientras MotorFinalizarPedido
+	 * cargaba una fresca en cada pedido: lo cotizado y lo despachado podian no coincidir.
+	 */
 	private CatalogoPos obtenerCatalogo() throws Exception {
-		long ahora = System.currentTimeMillis();
-		if (catalogoCache != null && (ahora - catalogoCargadoEn < VIGENCIA_CATALOGO_MS)) {
-			return catalogoCache;
-		}
-		synchronized (LOCK) {
-			if (catalogoCache != null && (ahora - catalogoCargadoEn < VIGENCIA_CATALOGO_MS)) {
-				return catalogoCache;
-			}
-			try (Connection con = new ConexionBaseDatos().obtenerConexionBDPrincipal()) {
-				catalogoCache = CatalogoPos.cargar(con);
-				catalogoCargadoEn = System.currentTimeMillis();
-				return catalogoCache;
-			}
-		}
+		return CatalogoPos.obtenerVigente();
 	}
 
 	private void configurarCors(HttpServletResponse response) {
