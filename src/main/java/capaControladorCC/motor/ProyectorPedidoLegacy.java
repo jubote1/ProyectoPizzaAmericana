@@ -226,7 +226,7 @@ public class ProyectorPedidoLegacy {
 
 							if ("MODIFICADOR".equals(h.origen)) {
 								int idModLegacy = resolverProductoSimpleLegacy(eq, h.idproducto, nomH);
-								if (h.mitad == 0 && !refToMitad.isEmpty() && h.cantidad >= master.cantidad - 1e-6) {
+								if (h.mitad == 0 && !refToMitad.isEmpty() && h.cantidad >= l.cantidad - 1e-6) {
 									if (modEsp1.length() == 0) modEsp1.append(" ");
 									modEsp1.append(nomH).append(" / ");
 									if (modEsp2.length() == 0) modEsp2.append(" ");
