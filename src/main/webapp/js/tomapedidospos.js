@@ -2709,16 +2709,19 @@ function esFormaPagoVirtual(idForma) {
 
 function ajustarFormaPagoUI() {
     var idForma = parseInt($("#formaPagoSelect").val()) || 1;
-    if (idForma === 1) {
-        // Efectivo
+    var esVirtual = esFormaPagoVirtual(idForma);
+    if (idForma === 1 && !esVirtual) {
+        // Efectivo: habilita control de pago exacto o con devuelta
         $("#cajaDevueltaComanda").slideDown(150);
         calcularDevuelta();
     } else {
+        // Pago virtual / Wompi / transferencia / datáfono: automáticamente pago completo y sin devuelta
+        $("input[name='radioModoPagoEfectivo'][value='exacto']").prop("checked", true);
         $("#cajaDevueltaComanda").slideUp(150);
-        if (resultadoMotor) {
-            $("#txtValorPago").val(formatearPesos(resultadoMotor.total));
-            $("#txtValorDevuelta").val("0");
-        }
+        var total = (resultadoMotor && resultadoMotor.total) ? resultadoMotor.total : 0;
+        $("#txtValorPago").val(formatearPesos(total)).prop("disabled", true);
+        $("#txtValorDevuelta").val("0").prop("disabled", true);
+        $("#lblValorDevuelta").removeClass("text-danger").addClass("text-success").text("Pago Completo ($ " + formatearPesos(total) + ")");
     }
 }
 
@@ -2726,8 +2729,12 @@ function calcularDevuelta(origen) {
     if (!resultadoMotor) return;
 
     var idForma = parseInt($("#formaPagoSelect").val()) || 1;
-    if (idForma !== 1) {
-        $("#lblValorDevuelta").text("Devuelta: $ 0");
+    if (idForma !== 1 || esFormaPagoVirtual(idForma)) {
+        var totalNoEfectivo = resultadoMotor.total || 0;
+        $("input[name='radioModoPagoEfectivo'][value='exacto']").prop("checked", true);
+        $("#txtValorPago").val(formatearPesos(totalNoEfectivo)).prop("disabled", true);
+        $("#txtValorDevuelta").val("0").prop("disabled", true);
+        $("#lblValorDevuelta").removeClass("text-danger").addClass("text-success").text("Pago Completo ($ " + formatearPesos(totalNoEfectivo) + ")");
         return;
     }
 
@@ -3229,6 +3236,23 @@ function abrirModalConfirmacionPedido() {
             $("#telcelular").focus();
             return;
         }
+    } else if (idFormaSel === 1) {
+        // Efectivo: si es "Con Devuelta", el valor con el que paga debe ser >= total del pedido
+        var totalPed = (resultadoMotor && resultadoMotor.total) ? resultadoMotor.total : 0;
+        var esModoExacto = $("input[name='radioModoPagoEfectivo']:checked").val() === "exacto";
+        if (!esModoExacto) {
+            var valPagoStr = ($("#txtValorPago").val() || "").toString().replace(/\D/g, "");
+            var valPago = parseFloat(valPagoStr) || 0;
+            if (valPago < totalPed) {
+                alert(
+                    "⚠️ VALOR DE PAGO INSUFICIENTE\n\n" +
+                    "El monto con el que paga el cliente ($ " + formatearPesos(valPago) + ") debe ser mayor o igual al total del pedido ($ " + formatearPesos(totalPed) + ").\n\n" +
+                    "Ajuste el valor en «Paga con», indique la devuelta o seleccione «Paga Exacto»."
+                );
+                $("#txtValorPago").focus();
+                return;
+            }
+        }
     }
 
     // Validar facturación electrónica si fue solicitada
@@ -3416,9 +3440,16 @@ function abrirModalConfirmacionPedido() {
     $("#txtModalFormaPago").text(formaPagoNom);
 
     var valPagoStr = ($("#txtValorPago").val() || "").toString().replace(/\D/g, "");
-    var valPago = parseFloat(valPagoStr) || resultadoMotor.total;
+    var totalFinal = (resultadoMotor && resultadoMotor.total) ? resultadoMotor.total : 0;
+    var valPago = totalFinal;
+    if (formaPagoId === 1 && !esVirtualConfirm) {
+        var esModoExactoConfirm = $("input[name='radioModoPagoEfectivo']:checked").val() === "exacto";
+        if (!esModoExactoConfirm) {
+            valPago = parseFloat(valPagoStr) || totalFinal;
+        }
+    }
 
-    if (formaPagoId === 1) {
+    if (formaPagoId === 1 && !esVirtualConfirm) {
         // Efectivo
         $("#filaModalEfectivoDevuelta").show();
         $("#txtModalPagaCon").text("$ " + formatearPesos(valPago));
@@ -3488,8 +3519,22 @@ function ejecutarDespachoTiendaDefinitivo() {
     var esProg = $("#chkPedidoProgramado").is(":checked");
     var horaProg = esProg ? ($("#selectHoraProgramada").val() || "") : "";
 
+    var esVirtualEnvio = esFormaPagoVirtual(idFormaPago);
     var valPagoStr = ($("#txtValorPago").val() || "").toString().replace(/\D/g, "");
-    var valPago = parseFloat(valPagoStr) || resultadoMotor.total;
+    var totalFinal = (resultadoMotor && resultadoMotor.total) ? resultadoMotor.total : 0;
+    var valPago = totalFinal;
+    if (idFormaPago === 1 && !esVirtualEnvio) {
+        var esModoExactoEnvio = $("input[name='radioModoPagoEfectivo']:checked").val() === "exacto";
+        if (!esModoExactoEnvio) {
+            valPago = parseFloat(valPagoStr) || 0;
+            if (valPago < totalFinal) {
+                alert("⚠️ ERROR: El valor con el que paga el cliente ($ " + formatearPesos(valPago) + ") es menor al total del pedido ($ " + formatearPesos(totalFinal) + ").");
+                $("#modalConfirmarPedido").modal("hide");
+                $("#txtValorPago").focus();
+                return;
+            }
+        }
+    }
 
     // Regla de Seguridad: Confirmación ante Pedidos Duplicados Hoy al despachar
     if (pedidosClienteHoy && pedidosClienteHoy.length > 0) {
@@ -3507,7 +3552,6 @@ function ejecutarDespachoTiendaDefinitivo() {
         }
     }
 
-    var esVirtualEnvio = esFormaPagoVirtual(idFormaPago);
     $("#btnDespacharPedidoDefinitivo").prop("disabled", true).html(
         esVirtualEnvio
             ? "<i class='fas fa-spinner fa-spin mr-2'></i>Generando Link de Pago Wompi..."
