@@ -201,11 +201,11 @@ var clienteActual = {
 $(document).ready(function () {
     verificarRolUsuario();
     cargarTiendas();
+    cargarTiposPedidoParametricos();
     cargarMunicipiosParametricos();
     cargarMenuPOS();
     consultarTiempoTienda();
     cargarCatalogoMarcaciones();
-    cargarFormasPagoParametricas();
     initValidacionPrecioEmpleado();
     initGestionPuntosPizza();
     initGestionExoneracionDomicilio();
@@ -316,9 +316,9 @@ $(document).ready(function () {
 
     // Eventos de Contexto
     $("#tipoPedidoSelect").on("change", function () {
-        var tipo = parseInt($(this).val()) || 1;
+        var tipo = obtenerTipoPedidoActual();
         if (tipo !== 1) {
-            // Mesa (2) o Llevar (3): Atencion presencial en tienda, el selector queda libre sin alertas de cobertura
+            // Virtual Recoger (4): Solo requiere telefono y nombre; sin mapa/direccion y solo pago virtual
             clienteUbicado = true;
             contingenciaTiendaForzada = false;
         } else {
@@ -336,6 +336,7 @@ $(document).ready(function () {
                 }
             }
         }
+        cargarFormasPagoParametricas(obtenerTipoPagoActual());
         actualizarEstadoUbicacionUI();
         cotizarEnVivo();
     });
@@ -673,7 +674,7 @@ function ejecutarBusquedaCliente() {
                 clienteActual.latitud = 0.0;
                 clienteActual.longitud = 0.0;
                 clienteActual.nombreTienda = "";
-                clienteUbicado = false;
+                clienteUbicado = (obtenerTipoPedidoActual() !== 1);
                 $("#cliNombres").val("").focus();
                 $("#cliApellidos").val("");
                 $("#cliDireccion").val("");
@@ -756,8 +757,8 @@ function seleccionarClienteDeTabla(cli) {
     clienteActual.politicaDatos = tienePol ? "S" : "N";
     $("#chkPoliticaDatos").prop("checked", tienePol);
 
-    // Si el cliente no autoriza política y actualmente está seleccionada una forma de pago virtual, revertir a Efectivo
-    if (!tienePol && esFormaPagoVirtual()) {
+    // Si el cliente no autoriza política y actualmente está seleccionada una forma de pago virtual en Domicilio, revertir a Efectivo
+    if (obtenerTipoPedidoActual() === 1 && !tienePol && esFormaPagoVirtual()) {
         $("#formaPagoSelect").val("1");
         ajustarFormaPagoUI();
     }
@@ -780,7 +781,9 @@ function seleccionarClienteDeTabla(cli) {
     // Verificar si ya cuenta con coordenadas GPS válidas
     var latVal = parseFloat(cli.latitud);
     var lngVal = parseFloat(cli.longitud);
-    if (!isNaN(latVal) && !isNaN(lngVal) && Math.abs(latVal) > 0.001) {
+    if (obtenerTipoPedidoActual() !== 1) {
+        clienteUbicado = true;
+    } else if (!isNaN(latVal) && !isNaN(lngVal) && Math.abs(latVal) > 0.001) {
         clienteActual.latitud = latVal;
         clienteActual.longitud = lngVal;
         clienteActual.distanciatienda = parseFloat(cli.distanciatienda || 0.0);
@@ -841,19 +844,23 @@ function establecerClienteGenerico() {
    GEORREFERENCIACIÓN Y COBERTURA EN MAPA (DESACOPLADO EN MODAL)
    ========================================================================= */
 function actualizarEstadoUbicacionUI() {
-    var tipo = parseInt($("#tipoPedidoSelect").val()) || 1;
+    var tipo = obtenerTipoPedidoActual();
     if (tipo !== 1) {
-        // Pedido en Tienda (Mesa o Llevar): no requiere mapa
-        $("#bloqueoMenuCliente").fadeOut(250);
-        var tNom = idTiendaSeleccionada() ? $("#tiendaSelect option:selected").text() : "tienda sin seleccionar";
-        var tipoStr = (tipo === 2 ? "Atención en Mesa" : "Para Llevar / Mostrador");
-        $("#badgeEstadoUbicacion").removeClass("badge-ubicacion-pendiente").addClass("badge-ubicacion-ok").html(
-            "<i class='fas fa-store mr-1 text-success'></i><span>" + tipoStr + " (Punto de Venta: <b>" + tNom + "</b>)</span>"
-        );
-        $("#btnAbrirModalMapa").removeClass("btn-pulsing-map btn-danger").addClass("btn-outline-secondary").html("<i class='fas fa-map-marker-alt mr-1'></i> Mapa Opcional");
+        // Virtual Recoger (4): Pedido para llevar en tienda — interfaz light (solo telefono y nombre) y pago virtual
+        $("#filaDireccionEntrega").hide();
+        $("#btnAbrirModalMapa").hide();
         $("#infoCoordenadasCliente").hide();
+        $("#bloqueoMenuCliente").fadeOut(250);
+        var tNom = idTiendaSeleccionada() ? $("#tiendaSelect option:selected").text().replace(/\[.*?\]/g, "").trim() : "tienda sin seleccionar";
+        var tipoNom = ($("#tipoPedidoSelect option:selected").text() || "Virtual Recoger").trim();
+        $("#badgeEstadoUbicacion").removeClass("badge-ubicacion-pendiente badge-warning font-weight-bold").addClass("badge-ubicacion-ok").html(
+            "<i class='fas fa-store mr-1 text-success'></i><span><b>" + tipoNom + "</b> (Recoge en: <b>" + tNom + "</b>) · Solo Teléfono, Nombre y Pago Virtual</span>"
+        );
         return;
     }
+
+    $("#filaDireccionEntrega").show();
+    $("#btnAbrirModalMapa").show();
 
     if (clienteUbicado) {
         $("#bloqueoMenuCliente").fadeOut(250);
@@ -2653,10 +2660,52 @@ function removerDescuentoActivo() {
 }
 
 /* =========================================================================
-   PAGO Y CÁLCULO DE DEVUELTA (Paramétrico con tabla pizzaamericana.forma_pago)
+   TIPOS DE PEDIDO Y FORMAS DE PAGO (Paramétrico BD Contact Center)
    ========================================================================= */
-function cargarFormasPagoParametricas() {
-    $.getJSON("CRUDFormaPago?idoperacion=6&tipopago=T", function (data) {
+function obtenerTipoPedidoActual() {
+    return parseInt($("#tipoPedidoSelect").val()) || 1;
+}
+
+function obtenerTipoPagoActual() {
+    var $opt = $("#tipoPedidoSelect option:selected");
+    var tp = ($opt.attr("data-tipopago") || "").toUpperCase();
+    if (tp) return tp;
+    return (obtenerTipoPedidoActual() === 4) ? "PV" : "T";
+}
+
+function cargarTiposPedidoParametricos() {
+    $.getJSON("CRUDTipoPedido?idoperacion=5", function (data) {
+        if (Array.isArray(data) && data.length > 0) {
+            var $sel = $("#tipoPedidoSelect");
+            var valActual = $sel.val() || "1";
+            $sel.empty();
+            $.each(data, function (i, t) {
+                var id = t.idtipopedido || 1;
+                var nom = t.nombre || (id === 4 ? "Virtual Recoger" : "Domicilio");
+                var tp = (t.tipopago || (id === 4 ? "PV" : "T")).toUpperCase();
+                var vd = (t.validadir || (id === 1 ? "S" : "N")).toUpperCase();
+                $("<option></option>")
+                    .val(id)
+                    .attr("data-tipopago", tp)
+                    .attr("data-validadir", vd)
+                    .text(id + " - " + nom)
+                    .appendTo($sel);
+            });
+            if ($sel.find("option[value='" + valActual + "']").length > 0) {
+                $sel.val(valActual);
+            }
+        }
+        cargarFormasPagoParametricas(obtenerTipoPagoActual());
+        actualizarEstadoUbicacionUI();
+    }).fail(function () {
+        cargarFormasPagoParametricas(obtenerTipoPagoActual());
+        actualizarEstadoUbicacionUI();
+    });
+}
+
+function cargarFormasPagoParametricas(tipoPago) {
+    var tp = (tipoPago || obtenerTipoPagoActual() || "T").toUpperCase();
+    $.getJSON("CRUDFormaPago?idoperacion=6&tipopago=" + encodeURIComponent(tp), function (data) {
         if (data && data.length > 0) {
             catalogoFormasPago = data;
             var $sel = $("#formaPagoSelect");
@@ -2678,7 +2727,10 @@ function cargarFormasPagoParametricas() {
                 $sel.append($opt);
             });
 
-            if ($sel.find("option[value='" + valorActual + "']").length > 0) {
+            if (tp === "PV") {
+                // En Virtual Recoger solo se permite pago virtual (Wompi)
+                $sel.val(catalogoFormasPago[0].idformapago);
+            } else if ($sel.find("option[value='" + valorActual + "']").length > 0) {
                 $sel.val(valorActual);
             } else {
                 $sel.val("1");
@@ -3217,8 +3269,30 @@ function abrirModalConfirmacionPedido() {
 
     sincronizarDatosCliente();
 
-    // Validar paramétricamente Formas de Pago Virtuales (Wompi, etc.: virtual = 'S')
+    // Regla Light para Virtual Recoger (4): exige al menos Teléfono válido y Nombre del cliente
+    var tipoPedConf = obtenerTipoPedidoActual();
     var idFormaSel = parseInt($("#formaPagoSelect").val()) || 1;
+    if (tipoPedConf !== 1) {
+        var telLight = ($("#telcelular").val() || clienteActual.telefono || "").trim();
+        var nomLight = ($("#cliNombres").val() || clienteActual.nombres || "").trim();
+        if (!telLight || telLight.length < 7 || telLight === "3000000000") {
+            alert("⚠️ DATOS DEL CLIENTE REQUERIDOS (VIRTUAL RECOGER)\n\nPor favor ingrese el número de teléfono celular del cliente (mínimo 7 dígitos).");
+            $("#telcelular").focus();
+            return;
+        }
+        if (!nomLight || nomLight.toLowerCase() === "cliente mostrador") {
+            alert("⚠️ DATOS DEL CLIENTE REQUERIDOS (VIRTUAL RECOGER)\n\nPor favor ingrese el nombre del cliente que recogerá el pedido en tienda.");
+            $("#cliNombres").focus();
+            return;
+        }
+        if (!esFormaPagoVirtual(idFormaSel)) {
+            alert("⚠️ FORMA DE PAGO INVÁLIDA\n\nPara pedidos de tipo Virtual Recoger (Para Llevar) únicamente se permite Pago Virtual (Link de Pago Wompi).");
+            cargarFormasPagoParametricas("PV");
+            return;
+        }
+    }
+
+    // Validar paramétricamente Formas de Pago Virtuales (Wompi, etc.: virtual = 'S')
     if (esFormaPagoVirtual(idFormaSel)) {
         var polAceptada = $("#chkPoliticaDatos").is(":checked") && (clienteActual.politicaDatos === "S");
         if (!polAceptada) {
@@ -3488,8 +3562,14 @@ function ejecutarDespachoTiendaDefinitivo() {
         alert("Seleccione la tienda a la que va el pedido.");
         return;
     }
-    var idTipoPedido = parseInt($("#tipoPedidoSelect").val()) || 1;
+    var idTipoPedido = obtenerTipoPedidoActual();
     var idFormaPago = parseInt($("#formaPagoSelect").val()) || 1;
+
+    if (idTipoPedido !== 1 && !esFormaPagoVirtual(idFormaPago)) {
+        alert("⚠️ ERROR: Los pedidos de tipo Virtual Recoger únicamente permiten Pago Virtual (Link de Pago Wompi).");
+        $("#btnDespacharPedidoDefinitivo").prop("disabled", false).html("<i class='fas fa-paper-plane mr-2'></i>Confirmar y Despachar a Tienda");
+        return;
+    }
 
     // Regla Paramétrica: Bloqueo de seguridad si la forma de pago es virtual sin autorización de política de datos
     if (esFormaPagoVirtual(idFormaPago)) {
@@ -3587,7 +3667,9 @@ function ejecutarDespachoTiendaDefinitivo() {
             nombres: clienteActual.nombres,
             apellidos: clienteActual.apellidos,
             telefono: clienteActual.telefono,
-            direccion: clienteActual.direccion,
+            direccion: (idTipoPedido !== 1)
+                ? (clienteActual.idcliente > 0 ? "" : "Recoger en Tienda")
+                : clienteActual.direccion,
             municipio: clienteActual.municipio,
             idmunicipio: clienteActual.idmunicipio || 1,
             zona: clienteActual.zona,
@@ -3755,7 +3837,7 @@ function limpiarPantallaTrasDespacho() {
         idtipopersona: 2,
         identificacion: "222222222222"
     };
-    clienteUbicado = false;
+    clienteUbicado = (obtenerTipoPedidoActual() !== 1);
     coberturaTemporal = null;
     tiendaCoberturaCliente = null;
     contingenciaTiendaForzada = false;
@@ -3785,11 +3867,10 @@ function limpiarPantallaTrasDespacho() {
     verificarTiendaPiloto();
     consultarTiempoTienda(0);
 
-    // 3. El pago
-    $("#formaPagoSelect").val("1");
+    // 3. El pago (filtrando segun tipo de pedido actual: Domicilio vs Virtual Recoger)
     $("#txtValorPago").val("");
     $("#lblValorDevuelta").removeClass("text-danger").addClass("text-success").text("$ 0");
-    ajustarFormaPagoUI();
+    cargarFormasPagoParametricas(obtenerTipoPagoActual());
 
     // 4. Repintar: sin ubicar el menu se bloquea hasta buscar al cliente nuevo
     actualizarResumenClienteComanda();

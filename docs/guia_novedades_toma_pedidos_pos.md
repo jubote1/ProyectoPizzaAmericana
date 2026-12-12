@@ -162,6 +162,11 @@ En la comanda lateral y en la comanda de cocina de la tienda se imprime:
 ### Novedad 11: Redención Segura de Puntos Pizza
 * Al incluir productos canjeables por puntos, el sistema exige redención con código OTP antes de despachar y limpia las referencias de redención al confirmarse el despacho exitoso, evitando reversas automáticas posteriores al limpiar la pantalla.
 
+### Novedad 12: Pedidos Para Llevar en Tienda (`4 - Virtual Recoger`)
+* **Tipo de pedido paramétrico (`CRUDTipoPedido`):** El selector superior `Tipo` carga desde `pizzaamericana.tipo_pedido` las opciones `1 - Domicilio` y `4 - Virtual Recoger`.
+* **Formulario Light:** Al elegir `4 - Virtual Recoger`, se ocultan los campos de dirección, municipio, barrio y mapa, exigiendo únicamente **Teléfono celular** y **Nombre del cliente** (más Política de Datos para el envío del link).
+* **Regla de formas de pago:** Para `1 - Domicilio` (`tipopago = T`) se muestran todas las formas de pago activas; para `4 - Virtual Recoger` (`tipopago = PV`) se filtra automáticamente mostrando **únicamente Link de Pago Wompi (`4 - Pago Virtual`)**, llegando homologado a todas las tiendas con `idtipopedido = 4` y `idformapago = 4`.
+
 ---
 
 > [!IMPORTANT]
