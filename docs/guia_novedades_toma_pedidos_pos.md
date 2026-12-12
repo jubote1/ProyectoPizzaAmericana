@@ -172,6 +172,10 @@ En la comanda lateral y en la comanda de cocina de la tienda se imprime:
 * **Sin pérdida al cambiar de mitad:** Se pueden combinar modificadores distintos en Mitad 1, Mitad 2 y Toda la Pizza dentro del mismo pedido, visualizando un resumen con etiquetas claras en el modal y en la comanda (`Mitad 1`, `Mitad 2`, `Toda`).
 * **Trazabilidad en Motor y POS de Tienda:** `MotorSolicitud.Modificador.mitad`, `MotorPedidoV1`, `ConectorTiendaPos.normalizarLineasParaPos` y `ProyectorPedidoLegacy` respetan la mitad exacta para que la comanda de cocina en tienda siempre imprima el `CON` / `SIN` debajo de la especialidad correcta.
 
+### Novedad 14: Autoselección y Persistencia de Facturación Electrónica (DIAN)
+* **Carga automática al elegir cliente (`GetClienteTodos`):** `ClienteDAO.obtenerClienteTodos` y `ClienteCtrl.obtenerClienteTodos` ahora devuelven `clientesiniden` (`facturar_sin`), `identificacion`, `idtipopersona` y `emailfact`. Si el cliente tiene marcada facturación electrónica (`facturar_sin = 'N'` o una identificación distinta de `222222222222`), `TomaPedidosPOS` desmarca automáticamente *Consumidor Final*, activa la casilla de **Factura Electrónica (DIAN)** y precarga sus datos fiscales.
+* **Persistencia al despachar:** `MotorFinalizarPedido` actualiza `facturar_sin`, `email_facturacion`, `idtipopersona` e `identificacion` en `pizzaamericana.cliente` para recordar la preferencia del cliente en futuros pedidos.
+
 ---
 
 > [!IMPORTANT]

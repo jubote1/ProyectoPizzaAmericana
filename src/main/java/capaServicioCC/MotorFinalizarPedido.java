@@ -450,9 +450,19 @@ public class MotorFinalizarPedido extends HttpServlet {
 									+ "latitud = CASE WHEN ? != 0 THEN ? ELSE latitud END, "
 									+ "longitud = CASE WHEN ? != 0 THEN ? ELSE longitud END, "
 									+ "zona = COALESCE(NULLIF(?, ''), zona), "
-									+ "observacion = COALESCE(NULLIF(?, ''), observacion) "
+									+ "observacion = COALESCE(NULLIF(?, ''), observacion), "
+									+ "facturar_sin = ?, "
+									+ "email_facturacion = CASE WHEN ? = 'N' THEN COALESCE(NULLIF(?, ''), email_facturacion) ELSE email_facturacion END, "
+									+ "idtipopersona = CASE WHEN ? = 'N' AND ? > 0 THEN ? ELSE idtipopersona END, "
+									+ "identificacion = CASE WHEN ? = 'N' THEN COALESCE(NULLIF(?, ''), identificacion) ELSE identificacion END "
 									+ "where idcliente = ?")) {
 								String celUpd = cli.getTelefonoCelular() != null ? cli.getTelefonoCelular() : "";
+								String factSin = (cli.getClienteSinIden() != null && !cli.getClienteSinIden().trim().isEmpty())
+										? cli.getClienteSinIden().trim()
+										: "S";
+								String emailFactUpd = cli.getEmailFacturacion() != null ? cli.getEmailFacturacion().trim() : "";
+								int tipoPersUpd = cli.getIdTipoPersona() > 0 ? cli.getIdTipoPersona() : 2;
+								String idenUpd = cli.getIdentificacion() != null ? cli.getIdentificacion().trim() : "";
 								psUpdCli.setString(1, cli.getPoliticaDatos() != null ? cli.getPoliticaDatos() : "S");
 								psUpdCli.setString(2, celUpd);
 								psUpdCli.setString(3, celUpd);
@@ -464,7 +474,15 @@ public class MotorFinalizarPedido extends HttpServlet {
 								psUpdCli.setFloat(9, cli.getLontitud());
 								psUpdCli.setString(10, cli.getZonaDireccion() != null ? cli.getZonaDireccion() : "");
 								psUpdCli.setString(11, cli.getObservacion() != null ? cli.getObservacion() : "");
-								psUpdCli.setInt(12, cli.getIdcliente());
+								psUpdCli.setString(12, factSin);
+								psUpdCli.setString(13, factSin);
+								psUpdCli.setString(14, emailFactUpd);
+								psUpdCli.setString(15, factSin);
+								psUpdCli.setInt(16, tipoPersUpd);
+								psUpdCli.setInt(17, tipoPersUpd);
+								psUpdCli.setString(18, factSin);
+								psUpdCli.setString(19, idenUpd);
+								psUpdCli.setInt(20, cli.getIdcliente());
 								psUpdCli.executeUpdate();
 							} catch (Exception exUpdCli) {
 								// Ignorado si falla el update puntual
