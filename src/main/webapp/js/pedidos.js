@@ -3459,6 +3459,7 @@ function ConfirmarPedido()
 		var selMunicipio = $("#selectMunicipio").val();
 		var dir = formarDireccionEstructurada(true);
 		var programado = $("#selectHoraPedido option:selected").val();
+		var confirmandoPedido = false;
         $.confirm({
 				'title'		: 'Confirmacion de Creación de Pedido',
 				'content'	: 'Desea confirmar el Pedido Número ' + idPedido + '<br> El Pedido pasará a estado  Finalizado?'+
@@ -3476,6 +3477,10 @@ function ConfirmarPedido()
 					'Si'	: {
 						'class'	: 'blue',
 						'action': function(){
+							if (confirmandoPedido || !idPedido || idPedido <= 0) {
+								return;
+							}
+							confirmandoPedido = true;
 							//Antes de confirmar pedido se realiza actualización cliente
 							var tempTienda =  $("#selectTiendas option:selected").val();
 							var tempMunicipio = $("#selectMunicipio option:selected").val();
