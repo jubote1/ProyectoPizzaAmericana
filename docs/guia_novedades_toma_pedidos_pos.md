@@ -1,6 +1,6 @@
 # Guía Operativa: Novedades en el Sistema de Toma de Pedidos Web POS
 **Pizza Americana — Actualización Operativa y Técnica**  
-*Fecha: Noviembre 2026 | Versión: 2.1 (Alineación con Tiendas)*
+*Fecha: Diciembre 2026 | Versión: 2.2 (Alineación con Tiendas, Pagos y Puntos)*
 
 ---
 
@@ -133,6 +133,34 @@ En la comanda lateral y en la comanda de cocina de la tienda se imprime:
 | **"Quiero Arma tu Pizza XL"** | Seleccionar *Arma tu Pizza XL* -> Seleccionar hasta 3 ingredientes del panel interactivo. | Se incluyen a $0 y viajan a cocina. |
 | **"Una pizza pero sin cebolla"** | Seleccionar sabor -> Clic en `[ 👎 PRODUCTO SIN ]` -> Seleccionar ingrediente. | Se añade badge rojo `SIN` a la comanda. |
 | **"Quiero saber el estado de un pedido de ayer"** | Abrir la pantalla de *Historial de Pedidos*, no la de monitoreo activo del día. | Muestra el estado final cerrado. |
+| **"Toda la pizza de un sabor"** | Doble clic en el sabor de Mitad 1 o clic en el botón **«Toda la Pizza»**. | Asigna 100% ese sabor en 1-2 clics. |
+| **"Adición solo en una mitad"** | Elegir `Mitad 1 (0.5)` o `Mitad 2 (0.5)` en adiciones divisibles. | Cobra el 50% e imprime `(1/2)` en comanda. |
+| **"Pago con Wompi o en Efectivo con devuelta"** | Wompi fija pago completo ($0 devuelta); Efectivo exige `Paga con >= Total`. | Controla liquidación exacta o cambio. |
+| **"Cliente con varias direcciones"** | Digitar el teléfono del cliente. | Lista primero la dirección del pedido más reciente. |
+
+---
+
+## 4. Novedades Adicionales (Versión 2.2 — Diciembre 2026)
+
+### Novedad 7: Selección Rápida de Pizza Entera (1–2 Clics)
+* **Botón «Toda la Pizza» y Doble Clic:** Al elegir un sabor en *Mitad 1*, el asesor puede hacer doble clic sobre el sabor o presionar **«Toda la Pizza»** para copiarlo automáticamente a *Mitad 2* con sincronización bidireccional entre el modo Entera y Mitad y Mitad.
+
+### Novedad 8: Adiciones Divisibles (Entera o por Mitad al 50%)
+* Para adiciones configuradas como divisibles (`permiteDividir >= 2`), el asesor puede elegir **Toda (1.0)**, **Mitad 1 (0.5)** o **Mitad 2 (0.5)**. Cuando se selecciona una mitad, el sistema liquida automáticamente el **50%** del precio y registra `(1/2)` en la comanda y detalle enviado a tienda.
+
+### Novedad 9: Política de Datos, Liquidación Bidireccional y Control de Pago
+* **Política de Datos (Habeas Data):** Casilla visible en la cabecera del cliente (`chkPoliticaDatos`), persistida en `pizzaamericana.cliente.politica_datos` y obligatoria para pagos virtuales.
+* **Liquidación bidireccional en Efectivo:** Permite alternar entre **Paga Exacto** y **Con Devuelta**, digitando libremente `Paga con` o `Devuelta a llevar`, además de botones rápidos (`$20k`, `$50k`, `$100k`, `Redondear`, y devueltas de `$10k`, `$20k`, `$50k`).
+* **Validaciones de pago:**
+  * **Pago Virtual / Wompi (y formas no-efectivo):** Se fijan automáticamente en **Pago Completo** por el total exacto y devuelta `$0`.
+  * **Efectivo (Con Devuelta):** Bloquea la confirmación y el despacho si el valor en `Paga con` es menor al total del pedido.
+
+### Novedad 10: Municipios Paramétricos y Ordenamiento de Direcciones
+* **Municipios desde BD:** Los selectores de municipio (`#cliMunicipio` y `#mapaBusqMunicipio`) cargan dinámicamente desde `CRUDMunicipio?idoperacion=5` (incluyendo *San Antonio de Prado* / *San Antonio Prado*).
+* **Direcciones ordenadas por último pedido:** `GetClienteTodos` ordena los registros del cliente de arriba hacia abajo según su pedido más reciente (`MAX(idpedido) DESC`), autoseleccionando la dirección más reciente.
+
+### Novedad 11: Redención Segura de Puntos Pizza
+* Al incluir productos canjeables por puntos, el sistema exige redención con código OTP antes de despachar y limpia las referencias de redención al confirmarse el despacho exitoso, evitando reversas automáticas posteriores al limpiar la pantalla.
 
 ---
 

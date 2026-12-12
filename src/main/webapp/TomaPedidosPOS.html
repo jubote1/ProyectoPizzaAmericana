@@ -1570,10 +1570,11 @@
                                         <h5 class="text-primary font-weight-bold mb-2">
                                             <i class="fas fa-map-marked-alt mr-2"></i>Búsqueda de Cliente y Mapa Desacoplado
                                         </h5>
-                                        <h6 class="font-weight-bold text-dark mt-2">Búsqueda Telefónica y Autocompletado</h6>
+                                        <h6 class="font-weight-bold text-dark mt-2">Búsqueda Telefónica y Ordenamiento por Último Pedido</h6>
                                         <ul class="small text-muted pl-3">
                                             <li>Digite el número de celular del cliente (10 dígitos). El sistema buscará en la base de datos histórica.</li>
-                                            <li>Si el cliente tiene direcciones anteriores, se desplegará una tabla con el histórico para elegir la dirección preferida con un solo clic en <b>«Elegir»</b>.</li>
+                                            <li><b>Ordenamiento inteligente (más reciente arriba):</b> Cuando el cliente tiene varias direcciones registradas, la tabla se ordena de arriba hacia abajo según la dirección desde la cual realizó su <b>pedido más reciente</b>, autoseleccionando la primera fila para agilizar la atención. Puede cambiar a otra dirección con un clic en <b>«Elegir»</b>.</li>
+                                            <li><b>Municipios paramétricos:</b> La lista de municipios (incluyendo <i>San Antonio de Prado</i> y demás zonas activas) se carga automáticamente desde la base de datos tanto en la ficha principal como en el mapa.</li>
                                             <li>Los controles de <b>Política de Datos (Habeas Data)</b> y <b>Factura Electrónica</b> se encuentran unificados en la esquina superior derecha de la tarjeta de cliente para acceso inmediato.</li>
                                         </ul>
 
@@ -1652,6 +1653,7 @@
                                                 <li><b>Cliente Activo con Puntos:</b> Se despliega una franja verde indicando los <b>Puntos Pizza disponibles</b> para redención.</li>
                                                 <li><b>Puntos Próximos a Vencer:</b> Si el cliente tiene puntos por expirar en los próximos 60 días, la franja se torna <b>amarilla/naranja</b> alertando al operador con la fecha exacta: <i>«¡Recuérdale al cliente que puede redimirlos en este pedido!»</i>.</li>
                                                 <li><b>Cliente NO Vinculado:</b> Aparece un botón de acceso directo <b>«[ + Vincular a Puntos Pizza ]»</b> que permite inscribirlo en el acto asociando su correo y teléfono sin salir de la toma de pedidos.</li>
+                                                <li><b>Redención Segura con Código OTP:</b> Al agregar productos canjeables por puntos, el sistema exige validar el código enviado al correo del cliente desde el botón <b>«Redimir Puntos»</b> antes de confirmar el despacho. Una vez despachado el pedido, la redención queda confirmada y vinculada al número de pedido.</li>
                                                 <li><b>Rechazo Expreso:</b> Si el cliente manifestó anteriormente no querer pertenecer, se emite una alerta preventiva para respetar su decisión.</li>
                                             </ul>
                                         </div>
@@ -1732,23 +1734,23 @@
                                         <div class="row small mb-3">
                                             <div class="col-md-6">
                                                 <div class="p-2 rounded bg-light border h-100">
-                                                    <b>🍕 Pizza Entera (100%):</b><br>
-                                                    Selecciona un solo sabor para toda la pizza completa. Requiere elegir un solo sabor obligatorio.
+                                                    <b>🍕 Pizza Entera (100%) en 1-2 Clics:</b><br>
+                                                    Puede elegir un sabor directo en <b>Pizza Entera</b>, hacer <b>doble clic</b> sobre cualquier sabor de Mitad 1, o usar el botón rápido <b>«Toda la Pizza»</b> para copiar Mitad 1 a Mitad 2 al instante.
                                                 </div>
                                             </div>
                                             <div class="col-md-6">
                                                 <div class="p-2 rounded bg-light border h-100">
                                                     <b>🍕 Mitad y Mitad (50% / 50%):</b><br>
-                                                    Divide la pantalla en dos columnas: <i>Mitad 1</i> y <i>Mitad 2</i>. Permite combinar dos especialidades diferentes en la misma pizza.
+                                                    Divide la pantalla en dos columnas en orden alfabético: <i>Mitad 1</i> y <i>Mitad 2</i>, con sincronización bidireccional y panel de ingredientes incluidos ($0) cuando elija <i>Arma tu Pizza</i>.
                                                 </div>
                                             </div>
                                         </div>
 
-                                        <h6 class="font-weight-bold text-dark">Inclusiones [Inc] y Preguntas Forzadas</h6>
+                                        <h6 class="font-weight-bold text-dark">Adiciones por Mitad (50%), Modificadores y Cantidades</h6>
                                         <ul class="small text-muted pl-3 mb-0">
-                                            <li><b>Bebidas de Combo:</b> Si el producto incluye gaseosa (ej. 1.5L), seleccione el sabor deseado sin costo extra.</li>
-                                            <li><b>Salsas y Acompañantes Incluidos:</b> Productos como Deditos o Nuggets permiten elegir salsas (Arequipe, Chocolate, BBQ) que se agregan como <code>[Inc] $0</code>.</li>
-                                            <li><b>Adiciones con Costo:</b> Las adiciones especiales (tocineta, queso extra, etc.) liquidan su precio de lista automáticamente en la comanda.</li>
+                                            <li><b>Adiciones Divisibles (Toda / Mitad 1 / Mitad 2):</b> Para adiciones configuradas como divisibles, puede elegir si van en <b>Toda la pizza (1.0)</b> o solo en <b>Mitad 1 (0.5)</b> / <b>Mitad 2 (0.5)</b>, liquidando automáticamente el <b>50% del precio</b> e imprimiendo <code>(1/2)</code> en la comanda.</li>
+                                            <li><b>Modificadores CON y SIN:</b> Use <code>[ 👍 PRODUCTO CON ]</code> y <code>[ 👎 PRODUCTO SIN ]</code> para retirar o agregar ingredientes con trazabilidad directa a cocina.</li>
+                                            <li><b>Bebidas, Salsas y Condimentos:</b> Las gaseosas de combo y salsas incluidas se muestran como <code>[Inc] $0</code>. En <i>Condimentos Otros</i> cuenta con el botón rápido <b>«Todos los Condimentos»</b> ($0) y entrada numérica por teclado (1–99) para porcioneros o vasos.</li>
                                         </ul>
                                     </div>
                                 </div>
@@ -1796,9 +1798,9 @@
                                             Seleccione el medio de pago acordado con el cliente (cargado dinámicamente según la parametrización de Contact Center):
                                         </p>
                                         <ul class="small text-muted pl-3 mb-2">
-                                            <li><b>1 - Efectivo:</b> Habilita la caja de cálculo de devuelta y liquidación rápida con botones de billetes.</li>
-                                            <li><b>2 - Datáfono:</b> Indica que el domiciliario debe llevar el datáfono inalámbrico físico. Devuelta $0.</li>
-                                            <li><b>4 - Link de Pago Wompi:</b> Pago virtual digital con tarjeta de crédito o débito PSE vía pasarela Wompi.</li>
+                                            <li><b>1 - Efectivo:</b> Permite elegir entre <b>Paga Exacto</b> o <b>Con Devuelta</b>. En modo <i>Con Devuelta</i> puede digitar el billete con el que paga el cliente (<code>Paga con</code>), digitar directamente la <code>Devuelta a llevar</code>, o usar los botones rápidos (<code>$20k</code>, <code>$50k</code>, <code>$100k</code>, <code>Redondear</code> y devueltas de <code>$10k</code>, <code>$20k</code>, <code>$50k</code>). <b>Control obligatorio:</b> el monto con que paga debe ser mayor o igual al total del pedido para poder confirmar y despachar.</li>
+                                            <li><b>2 - Datáfono:</b> Indica que el domiciliario debe llevar el datáfono inalámbrico físico. Se fija automáticamente en <b>Pago Completo</b> con devuelta <b>$0</b>.</li>
+                                            <li><b>4 - Link de Pago Wompi / Pago Virtual:</b> Pago digital vía pasarela Wompi. Automáticamente fija la modalidad en <b>Pago Completo</b> por el total exacto y devuelta <b>$0</b> (sin campos de cambio).</li>
                                         </ul>
 
                                         <div class="alert alert-warning p-2 small mb-3 border-left" style="border-left: 4px solid #f59e0b !important;">
