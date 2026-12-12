@@ -2279,6 +2279,15 @@ public class PedidoCtrl {
 	public String realizarCancelacionWompi(int idCliente, int idPedido) {
 		String observacionLog = "";
 		String emailEnvio = "";
+		//Lo primero: cerrarle los links de pago, antes de avisarle nada a nadie. El
+		//vencimiento que lleva el link no se ve por ninguna parte -la pantalla de
+		//Wompi abre igual y el API sigue diciendo "active": true-, asi que el unico
+		//candado que se puede comprobar despues es este. Son todos los links del
+		//pedido, no el ultimo: el aviso de los 20 minutos vuelve a crear el link.
+		//Si Wompi no contesta, la cancelacion sigue: nunca puede quedar un pedido a
+		//medio cancelar por una llamada a un tercero.
+		int linksCerrados = utilidadesCC.LinkPagoWompi.desactivarLinksDelPedido(idPedido);
+		observacionLog = "Links de pago desactivados: " + linksCerrados + ". ";
 		// Comenzamos por consultar al cliente para recuperar la información de correo
 		// electrónico y número celular
 		Cliente clienteNoti = ClienteDAO.obtenerClienteporID(idCliente);
@@ -2296,7 +2305,7 @@ public class PedidoCtrl {
 		String telefonoCelular = clienteNoti.getTelefonoCelular();
 		// Envío del mensaje de Texto
 		promoCtrl.ejecutarPHPEnvioMensaje("57" + telefonoCelular, mensajeTexto);
-		observacionLog = "Se envio mensaje de texto.";
+		observacionLog = observacionLog + "Se envio mensaje de texto.";
 		// Vamos a verificar si el cliente tiene correo electrónico para enviarlo si es
 		// el caso
 		if (clienteNoti.getEmail() != null) {

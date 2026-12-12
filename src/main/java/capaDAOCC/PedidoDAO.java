@@ -7479,4 +7479,49 @@ public class PedidoDAO {
 		}
 		return(seCancela);
 	}
+
+	/**
+	 * TODOS los links de pago que se le han creado a un pedido.
+	 *
+	 * Son varios a proposito: el aviso de los 20 minutos no reenvia el link, lo
+	 * vuelve a crear. Medido el 11-dic-2026: 215 links para 153 pedidos, y hubo
+	 * pedidos con cinco. Por eso quien quiera cerrarle el pago a un pedido tiene
+	 * que cerrarlos todos, no solo el ultimo.
+	 *
+	 * Junta la columna pedido.idlink -el primero, el que quedo pegado al pedido-
+	 * con la tabla pedido_idlink -el historial completo-, sin repetir.
+	 */
+	public static ArrayList<String> consultarLinksPedido(int idpedido)
+	{
+		Logger logger = Logger.getLogger("log_file");
+		ArrayList<String> links = new ArrayList<String>();
+		ConexionBaseDatos con = new ConexionBaseDatos();
+		Connection con1 = con.obtenerConexionBDPrincipal();
+		try
+		{
+			String consulta = "select idlink from pedido_idlink where idpedido = ? "
+					+ "union select idlink from pedido where idpedido = ? and idlink is not null and idlink <> ''";
+			java.sql.PreparedStatement ps = con1.prepareStatement(consulta);
+			ps.setInt(1, idpedido);
+			ps.setInt(2, idpedido);
+			ResultSet rs = ps.executeQuery();
+			while(rs.next())
+			{
+				String link = rs.getString("idlink");
+				if(link != null && link.trim().length() > 0)
+				{
+					links.add(link.trim());
+				}
+			}
+			rs.close();
+			ps.close();
+			con1.close();
+		}
+		catch (Exception e)
+		{
+			logger.error(e.toString());
+			try { con1.close(); } catch(Exception e1) { }
+		}
+		return(links);
+	}
 }
