@@ -763,13 +763,20 @@ function seleccionarClienteDeTabla(cli) {
         ajustarFormaPagoUI();
     }
 
-    // Facturación Electrónica DIAN
-    if (cli.identificacion && cli.identificacion !== "222222222222" && cli.identificacion !== "") {
+    // Facturación Electrónica DIAN (automatica si el cliente tiene facturar_sin='N' o identificacion real guardada)
+    var idenCli = (cli.identificacion || "").trim();
+    var sinIdenCli = (cli.clientesiniden || "").toUpperCase();
+    var usaFacturaElectronica = (sinIdenCli === "N") || (idenCli !== "" && idenCli !== "222222222222");
+    if (usaFacturaElectronica) {
+        var tipoPersCli = cli.idtipopersona || cli.idTipoPersona || 2;
+        var emailFactCli = cli.emailfact || cli.emailFacturacion || cli.emailFact || cli.email || "";
+        $("#cliTipoPersona").val(tipoPersCli);
+        $("#cliIdentificacion").val(idenCli !== "222222222222" ? idenCli : "");
+        $("#cliEmailFacturacion").val(emailFactCli);
         $("#chkFacturaElectronica").prop("checked", true).trigger("change");
-        $("#cliIdentificacion").val(cli.identificacion);
-        if (cli.idTipoPersona) $("#cliTipoPersona").val(cli.idTipoPersona);
-        if (cli.emailFacturacion || cli.emailFact) $("#cliEmailFacturacion").val(cli.emailFacturacion || cli.emailFact);
     } else {
+        $("#cliIdentificacion").val("");
+        $("#cliEmailFacturacion").val("");
         $("#chkFacturaElectronica").prop("checked", false).trigger("change");
     }
 

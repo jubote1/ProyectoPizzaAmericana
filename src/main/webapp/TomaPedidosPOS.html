@@ -1629,8 +1629,11 @@
                                             </table>
                                         </div>
 
-                                        <div class="alert alert-warning py-2 small mb-0">
+                                        <div class="alert alert-warning py-2 small mb-2">
                                             <i class="fas fa-lightbulb mr-1"></i><b>Atajo «Copiar Correo»:</b> Si el cliente ya tenía su correo personal en el campo de contacto, haga clic en el botón <b>`[ 📋 Copiar Correo ]`</b> para copiarlo instantáneamente al correo de facturación DIAN sin volverlo a digitar.
+                                        </div>
+                                        <div class="alert alert-info py-2 small mb-0">
+                                            <i class="fas fa-sync-alt mr-1"></i><b>Autoselección por Historial:</b> Si el cliente ya pidió anteriormente con Factura Electrónica (<code>facturar_sin = 'N'</code> o cédula/NIT distinto de <code>222222222222</code>), al buscarlo el sistema desmarca automáticamente <i>Consumidor Final</i>, activa <b>Factura Electrónica (DIAN)</b> y precarga su Tipo de Persona, Cédula/NIT y Correo de Facturación.
                                         </div>
                                     </div>
                                 </div>
@@ -1982,6 +1985,6 @@
     <script type="text/javascript" src="js/bootstrap.min.js"></script>
     <script type="text/javascript" src="js/jquery-confirm.min.js"></script>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <script type="text/javascript" src="js/tomapedidospos.js?v=20261212_03"></script>
+    <script type="text/javascript" src="js/tomapedidospos.js?v=20261212_04"></script>
 </body>
 </html>

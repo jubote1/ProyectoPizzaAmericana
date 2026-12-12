@@ -230,6 +230,10 @@ public class ClienteCtrl {
 			cadaViajeJSON.put("telefonocelular", cliente.getTelefonoCelular());
 			cadaViajeJSON.put("email", cliente.getEmail());
 			cadaViajeJSON.put("politicadatos", cliente.getPoliticaDatos());
+			cadaViajeJSON.put("clientesiniden", cliente.getClienteSinIden());
+			cadaViajeJSON.put("emailfact", cliente.getEmailFacturacion());
+			cadaViajeJSON.put("idtipopersona", cliente.getIdTipoPersona());
+			cadaViajeJSON.put("identificacion", cliente.getIdentificacion());
 			listJSON.add(cadaViajeJSON);
 		}
 		//String temp = listJSON.toJSONString();
