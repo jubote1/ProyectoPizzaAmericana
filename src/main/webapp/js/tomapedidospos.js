@@ -3600,6 +3600,11 @@ function ejecutarDespachoTiendaDefinitivo() {
             $("#modalConfirmarPedido").modal("hide");
 
             if (resp.exito) {
+                // La redencion ya quedo asociada al pedido finalizado: limpiar inmediatamente
+                // para evitar que limpiarPantallaTrasDespacho o cualquier recotizacion la reverse.
+                idsRedencionPedido = [];
+                puntosRedimidos = 0;
+
                 // Si hay marcación de plataforma activa (Rappi, DiDi, Bot, convenios), asociarla al pedido
                 if (marcacionActiva && marcacionActiva.idmarcacion > 0) {
                     registrarMarcacionPedido(resp.idPedido, marcacionActiva);
@@ -3652,7 +3657,12 @@ function ejecutarDespachoTiendaDefinitivo() {
  * trabajo de quien toma pedidos, no datos del cliente.
  */
 function limpiarPantallaTrasDespacho() {
-    // 1. Comanda, descuento, programado, puntos pizza y marcaciones de plataforma
+    // 1. Limpiar referencias de redencion ANTES de vaciar draftLineas/descuentos,
+    //    porque removerDescuentoActivo() dispara cotizarEnVivo() -> actualizarCajaPuntosComanda(0).
+    idsRedencionPedido = [];
+    puntosRedimidos = 0;
+
+    // 2. Comanda, descuento, programado, puntos pizza y marcaciones de plataforma
     draftLineas = [];
     resultadoMotor = null;
     productosFueraHorarioActual = [];
@@ -3663,8 +3673,6 @@ function limpiarPantallaTrasDespacho() {
     empleadoPrecioEmpleadoValidado = null;
     productoEmpleadoPendienteId = null;
     actualizarBadgePrecioEmpleado();
-    idsRedencionPedido = [];
-    puntosRedimidos = 0;
     actualizarCajaPuntosComanda(0);
     domicilioExonerado = {
         activo: false,
