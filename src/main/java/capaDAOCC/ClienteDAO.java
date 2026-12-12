@@ -399,7 +399,7 @@ public class ClienteDAO {
 		Connection con1 = con.obtenerConexionBDPrincipal();
 		try
 		{
-			String consulta = "select a.idcliente, b.nombre nombreTienda, a.idtienda, a.nombre, a.apellido, a.nombrecompania, a.direccion, a.zona, a.observacion, a.telefono, c.nombre nombremunicipio, a.latitud, a.longitud, a.distancia_tienda, a.memcode, a.idnomenclatura, a.num_nomencla1, a.num_nomencla2, a.num3, d.nomenclatura, a.activo, a.telefono_celular, a.email, a.politica_datos from cliente a left outer join tienda b on a.idtienda = b.idtienda left outer join municipio c on a.idmunicipio = c.idmunicipio left outer join nomenclatura_direccion d on a.idnomenclatura = d.idnomenclatura where (a.telefono = ? or a.telefono_celular = ?)";
+			String consulta = "select a.idcliente, b.nombre nombreTienda, a.idtienda, a.nombre, a.apellido, a.nombrecompania, a.direccion, a.zona, a.observacion, a.telefono, c.nombre nombremunicipio, a.latitud, a.longitud, a.distancia_tienda, a.memcode, a.idnomenclatura, a.num_nomencla1, a.num_nomencla2, a.num3, d.nomenclatura, a.activo, a.telefono_celular, a.email, a.politica_datos from cliente a left outer join tienda b on a.idtienda = b.idtienda left outer join municipio c on a.idmunicipio = c.idmunicipio left outer join nomenclatura_direccion d on a.idnomenclatura = d.idnomenclatura where (a.telefono = ? or a.telefono_celular = ?) order by coalesce((select max(p.idpedido) from pedido p where p.idcliente = a.idcliente), 0) desc, a.idcliente desc";
 			logger.info(consulta);
 			PreparedStatement pst = con1.prepareStatement(consulta);
 			String telTrim = tel == null ? "" : tel.trim();
