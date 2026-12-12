@@ -293,6 +293,8 @@ public class MotorPedidoV1 implements MotorPedido {
 		// opciones elegidas
 		Map<Integer, Integer> contadorPorPregunta = new HashMap<Integer, Integer>();
 		Map<Integer, MotorResultado.Linea> lineaDeProducto = new HashMap<Integer, MotorResultado.Linea>();
+		MotorResultado.Linea lineaMitad1 = null;
+		MotorResultado.Linea lineaMitad2 = null;
 		lineaDeProducto.put(p.id, maestra);
 		for (MotorSolicitud.Seleccion sel : l.selecciones) {
 			Producto o = catalogo.productos.get(sel.idproductoOpcion);
@@ -323,6 +325,11 @@ public class MotorPedidoV1 implements MotorPedido {
 					&& (o.descripcion.toLowerCase().contains("adici") || o.descripcion.toLowerCase().contains("adicion")));
 			hija.esAdicion = esPregAdicion || esDescAdicion || (o.precio(columna) > 0 && hija.valorTotal > 0);
 			r.lineas.add(hija);
+			if (sel.mitad == 1 && lineaMitad1 == null) {
+				lineaMitad1 = hija;
+			} else if (sel.mitad == 2 && lineaMitad2 == null) {
+				lineaMitad2 = hija;
+			}
 			if (!lineaDeProducto.containsKey(o.id)) {
 				lineaDeProducto.put(o.id, hija);
 			}
@@ -336,8 +343,17 @@ public class MotorPedidoV1 implements MotorPedido {
 						"El modificador " + m.idproducto + " no existe en el catalogo.", m.idproducto));
 				continue;
 			}
-			MotorResultado.Linea sobre = lineaDeProducto.get(m.sobreProducto);
-			int refSobre = sobre != null ? sobre.ref : maestra.ref;
+			int refSobre = maestra.ref;
+			if (m.mitad == 1 && lineaMitad1 != null) {
+				refSobre = lineaMitad1.ref;
+			} else if (m.mitad == 2 && lineaMitad2 != null) {
+				refSobre = lineaMitad2.ref;
+			} else if (m.mitad == 0 && m.sobreProducto > 0 && m.cantidad < 1.0) {
+				MotorResultado.Linea sobre = lineaDeProducto.get(m.sobreProducto);
+				if (sobre != null) {
+					refSobre = sobre.ref;
+				}
+			}
 			double precioMod = mp.precio("precio1");
 			if ("SIN".equalsIgnoreCase(m.tipo) || m.precio == 0.0) {
 				precioMod = 0.0;
@@ -345,6 +361,7 @@ public class MotorPedidoV1 implements MotorPedido {
 				precioMod = m.precio;
 			}
 			MotorResultado.Linea modLinea = linea(mp.id, m.cantidad * q, precioMod, maestra.ref, refSobre, "MODIFICADOR");
+			modLinea.mitad = m.mitad;
 			if ("SIN".equalsIgnoreCase(m.tipo)) {
 				modLinea.descripcion = "SIN " + mp.descripcion;
 			} else if ("CON".equalsIgnoreCase(m.tipo) || (m.tipo != null && m.tipo.startsWith("ARMA"))) {

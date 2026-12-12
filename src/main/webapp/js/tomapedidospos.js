@@ -201,11 +201,11 @@ var clienteActual = {
 $(document).ready(function () {
     verificarRolUsuario();
     cargarTiendas();
+    cargarTiposPedidoParametricos();
     cargarMunicipiosParametricos();
     cargarMenuPOS();
     consultarTiempoTienda();
     cargarCatalogoMarcaciones();
-    cargarFormasPagoParametricas();
     initValidacionPrecioEmpleado();
     initGestionPuntosPizza();
     initGestionExoneracionDomicilio();
@@ -316,9 +316,9 @@ $(document).ready(function () {
 
     // Eventos de Contexto
     $("#tipoPedidoSelect").on("change", function () {
-        var tipo = parseInt($(this).val()) || 1;
+        var tipo = obtenerTipoPedidoActual();
         if (tipo !== 1) {
-            // Mesa (2) o Llevar (3): Atencion presencial en tienda, el selector queda libre sin alertas de cobertura
+            // Virtual Recoger (4): Solo requiere telefono y nombre; sin mapa/direccion y solo pago virtual
             clienteUbicado = true;
             contingenciaTiendaForzada = false;
         } else {
@@ -336,6 +336,7 @@ $(document).ready(function () {
                 }
             }
         }
+        cargarFormasPagoParametricas(obtenerTipoPagoActual());
         actualizarEstadoUbicacionUI();
         cotizarEnVivo();
     });
@@ -673,7 +674,7 @@ function ejecutarBusquedaCliente() {
                 clienteActual.latitud = 0.0;
                 clienteActual.longitud = 0.0;
                 clienteActual.nombreTienda = "";
-                clienteUbicado = false;
+                clienteUbicado = (obtenerTipoPedidoActual() !== 1);
                 $("#cliNombres").val("").focus();
                 $("#cliApellidos").val("");
                 $("#cliDireccion").val("");
@@ -756,8 +757,8 @@ function seleccionarClienteDeTabla(cli) {
     clienteActual.politicaDatos = tienePol ? "S" : "N";
     $("#chkPoliticaDatos").prop("checked", tienePol);
 
-    // Si el cliente no autoriza política y actualmente está seleccionada una forma de pago virtual, revertir a Efectivo
-    if (!tienePol && esFormaPagoVirtual()) {
+    // Si el cliente no autoriza política y actualmente está seleccionada una forma de pago virtual en Domicilio, revertir a Efectivo
+    if (obtenerTipoPedidoActual() === 1 && !tienePol && esFormaPagoVirtual()) {
         $("#formaPagoSelect").val("1");
         ajustarFormaPagoUI();
     }
@@ -780,7 +781,9 @@ function seleccionarClienteDeTabla(cli) {
     // Verificar si ya cuenta con coordenadas GPS válidas
     var latVal = parseFloat(cli.latitud);
     var lngVal = parseFloat(cli.longitud);
-    if (!isNaN(latVal) && !isNaN(lngVal) && Math.abs(latVal) > 0.001) {
+    if (obtenerTipoPedidoActual() !== 1) {
+        clienteUbicado = true;
+    } else if (!isNaN(latVal) && !isNaN(lngVal) && Math.abs(latVal) > 0.001) {
         clienteActual.latitud = latVal;
         clienteActual.longitud = lngVal;
         clienteActual.distanciatienda = parseFloat(cli.distanciatienda || 0.0);
@@ -841,19 +844,23 @@ function establecerClienteGenerico() {
    GEORREFERENCIACIÓN Y COBERTURA EN MAPA (DESACOPLADO EN MODAL)
    ========================================================================= */
 function actualizarEstadoUbicacionUI() {
-    var tipo = parseInt($("#tipoPedidoSelect").val()) || 1;
+    var tipo = obtenerTipoPedidoActual();
     if (tipo !== 1) {
-        // Pedido en Tienda (Mesa o Llevar): no requiere mapa
-        $("#bloqueoMenuCliente").fadeOut(250);
-        var tNom = idTiendaSeleccionada() ? $("#tiendaSelect option:selected").text() : "tienda sin seleccionar";
-        var tipoStr = (tipo === 2 ? "Atención en Mesa" : "Para Llevar / Mostrador");
-        $("#badgeEstadoUbicacion").removeClass("badge-ubicacion-pendiente").addClass("badge-ubicacion-ok").html(
-            "<i class='fas fa-store mr-1 text-success'></i><span>" + tipoStr + " (Punto de Venta: <b>" + tNom + "</b>)</span>"
-        );
-        $("#btnAbrirModalMapa").removeClass("btn-pulsing-map btn-danger").addClass("btn-outline-secondary").html("<i class='fas fa-map-marker-alt mr-1'></i> Mapa Opcional");
+        // Virtual Recoger (4): Pedido para llevar en tienda — interfaz light (solo telefono y nombre) y pago virtual
+        $("#filaDireccionEntrega").hide();
+        $("#btnAbrirModalMapa").hide();
         $("#infoCoordenadasCliente").hide();
+        $("#bloqueoMenuCliente").fadeOut(250);
+        var tNom = idTiendaSeleccionada() ? $("#tiendaSelect option:selected").text().replace(/\[.*?\]/g, "").trim() : "tienda sin seleccionar";
+        var tipoNom = ($("#tipoPedidoSelect option:selected").text() || "Virtual Recoger").trim();
+        $("#badgeEstadoUbicacion").removeClass("badge-ubicacion-pendiente badge-warning font-weight-bold").addClass("badge-ubicacion-ok").html(
+            "<i class='fas fa-store mr-1 text-success'></i><span><b>" + tipoNom + "</b> (Recoge en: <b>" + tNom + "</b>) · Solo Teléfono, Nombre y Pago Virtual</span>"
+        );
         return;
     }
+
+    $("#filaDireccionEntrega").show();
+    $("#btnAbrirModalMapa").show();
 
     if (clienteUbicado) {
         $("#bloqueoMenuCliente").fadeOut(250);
@@ -1461,6 +1468,8 @@ function abrirModalProducto(idProducto, esEmpleadoHint, precioPuntosHint) {
    MODIFICADORES CON Y SIN Y ARMA TU PIZZA (ESTILO TIENDA POS)
    ========================================================================= */
 var cacheModificadores = {};
+var modificadoresSeleccionadosModal = []; // [{ mitad: 0|1|2, tipo: 'CON'|'SIN', idproducto, nombre, precio, sobreProducto, sobreNombre }]
+var modTargetMitadActual = 0; // 0 = Toda la pizza, 1 = Mitad 1, 2 = Mitad 2
 
 function obtenerModificadores(idProducto, callback) {
     if (!idProducto || idProducto <= 0) {
@@ -1566,9 +1575,145 @@ function renderizarArmaTuPizzaBox($boxContainer, idSabor, mitadNum, estadoPrevio
     });
 }
 
-function actualizarModificadoresTienda(idSabor) {
+function obtenerContextoSaboresModal() {
+    var $pBox = $("#modalProductoBody .pregunta-box[data-permite-dividir='2'][data-es-adicion-divisible='0']").first();
+    if ($pBox.length === 0) {
+        return {
+            esMitades: false,
+            entera: {
+                id: productoEnEdicion ? productoEnEdicion.idproducto : 0,
+                nombre: productoEnEdicion ? productoEnEdicion.descripcion : ""
+            }
+        };
+    }
+    var modo = $pBox.attr("data-modo-activo") || "entera";
+    if (modo === "mitad") {
+        var $m1 = $pBox.find(".opcion-btn[data-mitad='1'].selected").first();
+        var $m2 = $pBox.find(".opcion-btn[data-mitad='2'].selected").first();
+        return {
+            esMitades: true,
+            mitad1: {
+                id: $m1.length ? parseInt($m1.attr("data-idopcion")) : 0,
+                nombre: $m1.length ? $m1.find("span").first().text().trim() : "Mitad 1"
+            },
+            mitad2: {
+                id: $m2.length ? parseInt($m2.attr("data-idopcion")) : 0,
+                nombre: $m2.length ? $m2.find("span").first().text().trim() : "Mitad 2"
+            }
+        };
+    } else {
+        var $ent = $pBox.find(".opcion-btn[data-mitad='0'].selected").first();
+        return {
+            esMitades: false,
+            entera: {
+                id: $ent.length ? parseInt($ent.attr("data-idopcion")) : 0,
+                nombre: $ent.length ? $ent.find("span").first().text().trim() : (productoEnEdicion ? productoEnEdicion.descripcion : "")
+            }
+        };
+    }
+}
+
+function renderizarResumenModificadoresModal() {
+    var $res = $("#resumenModificadoresModal");
+    if ($res.length === 0) return;
+    $res.empty();
+
+    if (modificadoresSeleccionadosModal.length === 0) {
+        $res.hide();
+        return;
+    }
+    $res.show();
+
+    $.each(modificadoresSeleccionadosModal, function (idx, item) {
+        var prefijo = (item.mitad === 1)
+            ? ("Mitad 1 · " + (item.sobreNombre || ""))
+            : ((item.mitad === 2) ? ("Mitad 2 · " + (item.sobreNombre || "")) : "Toda la Pizza");
+        var cls = (item.tipo === "SIN") ? "badge-danger" : "badge-success";
+        var $pill = $("<span class='badge " + cls + " mr-1 mb-1 py-1 px-2' style='font-size:0.78rem;'></span>")
+            .text("[" + prefijo + "] " + item.tipo + " " + item.nombre + " ");
+        var $x = $("<i class='fas fa-times ml-1' style='cursor:pointer;' title='Quitar'></i>").on("click", function () {
+            modificadoresSeleccionadosModal.splice(idx, 1);
+            sincronizarChipsModificadoresActivos();
+            renderizarResumenModificadoresModal();
+        });
+        $pill.append($x);
+        $res.append($pill);
+    });
+}
+
+function sincronizarChipsModificadoresActivos() {
+    var cntCon = 0;
+    var cntSin = 0;
+    $.each(modificadoresSeleccionadosModal, function (i, item) {
+        if (item.tipo === "CON") cntCon++;
+        else if (item.tipo === "SIN") cntSin++;
+    });
+    if (cntCon > 0) $("#badgeCountModCon").text(cntCon).show(); else $("#badgeCountModCon").hide().text("0");
+    if (cntSin > 0) $("#badgeCountModSin").text(cntSin).show(); else $("#badgeCountModSin").hide().text("0");
+
+    $("#gridModCon .chip-mod-con").each(function () {
+        var idP = parseInt($(this).attr("data-id"));
+        var sel = modificadoresSeleccionadosModal.some(function (m) {
+            return m.mitad === modTargetMitadActual && m.tipo === "CON" && m.idproducto === idP;
+        });
+        $(this).toggleClass("selected btn-success text-white font-weight-bold", sel)
+               .toggleClass("btn-outline-secondary", !sel);
+    });
+
+    $("#gridModSin .chip-mod-sin").each(function () {
+        var idP = parseInt($(this).attr("data-id"));
+        var sel = modificadoresSeleccionadosModal.some(function (m) {
+            return m.mitad === modTargetMitadActual && m.tipo === "SIN" && m.idproducto === idP;
+        });
+        $(this).toggleClass("selected btn-danger text-white font-weight-bold", sel)
+               .toggleClass("btn-outline-secondary", !sel);
+    });
+}
+
+function limpiarModificadoresPorCambioSabor(mitadChanged, nuevoIdSabor) {
+    modificadoresSeleccionadosModal = modificadoresSeleccionadosModal.filter(function (m) {
+        if (m.mitad === mitadChanged && m.sobreProducto !== nuevoIdSabor) {
+            return false;
+        }
+        return true;
+    });
+    renderizarResumenModificadoresModal();
+}
+
+function actualizarModificadoresTienda(idSabor, mitadForzada) {
     var $sec = $("#seccionModificadoresTienda");
     if ($sec.length === 0) return;
+
+    var ctx = obtenerContextoSaboresModal();
+    var $barra = $("#barraObjetivoModificadores");
+
+    if (ctx.esMitades) {
+        $barra.show();
+        $("#btnModTargetM1").html("<i class='fas fa-adjust mr-1'></i> Mitad 1: <b>" + (ctx.mitad1.nombre || "Sin elegir") + "</b>");
+        $("#btnModTargetM2").html("<i class='fas fa-adjust mr-1'></i> Mitad 2: <b>" + (ctx.mitad2.nombre || "Sin elegir") + "</b>");
+
+        if (mitadForzada === 0 || mitadForzada === 1 || mitadForzada === 2) {
+            modTargetMitadActual = mitadForzada;
+        } else if (modTargetMitadActual !== 0 && modTargetMitadActual !== 1 && modTargetMitadActual !== 2) {
+            modTargetMitadActual = 1;
+        }
+        // Si las dos mitades son distintas y venia en 0 por cambio de modo, enfocar la mitad correspondiente si fue forzada
+        $("#btnModTargetToda").toggleClass("active btn-dark text-white", modTargetMitadActual === 0).toggleClass("btn-outline-dark", modTargetMitadActual !== 0);
+        $("#btnModTargetM1").toggleClass("active btn-danger text-white", modTargetMitadActual === 1).toggleClass("btn-outline-danger", modTargetMitadActual !== 1);
+        $("#btnModTargetM2").toggleClass("active btn-primary text-white", modTargetMitadActual === 2).toggleClass("btn-outline-primary", modTargetMitadActual !== 2);
+
+        if (!idSabor || idSabor <= 0) {
+            if (modTargetMitadActual === 2) idSabor = ctx.mitad2.id;
+            else idSabor = ctx.mitad1.id || ctx.mitad2.id;
+        }
+    } else {
+        $barra.hide();
+        modTargetMitadActual = 0;
+        if (!idSabor || idSabor <= 0) {
+            idSabor = ctx.entera.id;
+        }
+    }
+
     if (!idSabor || idSabor <= 0) {
         $sec.hide();
         return;
@@ -1581,6 +1726,14 @@ function actualizarModificadoresTienda(idSabor) {
 
         var $gridCon = $("#gridModCon").empty();
         var $gridSin = $("#gridModSin").empty();
+
+        var sobreNombreActual = "Toda la Pizza";
+        if (ctx.esMitades) {
+            if (modTargetMitadActual === 1) sobreNombreActual = ctx.mitad1.nombre;
+            else if (modTargetMitadActual === 2) sobreNombreActual = ctx.mitad2.nombre;
+        } else {
+            sobreNombreActual = ctx.entera.nombre;
+        }
 
         // Modificadores CON
         if (data.modificadoresCon && data.modificadoresCon.length > 0) {
@@ -1597,13 +1750,29 @@ function actualizarModificadoresTienda(idSabor) {
                     $b.append(" <small class='text-danger font-weight-bold'>+$" + formatearPesos(c.precio) + "</small>");
                 }
                 $b.on("click", function () {
-                    $(this).toggleClass("selected btn-outline-secondary btn-success text-white font-weight-bold");
-                    var cnt = $("#gridModCon .chip-mod-con.selected").length;
-                    if (cnt > 0) {
-                        $("#badgeCountModCon").text(cnt).show();
-                    } else {
-                        $("#badgeCountModCon").hide();
+                    var idxExist = -1;
+                    for (var k = 0; k < modificadoresSeleccionadosModal.length; k++) {
+                        var m = modificadoresSeleccionadosModal[k];
+                        if (m.mitad === modTargetMitadActual && m.tipo === "CON" && m.idproducto === c.idproducto) {
+                            idxExist = k;
+                            break;
+                        }
                     }
+                    if (idxExist >= 0) {
+                        modificadoresSeleccionadosModal.splice(idxExist, 1);
+                    } else {
+                        modificadoresSeleccionadosModal.push({
+                            mitad: modTargetMitadActual,
+                            tipo: "CON",
+                            idproducto: c.idproducto,
+                            nombre: nom,
+                            precio: c.precio || 0,
+                            sobreProducto: idSabor,
+                            sobreNombre: sobreNombreActual
+                        });
+                    }
+                    sincronizarChipsModificadoresActivos();
+                    renderizarResumenModificadoresModal();
                 });
                 $gridCon.append($b);
             });
@@ -1623,13 +1792,29 @@ function actualizarModificadoresTienda(idSabor) {
                     .attr("data-nombre", s.descripcion)
                     .text("SIN " + nom);
                 $b.on("click", function () {
-                    $(this).toggleClass("selected btn-outline-secondary btn-danger text-white font-weight-bold");
-                    var cnt = $("#gridModSin .chip-mod-sin.selected").length;
-                    if (cnt > 0) {
-                        $("#badgeCountModSin").text(cnt).show();
-                    } else {
-                        $("#badgeCountModSin").hide();
+                    var idxExist = -1;
+                    for (var k = 0; k < modificadoresSeleccionadosModal.length; k++) {
+                        var m = modificadoresSeleccionadosModal[k];
+                        if (m.mitad === modTargetMitadActual && m.tipo === "SIN" && m.idproducto === s.idproducto) {
+                            idxExist = k;
+                            break;
+                        }
                     }
+                    if (idxExist >= 0) {
+                        modificadoresSeleccionadosModal.splice(idxExist, 1);
+                    } else {
+                        modificadoresSeleccionadosModal.push({
+                            mitad: modTargetMitadActual,
+                            tipo: "SIN",
+                            idproducto: s.idproducto,
+                            nombre: nom,
+                            precio: 0.0,
+                            sobreProducto: idSabor,
+                            sobreNombre: sobreNombreActual
+                        });
+                    }
+                    sincronizarChipsModificadoresActivos();
+                    renderizarResumenModificadoresModal();
                 });
                 $gridSin.append($b);
             });
@@ -1637,12 +1822,14 @@ function actualizarModificadoresTienda(idSabor) {
             $gridSin.html("<small class='text-muted'>No hay modificadores SIN disponibles para este sabor.</small>");
         }
 
-        $("#badgeCountModCon").hide().text("0");
-        $("#badgeCountModSin").hide().text("0");
+        sincronizarChipsModificadoresActivos();
+        renderizarResumenModificadoresModal();
     });
 }
 
 function renderizarModalProducto(prod) {
+    modificadoresSeleccionadosModal = [];
+    modTargetMitadActual = 0;
     var $c = $("<div></div>");
 
     var $cab = $("<div></div>").addClass("mb-2 d-flex justify-content-between align-items-center p-2 rounded bg-light border");
@@ -1791,8 +1978,9 @@ function renderizarModalProducto(prod) {
                     $btn.on("click", function () {
                         $gridM1.find(".opcion-btn").removeClass("selected");
                         $(this).addClass("selected");
+                        limpiarModificadoresPorCambioSabor(1, op.idproducto);
                         renderizarArmaTuPizzaBox($armaBoxM1, op.idproducto, 1);
-                        actualizarModificadoresTienda(op.idproducto);
+                        actualizarModificadoresTienda(op.idproducto, 1);
                     });
                     $btn.on("dblclick", function () {
                         $gridM1.find(".opcion-btn").removeClass("selected");
@@ -1819,7 +2007,9 @@ function renderizarModalProducto(prod) {
                     $btn.on("click", function () {
                         $gridM2.find(".opcion-btn").removeClass("selected");
                         $(this).addClass("selected");
+                        limpiarModificadoresPorCambioSabor(2, op.idproducto);
                         renderizarArmaTuPizzaBox($armaBoxM2, op.idproducto, 2);
+                        actualizarModificadoresTienda(op.idproducto, 2);
                     });
                     if (preg.obligaEleccion === 1 && j === 1) {
                         $btn.addClass("selected");
@@ -1845,7 +2035,7 @@ function renderizarModalProducto(prod) {
                         $gridEntera.find(".opcion-btn").removeClass("selected");
                         $gridEntera.find(".opcion-btn[data-idopcion='" + idM1 + "']").addClass("selected");
                         renderizarArmaTuPizzaBox($armaBoxEntera, idM1, 0);
-                        actualizarModificadoresTienda(idM1);
+                        actualizarModificadoresTienda(idM1, 0);
                     }
                 });
                 $btnMitad.on("click", function () {
@@ -1858,7 +2048,9 @@ function renderizarModalProducto(prod) {
                         $gridM1.find(".opcion-btn").removeClass("selected");
                         $gridM1.find(".opcion-btn[data-idopcion='" + idEnt + "']").addClass("selected");
                         renderizarArmaTuPizzaBox($armaBoxM1, idEnt, 1);
-                        actualizarModificadoresTienda(idEnt);
+                        actualizarModificadoresTienda(idEnt, 1);
+                    } else {
+                        actualizarModificadoresTienda(0, 1);
                     }
                 });
                 $pBox.attr("data-modo-activo", "entera");
@@ -2020,6 +2212,14 @@ function renderizarModalProducto(prod) {
         + "  <span class='font-weight-bold text-dark' style='font-size:0.85rem;'><i class='fas fa-sliders-h text-primary mr-1'></i>MODIFICADORES DE LA PIZZA</span>"
         + "  <small class='text-muted'>Estilo Tienda POS</small>"
         + "</div>"
+        + "<div id='barraObjetivoModificadores' class='mb-2 p-2 bg-light border rounded' style='display:none;'>"
+        + "  <div class='small font-weight-bold text-dark mb-1'><i class='fas fa-bullseye text-danger mr-1'></i>¿Para cuál parte de la pizza aplica el CON / SIN?</div>"
+        + "  <div class='btn-group btn-group-sm d-flex' role='group' style='gap:4px;'>"
+        + "    <button type='button' class='btn btn-outline-dark flex-fill font-weight-bold' id='btnModTargetToda'><i class='fas fa-pizza-slice mr-1'></i> Toda la Pizza</button>"
+        + "    <button type='button' class='btn btn-danger flex-fill font-weight-bold active' id='btnModTargetM1'><i class='fas fa-adjust mr-1'></i> Mitad 1</button>"
+        + "    <button type='button' class='btn btn-outline-primary flex-fill font-weight-bold' id='btnModTargetM2'><i class='fas fa-adjust mr-1'></i> Mitad 2</button>"
+        + "  </div>"
+        + "</div>"
         + "<div class='row no-gutters' style='gap:6px;'>"
         + "  <div class='col pr-1'>"
         + "    <button type='button' class='btn btn-outline-success btn-block font-weight-bold py-2 position-relative' id='btnToggleModCon'>"
@@ -2034,6 +2234,7 @@ function renderizarModalProducto(prod) {
         + "    </button>"
         + "  </div>"
         + "</div>"
+        + "<div id='resumenModificadoresModal' class='mt-2 p-2 border rounded bg-light' style='display:none;'></div>"
         + "<div id='panelModCon' class='mt-2 p-2 border rounded bg-light' style='display:none; max-height:160px; overflow-y:auto;'>"
         + "  <div class='d-flex justify-content-between align-items-center mb-1'>"
         + "    <small class='font-weight-bold text-success'><i class='fas fa-plus-circle mr-1'></i>Ingredientes adicionales (CON):</small>"
@@ -2065,6 +2266,17 @@ function renderizarModalProducto(prod) {
     $("#modalProductoBody").html($c);
 
     // Eventos de botones y paneles de modificadores CON y SIN estilo tienda
+    $("#btnModTargetToda").on("click", function () {
+        actualizarModificadoresTienda(0, 0);
+    });
+    $("#btnModTargetM1").on("click", function () {
+        var ctx = obtenerContextoSaboresModal();
+        actualizarModificadoresTienda(ctx.esMitades ? ctx.mitad1.id : 0, 1);
+    });
+    $("#btnModTargetM2").on("click", function () {
+        var ctx = obtenerContextoSaboresModal();
+        actualizarModificadoresTienda(ctx.esMitades ? ctx.mitad2.id : 0, 2);
+    });
     $("#btnToggleModCon").on("click", function () {
         $("#panelModSin").hide();
         $("#panelModCon").slideToggle(150);
@@ -2321,29 +2533,17 @@ function guardarProductoDesdeModal() {
         }
     }
 
-    // 2. Modificadores Tienda CON y SIN
-    var $secMod = $("#seccionModificadoresTienda");
-    if ($secMod.length > 0 && $secMod.is(":visible")) {
-        var idSaborMod = parseInt($secMod.attr("data-sabor-id")) || productoEnEdicion.idproducto;
-        var cantModPorcion = (modoMitadActivo === "mitad") ? 0.5 : 1.0;
-
-        $("#gridModCon .chip-mod-con.selected").each(function () {
+    // 2. Modificadores Tienda CON y SIN (con mitad exacta: 0 = Toda, 1 = Mitad 1, 2 = Mitad 2)
+    if (modificadoresSeleccionadosModal && modificadoresSeleccionadosModal.length > 0) {
+        $.each(modificadoresSeleccionadosModal, function (i, m) {
+            var cantMod = (modoMitadActivo === "mitad" && (m.mitad === 1 || m.mitad === 2)) ? 0.5 : 1.0;
             modificadores.push({
-                tipo: "CON",
-                idproducto: parseInt($(this).attr("data-id")),
-                cantidad: cantModPorcion,
-                sobreProducto: idSaborMod,
-                precio: -1
-            });
-        });
-
-        $("#gridModSin .chip-mod-sin.selected").each(function () {
-            modificadores.push({
-                tipo: "SIN",
-                idproducto: parseInt($(this).attr("data-id")),
-                cantidad: cantModPorcion,
-                sobreProducto: idSaborMod,
-                precio: 0.0
+                tipo: m.tipo,
+                idproducto: m.idproducto,
+                cantidad: cantMod,
+                sobreProducto: m.sobreProducto,
+                mitad: (modoMitadActivo === "mitad") ? m.mitad : 0,
+                precio: (m.tipo === "SIN") ? 0.0 : -1
             });
         });
     }
@@ -2653,10 +2853,52 @@ function removerDescuentoActivo() {
 }
 
 /* =========================================================================
-   PAGO Y CÁLCULO DE DEVUELTA (Paramétrico con tabla pizzaamericana.forma_pago)
+   TIPOS DE PEDIDO Y FORMAS DE PAGO (Paramétrico BD Contact Center)
    ========================================================================= */
-function cargarFormasPagoParametricas() {
-    $.getJSON("CRUDFormaPago?idoperacion=6&tipopago=T", function (data) {
+function obtenerTipoPedidoActual() {
+    return parseInt($("#tipoPedidoSelect").val()) || 1;
+}
+
+function obtenerTipoPagoActual() {
+    var $opt = $("#tipoPedidoSelect option:selected");
+    var tp = ($opt.attr("data-tipopago") || "").toUpperCase();
+    if (tp) return tp;
+    return (obtenerTipoPedidoActual() === 4) ? "PV" : "T";
+}
+
+function cargarTiposPedidoParametricos() {
+    $.getJSON("CRUDTipoPedido?idoperacion=5", function (data) {
+        if (Array.isArray(data) && data.length > 0) {
+            var $sel = $("#tipoPedidoSelect");
+            var valActual = $sel.val() || "1";
+            $sel.empty();
+            $.each(data, function (i, t) {
+                var id = t.idtipopedido || 1;
+                var nom = t.nombre || (id === 4 ? "Virtual Recoger" : "Domicilio");
+                var tp = (t.tipopago || (id === 4 ? "PV" : "T")).toUpperCase();
+                var vd = (t.validadir || (id === 1 ? "S" : "N")).toUpperCase();
+                $("<option></option>")
+                    .val(id)
+                    .attr("data-tipopago", tp)
+                    .attr("data-validadir", vd)
+                    .text(id + " - " + nom)
+                    .appendTo($sel);
+            });
+            if ($sel.find("option[value='" + valActual + "']").length > 0) {
+                $sel.val(valActual);
+            }
+        }
+        cargarFormasPagoParametricas(obtenerTipoPagoActual());
+        actualizarEstadoUbicacionUI();
+    }).fail(function () {
+        cargarFormasPagoParametricas(obtenerTipoPagoActual());
+        actualizarEstadoUbicacionUI();
+    });
+}
+
+function cargarFormasPagoParametricas(tipoPago) {
+    var tp = (tipoPago || obtenerTipoPagoActual() || "T").toUpperCase();
+    $.getJSON("CRUDFormaPago?idoperacion=6&tipopago=" + encodeURIComponent(tp), function (data) {
         if (data && data.length > 0) {
             catalogoFormasPago = data;
             var $sel = $("#formaPagoSelect");
@@ -2678,7 +2920,10 @@ function cargarFormasPagoParametricas() {
                 $sel.append($opt);
             });
 
-            if ($sel.find("option[value='" + valorActual + "']").length > 0) {
+            if (tp === "PV") {
+                // En Virtual Recoger solo se permite pago virtual (Wompi)
+                $sel.val(catalogoFormasPago[0].idformapago);
+            } else if ($sel.find("option[value='" + valorActual + "']").length > 0) {
                 $sel.val(valorActual);
             } else {
                 $sel.val("1");
@@ -2709,16 +2954,19 @@ function esFormaPagoVirtual(idForma) {
 
 function ajustarFormaPagoUI() {
     var idForma = parseInt($("#formaPagoSelect").val()) || 1;
-    if (idForma === 1) {
-        // Efectivo
+    var esVirtual = esFormaPagoVirtual(idForma);
+    if (idForma === 1 && !esVirtual) {
+        // Efectivo: habilita control de pago exacto o con devuelta
         $("#cajaDevueltaComanda").slideDown(150);
         calcularDevuelta();
     } else {
+        // Pago virtual / Wompi / transferencia / datáfono: automáticamente pago completo y sin devuelta
+        $("input[name='radioModoPagoEfectivo'][value='exacto']").prop("checked", true);
         $("#cajaDevueltaComanda").slideUp(150);
-        if (resultadoMotor) {
-            $("#txtValorPago").val(formatearPesos(resultadoMotor.total));
-            $("#txtValorDevuelta").val("0");
-        }
+        var total = (resultadoMotor && resultadoMotor.total) ? resultadoMotor.total : 0;
+        $("#txtValorPago").val(formatearPesos(total)).prop("disabled", true);
+        $("#txtValorDevuelta").val("0").prop("disabled", true);
+        $("#lblValorDevuelta").removeClass("text-danger").addClass("text-success").text("Pago Completo ($ " + formatearPesos(total) + ")");
     }
 }
 
@@ -2726,8 +2974,12 @@ function calcularDevuelta(origen) {
     if (!resultadoMotor) return;
 
     var idForma = parseInt($("#formaPagoSelect").val()) || 1;
-    if (idForma !== 1) {
-        $("#lblValorDevuelta").text("Devuelta: $ 0");
+    if (idForma !== 1 || esFormaPagoVirtual(idForma)) {
+        var totalNoEfectivo = resultadoMotor.total || 0;
+        $("input[name='radioModoPagoEfectivo'][value='exacto']").prop("checked", true);
+        $("#txtValorPago").val(formatearPesos(totalNoEfectivo)).prop("disabled", true);
+        $("#txtValorDevuelta").val("0").prop("disabled", true);
+        $("#lblValorDevuelta").removeClass("text-danger").addClass("text-success").text("Pago Completo ($ " + formatearPesos(totalNoEfectivo) + ")");
         return;
     }
 
@@ -2898,11 +3150,19 @@ function formatearLineaHijaComanda(h, draftItem) {
         var labelMod = isSin ? "SIN" : "CON";
         var badgeColor = isSin ? "badge-danger" : "badge-success";
         var nombreLimpio = descH.replace(/^(con|sin)\s+/i, "").trim();
+        var porcionMod = "Toda";
+        if (h.mitad === 1) {
+            porcionMod = "Mitad 1";
+        } else if (h.mitad === 2) {
+            porcionMod = "Mitad 2";
+        } else if (h.cantidad < 1.0) {
+            porcionMod = "Mitad";
+        }
         return {
             tipo: "MODIFICADOR",
             esAdicion: false,
             nombre: (isSin ? "SIN " : "CON ") + nombreLimpio,
-            porcion: (h.cantidad < 1.0 ? "Mitad" : "Toda"),
+            porcion: porcionMod,
             badgeColor: badgeColor,
             precio: h.valorTotal
         };
@@ -3210,8 +3470,30 @@ function abrirModalConfirmacionPedido() {
 
     sincronizarDatosCliente();
 
-    // Validar paramétricamente Formas de Pago Virtuales (Wompi, etc.: virtual = 'S')
+    // Regla Light para Virtual Recoger (4): exige al menos Teléfono válido y Nombre del cliente
+    var tipoPedConf = obtenerTipoPedidoActual();
     var idFormaSel = parseInt($("#formaPagoSelect").val()) || 1;
+    if (tipoPedConf !== 1) {
+        var telLight = ($("#telcelular").val() || clienteActual.telefono || "").trim();
+        var nomLight = ($("#cliNombres").val() || clienteActual.nombres || "").trim();
+        if (!telLight || telLight.length < 7 || telLight === "3000000000") {
+            alert("⚠️ DATOS DEL CLIENTE REQUERIDOS (VIRTUAL RECOGER)\n\nPor favor ingrese el número de teléfono celular del cliente (mínimo 7 dígitos).");
+            $("#telcelular").focus();
+            return;
+        }
+        if (!nomLight || nomLight.toLowerCase() === "cliente mostrador") {
+            alert("⚠️ DATOS DEL CLIENTE REQUERIDOS (VIRTUAL RECOGER)\n\nPor favor ingrese el nombre del cliente que recogerá el pedido en tienda.");
+            $("#cliNombres").focus();
+            return;
+        }
+        if (!esFormaPagoVirtual(idFormaSel)) {
+            alert("⚠️ FORMA DE PAGO INVÁLIDA\n\nPara pedidos de tipo Virtual Recoger (Para Llevar) únicamente se permite Pago Virtual (Link de Pago Wompi).");
+            cargarFormasPagoParametricas("PV");
+            return;
+        }
+    }
+
+    // Validar paramétricamente Formas de Pago Virtuales (Wompi, etc.: virtual = 'S')
     if (esFormaPagoVirtual(idFormaSel)) {
         var polAceptada = $("#chkPoliticaDatos").is(":checked") && (clienteActual.politicaDatos === "S");
         if (!polAceptada) {
@@ -3228,6 +3510,23 @@ function abrirModalConfirmacionPedido() {
             alert("⚠️ CUIDADO: Para formas de pago virtual debe diligenciar un número de teléfono celular válido para enviar el enlace de pago.");
             $("#telcelular").focus();
             return;
+        }
+    } else if (idFormaSel === 1) {
+        // Efectivo: si es "Con Devuelta", el valor con el que paga debe ser >= total del pedido
+        var totalPed = (resultadoMotor && resultadoMotor.total) ? resultadoMotor.total : 0;
+        var esModoExacto = $("input[name='radioModoPagoEfectivo']:checked").val() === "exacto";
+        if (!esModoExacto) {
+            var valPagoStr = ($("#txtValorPago").val() || "").toString().replace(/\D/g, "");
+            var valPago = parseFloat(valPagoStr) || 0;
+            if (valPago < totalPed) {
+                alert(
+                    "⚠️ VALOR DE PAGO INSUFICIENTE\n\n" +
+                    "El monto con el que paga el cliente ($ " + formatearPesos(valPago) + ") debe ser mayor o igual al total del pedido ($ " + formatearPesos(totalPed) + ").\n\n" +
+                    "Ajuste el valor en «Paga con», indique la devuelta o seleccione «Paga Exacto»."
+                );
+                $("#txtValorPago").focus();
+                return;
+            }
         }
     }
 
@@ -3416,9 +3715,16 @@ function abrirModalConfirmacionPedido() {
     $("#txtModalFormaPago").text(formaPagoNom);
 
     var valPagoStr = ($("#txtValorPago").val() || "").toString().replace(/\D/g, "");
-    var valPago = parseFloat(valPagoStr) || resultadoMotor.total;
+    var totalFinal = (resultadoMotor && resultadoMotor.total) ? resultadoMotor.total : 0;
+    var valPago = totalFinal;
+    if (formaPagoId === 1 && !esVirtualConfirm) {
+        var esModoExactoConfirm = $("input[name='radioModoPagoEfectivo']:checked").val() === "exacto";
+        if (!esModoExactoConfirm) {
+            valPago = parseFloat(valPagoStr) || totalFinal;
+        }
+    }
 
-    if (formaPagoId === 1) {
+    if (formaPagoId === 1 && !esVirtualConfirm) {
         // Efectivo
         $("#filaModalEfectivoDevuelta").show();
         $("#txtModalPagaCon").text("$ " + formatearPesos(valPago));
@@ -3457,8 +3763,14 @@ function ejecutarDespachoTiendaDefinitivo() {
         alert("Seleccione la tienda a la que va el pedido.");
         return;
     }
-    var idTipoPedido = parseInt($("#tipoPedidoSelect").val()) || 1;
+    var idTipoPedido = obtenerTipoPedidoActual();
     var idFormaPago = parseInt($("#formaPagoSelect").val()) || 1;
+
+    if (idTipoPedido !== 1 && !esFormaPagoVirtual(idFormaPago)) {
+        alert("⚠️ ERROR: Los pedidos de tipo Virtual Recoger únicamente permiten Pago Virtual (Link de Pago Wompi).");
+        $("#btnDespacharPedidoDefinitivo").prop("disabled", false).html("<i class='fas fa-paper-plane mr-2'></i>Confirmar y Despachar a Tienda");
+        return;
+    }
 
     // Regla Paramétrica: Bloqueo de seguridad si la forma de pago es virtual sin autorización de política de datos
     if (esFormaPagoVirtual(idFormaPago)) {
@@ -3488,8 +3800,22 @@ function ejecutarDespachoTiendaDefinitivo() {
     var esProg = $("#chkPedidoProgramado").is(":checked");
     var horaProg = esProg ? ($("#selectHoraProgramada").val() || "") : "";
 
+    var esVirtualEnvio = esFormaPagoVirtual(idFormaPago);
     var valPagoStr = ($("#txtValorPago").val() || "").toString().replace(/\D/g, "");
-    var valPago = parseFloat(valPagoStr) || resultadoMotor.total;
+    var totalFinal = (resultadoMotor && resultadoMotor.total) ? resultadoMotor.total : 0;
+    var valPago = totalFinal;
+    if (idFormaPago === 1 && !esVirtualEnvio) {
+        var esModoExactoEnvio = $("input[name='radioModoPagoEfectivo']:checked").val() === "exacto";
+        if (!esModoExactoEnvio) {
+            valPago = parseFloat(valPagoStr) || 0;
+            if (valPago < totalFinal) {
+                alert("⚠️ ERROR: El valor con el que paga el cliente ($ " + formatearPesos(valPago) + ") es menor al total del pedido ($ " + formatearPesos(totalFinal) + ").");
+                $("#modalConfirmarPedido").modal("hide");
+                $("#txtValorPago").focus();
+                return;
+            }
+        }
+    }
 
     // Regla de Seguridad: Confirmación ante Pedidos Duplicados Hoy al despachar
     if (pedidosClienteHoy && pedidosClienteHoy.length > 0) {
@@ -3507,7 +3833,6 @@ function ejecutarDespachoTiendaDefinitivo() {
         }
     }
 
-    var esVirtualEnvio = esFormaPagoVirtual(idFormaPago);
     $("#btnDespacharPedidoDefinitivo").prop("disabled", true).html(
         esVirtualEnvio
             ? "<i class='fas fa-spinner fa-spin mr-2'></i>Generando Link de Pago Wompi..."
@@ -3543,7 +3868,9 @@ function ejecutarDespachoTiendaDefinitivo() {
             nombres: clienteActual.nombres,
             apellidos: clienteActual.apellidos,
             telefono: clienteActual.telefono,
-            direccion: clienteActual.direccion,
+            direccion: (idTipoPedido !== 1)
+                ? (clienteActual.idcliente > 0 ? "" : "Recoger en Tienda")
+                : clienteActual.direccion,
             municipio: clienteActual.municipio,
             idmunicipio: clienteActual.idmunicipio || 1,
             zona: clienteActual.zona,
@@ -3600,6 +3927,11 @@ function ejecutarDespachoTiendaDefinitivo() {
             $("#modalConfirmarPedido").modal("hide");
 
             if (resp.exito) {
+                // La redencion ya quedo asociada al pedido finalizado: limpiar inmediatamente
+                // para evitar que limpiarPantallaTrasDespacho o cualquier recotizacion la reverse.
+                idsRedencionPedido = [];
+                puntosRedimidos = 0;
+
                 // Si hay marcación de plataforma activa (Rappi, DiDi, Bot, convenios), asociarla al pedido
                 if (marcacionActiva && marcacionActiva.idmarcacion > 0) {
                     registrarMarcacionPedido(resp.idPedido, marcacionActiva);
@@ -3652,7 +3984,12 @@ function ejecutarDespachoTiendaDefinitivo() {
  * trabajo de quien toma pedidos, no datos del cliente.
  */
 function limpiarPantallaTrasDespacho() {
-    // 1. Comanda, descuento, programado, puntos pizza y marcaciones de plataforma
+    // 1. Limpiar referencias de redencion ANTES de vaciar draftLineas/descuentos,
+    //    porque removerDescuentoActivo() dispara cotizarEnVivo() -> actualizarCajaPuntosComanda(0).
+    idsRedencionPedido = [];
+    puntosRedimidos = 0;
+
+    // 2. Comanda, descuento, programado, puntos pizza y marcaciones de plataforma
     draftLineas = [];
     resultadoMotor = null;
     productosFueraHorarioActual = [];
@@ -3663,8 +4000,6 @@ function limpiarPantallaTrasDespacho() {
     empleadoPrecioEmpleadoValidado = null;
     productoEmpleadoPendienteId = null;
     actualizarBadgePrecioEmpleado();
-    idsRedencionPedido = [];
-    puntosRedimidos = 0;
     actualizarCajaPuntosComanda(0);
     domicilioExonerado = {
         activo: false,
@@ -3703,7 +4038,7 @@ function limpiarPantallaTrasDespacho() {
         idtipopersona: 2,
         identificacion: "222222222222"
     };
-    clienteUbicado = false;
+    clienteUbicado = (obtenerTipoPedidoActual() !== 1);
     coberturaTemporal = null;
     tiendaCoberturaCliente = null;
     contingenciaTiendaForzada = false;
@@ -3733,11 +4068,10 @@ function limpiarPantallaTrasDespacho() {
     verificarTiendaPiloto();
     consultarTiempoTienda(0);
 
-    // 3. El pago
-    $("#formaPagoSelect").val("1");
+    // 3. El pago (filtrando segun tipo de pedido actual: Domicilio vs Virtual Recoger)
     $("#txtValorPago").val("");
     $("#lblValorDevuelta").removeClass("text-danger").addClass("text-success").text("$ 0");
-    ajustarFormaPagoUI();
+    cargarFormasPagoParametricas(obtenerTipoPagoActual());
 
     // 4. Repintar: sin ubicar el menu se bloquea hasta buscar al cliente nuevo
     actualizarResumenClienteComanda();

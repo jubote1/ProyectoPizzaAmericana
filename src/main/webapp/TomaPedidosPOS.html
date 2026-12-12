@@ -46,10 +46,9 @@
 
                 <div class="d-flex align-items-center">
                     <label for="tipoPedidoSelect" class="mr-2 mb-0 font-weight-bold text-white"><i class="fas fa-motorcycle mr-1"></i>Tipo:</label>
-                    <select id="tipoPedidoSelect" class="form-control form-control-sm font-weight-bold" style="min-width: 140px;">
-                        <option value="1">1 - Domicilio</option>
-                        <option value="2">2 - Mesa</option>
-                        <option value="3">3 - Llevar</option>
+                    <select id="tipoPedidoSelect" class="form-control form-control-sm font-weight-bold" style="min-width: 155px;">
+                        <option value="1" data-tipopago="T" data-validadir="S">1 - Domicilio</option>
+                        <option value="4" data-tipopago="PV" data-validadir="N">4 - Virtual Recoger</option>
                     </select>
                 </div>
 
@@ -181,7 +180,7 @@
             </div>
 
             <!-- Fila 2: Dirección, Municipio, Zona y Observaciones de Entrega -->
-            <div class="form-row">
+            <div class="form-row" id="filaDireccionEntrega">
                 <div class="form-group col-md-5 mb-1">
                     <label for="cliDireccion" class="label-campo"><i class="fas fa-map-marker-alt text-danger mr-1"></i>Dirección de Entrega</label>
                     <input type="text" id="cliDireccion" class="form-control form-control-sm" placeholder="Ej: Calle 45 # 23 - 10">
@@ -1559,7 +1558,7 @@
                                             </div>
                                         </div>
                                         <div class="alert alert-info py-2 small mb-0">
-                                            <i class="fas fa-info-circle mr-1"></i><b>Recuerde:</b> El catálogo permanecerá bloqueado para pedidos a domicilio hasta que el cliente esté georreferenciado en el mapa. Para pedidos presenciales (Mesa o Llevar), el desbloqueo es automático.
+                                            <i class="fas fa-info-circle mr-1"></i><b>Recuerde:</b> Para <b>1 - Domicilio</b> el catálogo permanece bloqueado hasta georreferenciar en el mapa. Para <b>4 - Virtual Recoger</b> (para llevar en tienda), el catálogo se desbloquea automáticamente, solo solicita <b>Teléfono y Nombre</b> (más Política de Datos) y únicamente habilita <b>Pago Virtual (Link de Pago Wompi)</b>.
                                         </div>
                                     </div>
                                 </div>
@@ -1570,10 +1569,11 @@
                                         <h5 class="text-primary font-weight-bold mb-2">
                                             <i class="fas fa-map-marked-alt mr-2"></i>Búsqueda de Cliente y Mapa Desacoplado
                                         </h5>
-                                        <h6 class="font-weight-bold text-dark mt-2">Búsqueda Telefónica y Autocompletado</h6>
+                                        <h6 class="font-weight-bold text-dark mt-2">Búsqueda Telefónica y Ordenamiento por Último Pedido</h6>
                                         <ul class="small text-muted pl-3">
                                             <li>Digite el número de celular del cliente (10 dígitos). El sistema buscará en la base de datos histórica.</li>
-                                            <li>Si el cliente tiene direcciones anteriores, se desplegará una tabla con el histórico para elegir la dirección preferida con un solo clic en <b>«Elegir»</b>.</li>
+                                            <li><b>Ordenamiento inteligente (más reciente arriba):</b> Cuando el cliente tiene varias direcciones registradas, la tabla se ordena de arriba hacia abajo según la dirección desde la cual realizó su <b>pedido más reciente</b>, autoseleccionando la primera fila para agilizar la atención. Puede cambiar a otra dirección con un clic en <b>«Elegir»</b>.</li>
+                                            <li><b>Municipios paramétricos:</b> La lista de municipios (incluyendo <i>San Antonio de Prado</i> y demás zonas activas) se carga automáticamente desde la base de datos tanto en la ficha principal como en el mapa.</li>
                                             <li>Los controles de <b>Política de Datos (Habeas Data)</b> y <b>Factura Electrónica</b> se encuentran unificados en la esquina superior derecha de la tarjeta de cliente para acceso inmediato.</li>
                                         </ul>
 
@@ -1652,6 +1652,7 @@
                                                 <li><b>Cliente Activo con Puntos:</b> Se despliega una franja verde indicando los <b>Puntos Pizza disponibles</b> para redención.</li>
                                                 <li><b>Puntos Próximos a Vencer:</b> Si el cliente tiene puntos por expirar en los próximos 60 días, la franja se torna <b>amarilla/naranja</b> alertando al operador con la fecha exacta: <i>«¡Recuérdale al cliente que puede redimirlos en este pedido!»</i>.</li>
                                                 <li><b>Cliente NO Vinculado:</b> Aparece un botón de acceso directo <b>«[ + Vincular a Puntos Pizza ]»</b> que permite inscribirlo en el acto asociando su correo y teléfono sin salir de la toma de pedidos.</li>
+                                                <li><b>Redención Segura con Código OTP:</b> Al agregar productos canjeables por puntos, el sistema exige validar el código enviado al correo del cliente desde el botón <b>«Redimir Puntos»</b> antes de confirmar el despacho. Una vez despachado el pedido, la redención queda confirmada y vinculada al número de pedido.</li>
                                                 <li><b>Rechazo Expreso:</b> Si el cliente manifestó anteriormente no querer pertenecer, se emite una alerta preventiva para respetar su decisión.</li>
                                             </ul>
                                         </div>
@@ -1732,23 +1733,23 @@
                                         <div class="row small mb-3">
                                             <div class="col-md-6">
                                                 <div class="p-2 rounded bg-light border h-100">
-                                                    <b>🍕 Pizza Entera (100%):</b><br>
-                                                    Selecciona un solo sabor para toda la pizza completa. Requiere elegir un solo sabor obligatorio.
+                                                    <b>🍕 Pizza Entera (100%) en 1-2 Clics:</b><br>
+                                                    Puede elegir un sabor directo en <b>Pizza Entera</b>, hacer <b>doble clic</b> sobre cualquier sabor de Mitad 1, o usar el botón rápido <b>«Toda la Pizza»</b> para copiar Mitad 1 a Mitad 2 al instante.
                                                 </div>
                                             </div>
                                             <div class="col-md-6">
                                                 <div class="p-2 rounded bg-light border h-100">
                                                     <b>🍕 Mitad y Mitad (50% / 50%):</b><br>
-                                                    Divide la pantalla en dos columnas: <i>Mitad 1</i> y <i>Mitad 2</i>. Permite combinar dos especialidades diferentes en la misma pizza.
+                                                    Divide la pantalla en dos columnas en orden alfabético: <i>Mitad 1</i> y <i>Mitad 2</i>, con sincronización bidireccional y panel de ingredientes incluidos ($0) cuando elija <i>Arma tu Pizza</i>.
                                                 </div>
                                             </div>
                                         </div>
 
-                                        <h6 class="font-weight-bold text-dark">Inclusiones [Inc] y Preguntas Forzadas</h6>
+                                        <h6 class="font-weight-bold text-dark">Adiciones por Mitad (50%), Modificadores y Cantidades</h6>
                                         <ul class="small text-muted pl-3 mb-0">
-                                            <li><b>Bebidas de Combo:</b> Si el producto incluye gaseosa (ej. 1.5L), seleccione el sabor deseado sin costo extra.</li>
-                                            <li><b>Salsas y Acompañantes Incluidos:</b> Productos como Deditos o Nuggets permiten elegir salsas (Arequipe, Chocolate, BBQ) que se agregan como <code>[Inc] $0</code>.</li>
-                                            <li><b>Adiciones con Costo:</b> Las adiciones especiales (tocineta, queso extra, etc.) liquidan su precio de lista automáticamente en la comanda.</li>
+                                            <li><b>Adiciones Divisibles (Toda / Mitad 1 / Mitad 2):</b> Para adiciones configuradas como divisibles, puede elegir si van en <b>Toda la pizza (1.0)</b> o solo en <b>Mitad 1 (0.5)</b> / <b>Mitad 2 (0.5)</b>, liquidando automáticamente el <b>50% del precio</b> e imprimiendo <code>(1/2)</code> en la comanda.</li>
+                                            <li><b>Modificadores CON y SIN por Mitad o Toda la Pizza:</b> En pizzas Mitad y Mitad aparece el selector <b>«¿Para cuál parte de la pizza aplica el CON / SIN?»</b> con tres botones: <b>Toda la Pizza</b> (aplica a ambas mitades), <b>Mitad 1</b> (solo al sabor 1) y <b>Mitad 2</b> (solo al sabor 2). Cada modificador seleccionado se muestra en un resumen con su mitad exacta y viaja al POS de la tienda amarrado a esa mitad específica.</li>
+                                            <li><b>Bebidas, Salsas y Condimentos:</b> Las gaseosas de combo y salsas incluidas se muestran como <code>[Inc] $0</code>. En <i>Condimentos Otros</i> cuenta con el botón rápido <b>«Todos los Condimentos»</b> ($0) y entrada numérica por teclado (1–99) para porcioneros o vasos.</li>
                                         </ul>
                                     </div>
                                 </div>
@@ -1793,12 +1794,15 @@
                                             <i class="fas fa-coins mr-2"></i>Formas de Pago, Devuelta y Reinicio de Pedido
                                         </h5>
                                         <p class="small text-muted mb-2">
-                                            Seleccione el medio de pago acordado con el cliente (cargado dinámicamente según la parametrización de Contact Center):
+                                            Seleccione el medio de pago acordado con el cliente (filtrado dinámicamente según el <b>Tipo de Pedido</b> y la parametrización de Contact Center):
                                         </p>
+                                        <div class="alert alert-info p-2 small mb-2">
+                                            <b>Regla por Tipo de Pedido:</b> En <b>1 - Domicilio</b> se muestran todas las formas de pago activas (Efectivo, Datáfono, Pago Virtual Wompi, Tarj Pizza Americana). En <b>4 - Virtual Recoger</b> (para recoger en tienda), el sistema muestra <b>únicamente Pago Virtual (Link de Pago Wompi)</b> y envía el pedido homologado a tienda como <i>Virtual Recoger</i> (<code>idtipopedido = 4</code>, <code>idformapago = 4</code>).
+                                        </div>
                                         <ul class="small text-muted pl-3 mb-2">
-                                            <li><b>1 - Efectivo:</b> Habilita la caja de cálculo de devuelta y liquidación rápida con botones de billetes.</li>
-                                            <li><b>2 - Datáfono:</b> Indica que el domiciliario debe llevar el datáfono inalámbrico físico. Devuelta $0.</li>
-                                            <li><b>4 - Link de Pago Wompi:</b> Pago virtual digital con tarjeta de crédito o débito PSE vía pasarela Wompi.</li>
+                                            <li><b>1 - Efectivo:</b> Permite elegir entre <b>Paga Exacto</b> o <b>Con Devuelta</b>. En modo <i>Con Devuelta</i> puede digitar el billete con el que paga el cliente (<code>Paga con</code>), digitar directamente la <code>Devuelta a llevar</code>, o usar los botones rápidos (<code>$20k</code>, <code>$50k</code>, <code>$100k</code>, <code>Redondear</code> y devueltas de <code>$10k</code>, <code>$20k</code>, <code>$50k</code>). <b>Control obligatorio:</b> el monto con que paga debe ser mayor o igual al total del pedido para poder confirmar y despachar.</li>
+                                            <li><b>2 - Datáfono:</b> Indica que el domiciliario debe llevar el datáfono inalámbrico físico. Se fija automáticamente en <b>Pago Completo</b> con devuelta <b>$0</b>.</li>
+                                            <li><b>4 - Link de Pago Wompi / Pago Virtual:</b> Pago digital vía pasarela Wompi. Automáticamente fija la modalidad en <b>Pago Completo</b> por el total exacto y devuelta <b>$0</b> (sin campos de cambio).</li>
                                         </ul>
 
                                         <div class="alert alert-warning p-2 small mb-3 border-left" style="border-left: 4px solid #f59e0b !important;">
@@ -1978,6 +1982,6 @@
     <script type="text/javascript" src="js/bootstrap.min.js"></script>
     <script type="text/javascript" src="js/jquery-confirm.min.js"></script>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <script type="text/javascript" src="js/tomapedidospos.js?v=20261210_01"></script>
+    <script type="text/javascript" src="js/tomapedidospos.js?v=20261212_03"></script>
 </body>
 </html>
