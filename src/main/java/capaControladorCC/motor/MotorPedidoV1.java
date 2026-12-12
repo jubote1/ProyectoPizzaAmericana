@@ -237,6 +237,21 @@ public class MotorPedidoV1 implements MotorPedido {
 											+ dg.idProducto, dg.idProducto));
 						}
 					}
+				} else {
+					// UN TIPO QUE NO ENTENDEMOS NO SE IGNORA EN SILENCIO.
+					//
+					// El motor solo sabe de "P" (descuenta), "I" (descuenta adiciones) y "D" (avisa
+					// de un cupon futuro, NO descuenta). Cualquier otra letra se caia por el borde
+					// sin dejar rastro. Medido el 2026-12-12: pos_central.descuentos_generales tenia
+					// seis filas configuradas, cuatro con tipo "N" y "R" que no existen aqui, y
+					// ninguna producia descuento. Quien las configuro nunca se entero.
+					//
+					// Esto NO cambia la plata: sigue sin descontar. Solo lo hace visible, para que
+					// se note en la cotizacion y se pueda decidir que hacer con esas filas.
+					r.advertencias.add(new MotorResultado.Advertencia("DESCUENTO_TIPO_DESCONOCIDO",
+							"El descuento configurado para el producto " + dg.idProducto + " tiene tipo '"
+									+ dg.tipoDescuento + "', que el motor no aplica. No se descontó nada.",
+							dg.idProducto));
 				}
 			}
 		}
