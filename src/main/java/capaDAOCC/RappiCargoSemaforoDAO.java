@@ -129,6 +129,35 @@ public class RappiCargoSemaforoDAO {
 	}
 
 	/**
+	 * Anota el aviso de "sin repartidor" y dice si le toca a quien llama. La base
+	 * decide: aunque corran dos centrales, o se reinicie, el aviso sale una vez.
+	 */
+	public static boolean reclamarAviso(final int idPedido, final int idTienda, final int minutos) {
+		final ConexionBaseDatos con = new ConexionBaseDatos();
+		Connection cn = null;
+		boolean mio = false;
+		try {
+			cn = con.obtenerConexionBDPrincipal();
+			final PreparedStatement ps = cn.prepareStatement(
+					"INSERT INTO pizzaamericana.rappi_cargo_semaforo (fecha, accion, idpedido, idtienda, motivos)"
+					+ " SELECT NOW(), 'AVISO', ?, ?, ? FROM DUAL WHERE NOT EXISTS"
+					+ " (SELECT 1 FROM pizzaamericana.rappi_cargo_semaforo WHERE accion = 'AVISO'"
+					+ "     AND idpedido = ? AND fecha >= NOW() - INTERVAL 3 HOUR)");
+			ps.setInt(1, idPedido);
+			ps.setInt(2, idTienda);
+			ps.setString(3, minutos + " minutos sin repartidor");
+			ps.setInt(4, idPedido);
+			mio = ps.executeUpdate() == 1;
+			ps.close();
+		} catch (final Exception e) {
+			Logger.getLogger("log_file").error("RappiCargoSemaforoDAO.reclamarAviso: " + e.toString());
+		} finally {
+			cerrar(cn);
+		}
+		return (mio);
+	}
+
+	/**
 	 * Anota una consulta del semaforo o una orden creada, para saber despues si
 	 * el semaforo acierta y si la propina sirve.
 	 *

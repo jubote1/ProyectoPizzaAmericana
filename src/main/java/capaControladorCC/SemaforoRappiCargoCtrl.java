@@ -18,9 +18,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import capaDAOCC.ParametrosDAO;
+import capaDAOCC.PedidoDAO;
 import capaDAOCC.RappiCargoSemaforoDAO;
 import capaDAOCC.TercerizadoDomicilioEventoDAO;
+import capaModeloCC.Notificaciones;
 import capaModeloCC.RappiCargoOrden;
+import capaServicioCC.NotificacionSocket;
 
 /**
  * Semaforo de Rappi Cargo: antes de crear la orden dice si es buen momento.
@@ -326,6 +329,58 @@ public final class SemaforoRappiCargoCtrl {
 			return (Integer.parseInt(texto.trim()));
 		} catch (final Exception e) {
 			return (0);
+		}
+	}
+
+	/** Pasado este tiempo ya no es un aviso util: es un pedido viejo que se quedo sin cerrar. */
+	private static final int MINUTOS_MAXIMOS_AVISO = 90;
+
+	/**
+	 * Avisa al equipo las ordenes que llevan demasiado sin repartidor: campanita
+	 * del central y notificacion en el POS de la tienda. Una vez por pedido.
+	 * La llama VigilanteCargo cada minuto.
+	 */
+	public static void avisarSinRepartidor() {
+		if (!activo()) {
+			return;
+		}
+		final int minutos = parametro("RP_CARGO_MIN_ALERTA", 15);
+		for (final RappiCargoSemaforoDAO.Esperando o : RappiCargoSemaforoDAO.sinRepartidor(0, minutos)) {
+			if (o.minutos > MINUTOS_MAXIMOS_AVISO
+					|| !RappiCargoSemaforoDAO.reclamarAviso(o.idPedido, o.idTienda, o.minutos)) {
+				continue;
+			}
+			enviarAviso(o);
+		}
+	}
+
+	static String mensajeAviso(final RappiCargoSemaforoDAO.Esperando o) {
+		final String pedido = o.numPosHeader > 0 ? o.numPosHeader + " (central " + o.idPedido + ")"
+				: String.valueOf(o.idPedido);
+		return ("Rappi Cargo SIN REPARTIDOR: el pedido " + pedido + " de " + o.tienda + " se pidi\u00f3 hace "
+				+ o.minutos + " minutos y nadie lo ha tomado. Decida si espera o env\u00eda domiciliario propio.");
+	}
+
+	private static void enviarAviso(final RappiCargoSemaforoDAO.Esperando o) {
+		try {
+			final Notificaciones notificacion = new Notificaciones(mensajeAviso(o));
+			//La columna origen es un enum; TERCERO es el que ya usan los avisos de Cargo.
+			notificacion.setOrigen("TERCERO");
+			notificacion.setIdpedido(o.idPedido);
+			final int id = PedidoDAO.insertarNotificacion(notificacion);
+			if (id > 0) {
+				notificacion.setId(id);
+				notificacion.setFechaHora(
+						new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new java.util.Date()));
+				NotificacionSocket.enviarATodos(notificacion);
+			}
+			//La tienda conoce el pedido por su numero, no por el del central.
+			if (o.numPosHeader > 0) {
+				notificacion.setIdpedido(o.numPosHeader);
+				PedidoCtrl.registrarNotificacionATiendaAsync(o.idTienda, notificacion);
+			}
+		} catch (final Exception e) {
+			Logger.getLogger("log_file").error("SemaforoRappiCargoCtrl.enviarAviso " + o.idPedido + ": " + e.toString());
 		}
 	}
 }
