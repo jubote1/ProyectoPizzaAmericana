@@ -32,6 +32,14 @@ public class RappiCargoOrden {
     private int idcliente;
     
     
+	/** Propina que paga Pizza Americana (partner_tip). 0 = sin propina. */
+	private int partnerTip;
+	public int getPartnerTip() {
+		return partnerTip;
+	}
+	public void setPartnerTip(int partnerTip) {
+		this.partnerTip = partnerTip;
+	}
 	public int getIdcliente() {
 		return idcliente;
 	}

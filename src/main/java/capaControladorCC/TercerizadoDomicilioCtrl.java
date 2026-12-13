@@ -53,45 +53,11 @@ public class TercerizadoDomicilioCtrl {
 	private static final double LNG_MAX = 180.0;
 	private static final int DECIMALES_MINIMOS_RAPPI = 3; // Rappi exige "more than 2 decimal digits"
 
-	public static RespuestaRappiCargo crearOrden(RappiCargoOrden orden) {
-
-	    RespuestaRappiCargo respuesta = new RespuestaRappiCargo();
-
-	    try {
-	    	
-	    	String errorValidacion = validarOrden(orden);
-
-	    	if (errorValidacion != null) {
-	    	    respuesta.setExito(false);
-	    	    respuesta.setMensaje(errorValidacion);
-	    	    return respuesta;
-	    	}
-
-	        String url_service = ParametrosDAO.retornarValorAlfanumerico("RP_CARGO_URL_SERVICE");
-	        String token = ParametrosDAO.retornarValorAlfanumerico("RP_CARGO_TOKEN");
-
-	        if (url_service == null || url_service.trim().isEmpty()) {
-
-	            respuesta.setExito(false);
-	            respuesta.setMensaje("No está configurado RP_CARGO_URL_SERVICE");
-	            return respuesta;
-	        }
-
-
-	        if (token == null || token.trim().isEmpty()) {
-
-	            respuesta.setExito(false);
-	            respuesta.setMensaje("No está configurado RP_CARGO_TOKEN");
-	            return respuesta;
-	        }
-
-
-	        String url_order_create = url_service.endsWith("/")
-	                ? url_service + "v3/order-create/"
-	                : url_service + "/v3/order-create/";
-
-
-	        ObjectMapper mapper = new ObjectMapper();
+	/**
+	 * El cuerpo que se le manda a Cargo. Lo usan order-create y order-validate (semaforo), para que
+	 * se valide exactamente lo que despues se va a crear.
+	 */
+	static ObjectNode construirCuerpo(RappiCargoOrden orden, ObjectMapper mapper) {
 
 	        ObjectNode root = mapper.createObjectNode();
 
@@ -176,6 +142,56 @@ public class TercerizadoDomicilioCtrl {
 
 
 	        root.set("action_points", actions);
+
+	        //Propina para el repartidor: la paga Pizza Americana, no el cliente.
+	        if (orden.getPartnerTip() > 0) {
+	            root.put("partner_tip", orden.getPartnerTip());
+	        }
+
+	        return root;
+	}
+
+	public static RespuestaRappiCargo crearOrden(RappiCargoOrden orden) {
+
+	    RespuestaRappiCargo respuesta = new RespuestaRappiCargo();
+
+	    try {
+	    	
+	    	String errorValidacion = validarOrden(orden);
+
+	    	if (errorValidacion != null) {
+	    	    respuesta.setExito(false);
+	    	    respuesta.setMensaje(errorValidacion);
+	    	    return respuesta;
+	    	}
+
+	        String url_service = ParametrosDAO.retornarValorAlfanumerico("RP_CARGO_URL_SERVICE");
+	        String token = ParametrosDAO.retornarValorAlfanumerico("RP_CARGO_TOKEN");
+
+	        if (url_service == null || url_service.trim().isEmpty()) {
+
+	            respuesta.setExito(false);
+	            respuesta.setMensaje("No está configurado RP_CARGO_URL_SERVICE");
+	            return respuesta;
+	        }
+
+
+	        if (token == null || token.trim().isEmpty()) {
+
+	            respuesta.setExito(false);
+	            respuesta.setMensaje("No está configurado RP_CARGO_TOKEN");
+	            return respuesta;
+	        }
+
+
+	        String url_order_create = url_service.endsWith("/")
+	                ? url_service + "v3/order-create/"
+	                : url_service + "/v3/order-create/";
+
+
+	        ObjectMapper mapper = new ObjectMapper();
+
+	        ObjectNode root = construirCuerpo(orden, mapper);
 
 
 
@@ -275,6 +291,17 @@ public class TercerizadoDomicilioCtrl {
 	}
 
 	public String crearOrdenRappiCargo(int idpedido , int idtienda ,int numposheader, double latitud, double longitud, String nuevaDireccion) {
+	    return crearOrdenRappiCargo(idpedido, idtienda, numposheader, latitud, longitud, nuevaDireccion, 0, "", "", 0);
+	}
+
+	/**
+	 * @param propina la paga Pizza Americana; 0 sin propina. Tope: RP_CARGO_PROPINA_MAX.
+	 * @param usuario quien la crea (queda anotado)
+	 * @param nivel   lo que mostro el semaforo al crear, solo para anotarlo
+	 * @param eta     idem
+	 */
+	public String crearOrdenRappiCargo(int idpedido , int idtienda ,int numposheader, double latitud, double longitud, String nuevaDireccion,
+	        int propina, String usuario, String nivel, int eta) {
 
 	    JSONArray listJSON = new JSONArray();
 	    JSONObject respuestaJSON = new JSONObject();
@@ -409,6 +436,16 @@ public class TercerizadoDomicilioCtrl {
 	            }
 	        }
 
+	        //La propina es plata de la empresa: se revisa aqui, no en la pantalla.
+	        String problemaPropina = SemaforoRappiCargoCtrl.problemaDePropina(propina, orden.getTotalValue(), usuario);
+	        if (problemaPropina.length() > 0) {
+	            respuestaJSON.put("resultado", false);
+	            respuestaJSON.put("mensaje", problemaPropina);
+	            listJSON.add(respuestaJSON);
+	            return listJSON.toJSONString();
+	        }
+	        orden.setPartnerTip(propina);
+
 	        // Crear orden en Rappi Cargo
 	        RespuestaRappiCargo respuestaRappi =
 	                TercerizadoDomicilioCtrl.crearOrden(orden);
@@ -532,13 +569,22 @@ public class TercerizadoDomicilioCtrl {
 
 	            long cargoOrderIdLong = cargoOrderId.longValueExact();
 
+	            int idTiendaOrden = idtienda;
+	            try {
+	                idTiendaOrden = idtienda > 0 ? idtienda : Integer.parseInt(orden.getExternalPickingPointId().trim());
+	            } catch (Exception e) {
+	                idTiendaOrden = idtienda;
+	            }
+	            capaDAOCC.RappiCargoSemaforoDAO.registrar("CREACION", idPedidoReal, idTiendaOrden, usuario, nivel, eta, "",
+	                    propina, cargoOrderIdLong);
+
 	            boolean actualizado =
 	                    TercerizadoDomicilioEventoDAO.actualizarPedidoRappiCargo(
 	                    		idPedidoReal,
 	                            cargoOrderId
 	                    );
 	           
-	            String msg = "Orden creada correctamente.";
+	            String msg = propina > 0 ? "Orden creada correctamente, con propina de $" + propina + "." : "Orden creada correctamente.";
 
 	            if (!actualizado) {
 

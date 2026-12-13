@@ -8,6 +8,7 @@ import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.HttpSession;
 
 import org.apache.log4j.Logger;
 
@@ -21,7 +22,8 @@ import capaControladorCC.TercerizadoDomicilioCtrl;
  * Ruta: /ProyectoPizzaAmericana/CrearOrdenRappiCargo   Metodos: GET, POST (doPost delega en doGet).
  * Tipo: Modifica datos.  Acceso: Sin validacion propia.
  * Recibe (query/form): idpedido (integer), idtienda (integer), numposheader (integer), latitud
- * (number), longitud (number), direccion (string).
+ * (number), longitud (number), direccion (string), propina (integer, opcional: la paga la empresa),
+ * nivel y eta (lo que mostro el semaforo, solo para anotarlo).
  * Devuelve: application/json;charset=UTF-8; claves: action_type, address, cargo_order_id, city,
  * comments, complement, description, dsnodbc, email, exito, external_picking_point_id, first_name,
  * ....
@@ -104,6 +106,26 @@ public class CrearOrdenRappiCargo extends HttpServlet {
 			}
 		}
 
+		//Semaforo y propina (ver SemaforoRappiCargoCtrl). Sin parametros se crea como siempre.
+		int propina = 0;
+		int eta = 0;
+		try {
+		    if (request.getParameter("propina") != null && !request.getParameter("propina").trim().isEmpty()) {
+		        propina = Integer.parseInt(request.getParameter("propina").trim());
+		    }
+		} catch (Exception e) {
+		    propina = -1; //ilegible: que se rechace en vez de mandar la orden sin la propina pedida
+		}
+		try {
+		    eta = Integer.parseInt(request.getParameter("eta"));
+		} catch (Exception e) {
+		    eta = 0;
+		}
+		String nivel = request.getParameter("nivel") == null ? "" : request.getParameter("nivel");
+		HttpSession sesion = request.getSession(false);
+		String usuario = sesion == null || sesion.getAttribute("usuario") == null
+		        ? "" : String.valueOf(sesion.getAttribute("usuario"));
+
 		TercerizadoDomicilioCtrl terceridadoCtrl =
 		        new TercerizadoDomicilioCtrl();
 
@@ -113,7 +135,11 @@ public class CrearOrdenRappiCargo extends HttpServlet {
 		        numposheader,
 		        latitud,
 		        longitud,
-		        direccion
+		        direccion,
+		        propina,
+		        usuario,
+		        nivel,
+		        eta
 		);
 
 		PrintWriter out = response.getWriter();

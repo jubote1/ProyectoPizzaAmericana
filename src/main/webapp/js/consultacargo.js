@@ -1452,6 +1452,12 @@ function avisarClienteMarcadoSinCargo(motivo) {
 }
 
 function crearOrdenRappiCargo(idpedido) {
+	semaforoRappiCargo({ idpedido: idpedido }, function (extra) {
+		enviarOrdenRappiCargo(idpedido, extra);
+	});
+}
+
+function enviarOrdenRappiCargo(idpedido, extra) {
 
 	Swal.fire({
 	    title: 'Creando orden...',
@@ -1468,9 +1474,9 @@ function crearOrdenRappiCargo(idpedido) {
         type: 'POST',
         dataType: 'json',
 
-        data: {
+        data: $.extend({
             idpedido: idpedido
-        },
+        }, extra || {}),
 
 
         success: function (data) {
@@ -2566,6 +2572,9 @@ function crearOrdenRappiCargoCandidatoTienda(datospedido, latitud, longitud, dir
         payload.direccion = direccion;
     }
 
+    semaforoRappiCargo(payload, function (extra) {
+    $.extend(payload, extra);
+
     Swal.fire({
         title: 'Creando orden en Rappi Cargo...',
         text: 'Por favor espere mientras se envía la información.',
@@ -2642,6 +2651,7 @@ function crearOrdenRappiCargoCandidatoTienda(datospedido, latitud, longitud, dir
                 confirmButtonColor: '#2563eb'
             });
         }
+    });
     });
 }
 
