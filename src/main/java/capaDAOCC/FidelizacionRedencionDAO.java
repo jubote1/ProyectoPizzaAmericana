@@ -128,13 +128,20 @@ public class FidelizacionRedencionDAO {
 				resultado.detalleError = "El cliente no esta en el plan de fidelizacion";
 				return (resultado);
 			}
-			if (puntosVigentes + EPSILON < puntosRedimir) {
+			// Permitimos redimir si los puntos redondeados al entero mas cercano cubren lo requerido
+			// (ej. 299.55 mostrado como 300 en pantalla para redimir 300). En ese caso debitamos
+			// el saldo real vigente para no dejar saldo negativo ni descuadrar las acumulaciones.
+			boolean cubiertoPorRedondeo = (puntosVigentes > EPSILON)
+					&& (puntosVigentes + EPSILON < puntosRedimir)
+					&& ((double) Math.round(puntosVigentes) + EPSILON >= puntosRedimir);
+			if (puntosVigentes + EPSILON < puntosRedimir && !cubiertoPorRedondeo) {
 				con1.rollback();
 				resultado.codigoError = "NOK1";
 				resultado.detalleError = "Puntos insuficientes: tiene " + puntosVigentes + " y requiere "
 						+ puntosRedimir;
 				return (resultado);
 			}
+			double puntosADebitar = cubiertoPorRedondeo ? puntosVigentes : puntosRedimir;
 
 			// El codigo se marca con la condicion validado = 'N' incluida. Si no
 			// actualiza ninguna fila es que ya se habia usado, y entonces esta
@@ -174,7 +181,7 @@ public class FidelizacionRedencionDAO {
 
 			// Reparto del debito. Se guarda cuanto sale de cada acumulacion.
 			ArrayList<Double> debitos = new ArrayList<>();
-			double porRepartir = puntosRedimir;
+			double porRepartir = puntosADebitar;
 			PreparedStatement pstUpd = con1.prepareStatement("update fidelizacion_transaccion set puntos_redimidos = ?"
 					+ " where correo = ? and idtienda = ? and idpedidotienda = ?");
 			for (int i = 0; i < llaves.size() && porRepartir > EPSILON; i++) {
@@ -206,8 +213,8 @@ public class FidelizacionRedencionDAO {
 			}
 
 			PreparedStatement pstSaldoUpd = con1.prepareStatement(
-					"update cliente_fidelizacion set puntos_vigentes = puntos_vigentes - ? where correo = ?");
-			pstSaldoUpd.setDouble(1, puntosRedimir);
+					"update cliente_fidelizacion set puntos_vigentes = GREATEST(0, puntos_vigentes - ?) where correo = ?");
+			pstSaldoUpd.setDouble(1, puntosADebitar);
 			pstSaldoUpd.setString(2, correo);
 			pstSaldoUpd.executeUpdate();
 			pstSaldoUpd.close();
@@ -218,7 +225,7 @@ public class FidelizacionRedencionDAO {
 							+ " usuario, origen, estado, fecha_estado, usuario_estado) values (?,?,?,?,?,?,?,now(),?)",
 					Statement.RETURN_GENERATED_KEYS);
 			pstRed.setString(1, correo);
-			pstRed.setDouble(2, puntosRedimir);
+			pstRed.setDouble(2, puntosADebitar);
 			pstRed.setInt(3, idTienda);
 			pstRed.setInt(4, idPedidoTienda);
 			pstRed.setString(5, usuario == null ? "" : usuario);
@@ -249,9 +256,9 @@ public class FidelizacionRedencionDAO {
 
 			con1.commit();
 			resultado.exitosa = true;
-			resultado.puntosRestantes = puntosVigentes - puntosRedimir;
+			resultado.puntosRestantes = Math.max(0.0, puntosVigentes - puntosADebitar);
 			logger.info("Redencion " + resultado.idRedencion + " " + estado + " correo=" + correo + " puntos="
-					+ puntosRedimir + " tienda=" + idTienda + " pedido=" + idPedidoTienda + " usuario=" + usuario
+					+ puntosADebitar + " (solicitados=" + puntosRedimir + ") tienda=" + idTienda + " pedido=" + idPedidoTienda + " usuario=" + usuario
 					+ " origen=" + origen + " acumulaciones=" + debitos.size());
 		} catch (Exception e) {
 			logger.error("ejecutarRedencion: " + e.toString());

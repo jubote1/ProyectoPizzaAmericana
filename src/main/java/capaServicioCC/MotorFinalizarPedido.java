@@ -457,9 +457,10 @@ public class MotorFinalizarPedido extends HttpServlet {
 					}
 				}
 
-				if (puntosRedimidosConfirmados < puntosRequeridosTotal) {
+				if (puntosRedimidosConfirmados + 0.0001 < puntosRequeridosTotal
+						&& (double) Math.round(puntosRedimidosConfirmados) + 0.0001 < puntosRequeridosTotal) {
 					response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-					out.write("{\"exito\":false,\"mensaje\":\"El pedido requiere " + (int) puntosRequeridosTotal + " Puntos Pizza pero solo se han confirmado " + (int) puntosRedimidosConfirmados + " puntos.\"}");
+					out.write("{\"exito\":false,\"mensaje\":\"El pedido requiere " + (int) puntosRequeridosTotal + " Puntos Pizza pero solo se han confirmado " + (int) Math.round(puntosRedimidosConfirmados) + " puntos.\"}");
 					return;
 				}
 			}

@@ -7078,10 +7078,10 @@ function enviarCodigoRedencion()
                 $.alert('El cliente no existe en el plan de fidelización.');
                 return;
             }
-            var puntosCliente = respuesta.puntos;
+            var puntosCliente = Math.round(parseFloat(respuesta.puntos) || 0);
             if(puntosCliente < puntosProcesoRedencion)
             {
-                $.alert('El cliente tiene ' + puntosCliente + " y requiere redimir " + puntosProcesoRedencion  + " por lo tanto no tiene puntos suficientes.");
+                $.alert('El cliente tiene ' + respuesta.puntos + " y requiere redimir " + puntosProcesoRedencion  + " por lo tanto no tiene puntos suficientes.");
                 return;
             }
             //En este punto sino ha retornado se podrá enviar el código de redención y se avisará que fue enviado y se espera la respuesta del cliente
