@@ -309,7 +309,14 @@ public class MotorPedidoV1 implements MotorPedido {
 
 	private void agregarLinea(MotorResultado r, Producto p, MotorSolicitud.Linea l) {
 		double q = l.cantidad <= 0 ? 1 : l.cantidad;
-		MotorResultado.Linea maestra = linea(p.id, q, p.precio("precio1"), 0, 0, "SOLICITADA");
+		String colPrecioLinea = (l.columnaPrecio != null && !l.columnaPrecio.trim().isEmpty())
+				? CatalogoPos.limpiarColumna(l.columnaPrecio)
+				: "precio1";
+		double precioLinea = p.precio(colPrecioLinea);
+		if (precioLinea <= 0 && !"precio1".equals(colPrecioLinea)) {
+			precioLinea = p.precio("precio1");
+		}
+		MotorResultado.Linea maestra = linea(p.id, q, precioLinea, 0, 0, "SOLICITADA");
 		r.lineas.add(maestra);
 		// productos incluidos del producto principal
 		agregarIncluidos(r, p.id, q, maestra.ref);

@@ -54,6 +54,11 @@ public class MotorSolicitud {
 		/** Id del producto principal en el POS (una pizza, un combo, una bebida suelta, una promocion). */
 		public int idproducto;
 		public double cantidad = 1;
+		/**
+		 * Columna de precio opcional para la linea principal (por defecto precio1; ej. precio2 en bebidas
+		 * para tarifa especial junto con pizza/combo). Validada contra precio1..precio10 del catalogo.
+		 */
+		public String columnaPrecio = "";
 		/** Opciones elegidas en las preguntas forzadas del producto (sabores, bebida, acompanante...). */
 		public List<Seleccion> selecciones = new ArrayList<Seleccion>();
 		/** Modificadores CON y SIN pedidos sobre algun producto de esta linea. */

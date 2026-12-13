@@ -5,11 +5,19 @@
 
 var catalogoMenu = null;
 var productoEnEdicion = null;
-var draftLineas = []; // [{ idproducto, cantidad, selecciones: [{idpregunta, mitad, idproductoOpcion, cantidad}], modificadores: [], observacion }]
+var indiceLineaEnEdicion = -1; // -1 = agregando producto nuevo; >= 0 = editando item existente en draftLineas
+var cacheProductosDetalle = {}; // Cache de ficha de productos (?accion=producto) para edicion rapida y atajos de gaseosa
+var opcionesModalPendiente = null; // Opciones al abrir modal (ej. { enfocarGaseosa: true, columnaPrecio: "precio2" })
+var draftLineas = []; // [{ idproducto, cantidad, columnaPrecio, selecciones: [{idpregunta, mitad, idproductoOpcion, cantidad}], modificadores: [], observacion }]
 var resultadoMotor = null;
 var clienteUbicado = false;
 var leafletMap = null;
 var leafletMarker = null;
+var zonasLayerGroup = null;
+var tiendasLayerGroup = null;
+var cachePoligonosZonas = null;
+var tiendasMapaPuntos = [];
+var listaNomenclaturasDir = [];
 var coberturaTemporal = null;
 var usuarioActualSesion = ""; // Usuario autenticado en sesión HTTP
 var esAdministrador = false; // Rol verificado con ValidarUsuarioAplicacion (solo líderes y admin aplican descuentos manuales)
@@ -190,6 +198,12 @@ var clienteActual = {
     longitud: 0.0,
     distanciatienda: 0.0,
     nombreTienda: "",
+    fueraDeZonaPermitida: false,
+    idnomenclatura: 0,
+    nomenclatura: "",
+    numnomenclatura1: "",
+    numnomenclatura2: "",
+    num3: "",
     politicaDatos: "S",
     // Facturación Electrónica DIAN
     emailfact: "",
@@ -203,6 +217,7 @@ $(document).ready(function () {
     cargarTiendas();
     cargarTiposPedidoParametricos();
     cargarMunicipiosParametricos();
+    cargarNomenclaturasDireccion();
     cargarMenuPOS();
     consultarTiempoTienda();
     cargarCatalogoMarcaciones();
@@ -289,6 +304,22 @@ $(document).ready(function () {
         removerMarcacionPlataforma();
     });
 
+    // Eventos de Dirección Estructurada (Tipo de vía / Nomenclatura vs Dirección Libre)
+    $("#chkModoDirNomenclatura").on("change", function () {
+        aplicarModoNomenclaturaUI();
+        if ($(this).is(":checked")) {
+            construirDireccionDesdeNomenclatura();
+        }
+        sincronizarDatosCliente();
+    });
+
+    $("#cliNomenclatura, #cliNumNomen1, #cliNumNomen2, #cliNumNomen3").on("input change", function () {
+        if ($("#chkModoDirNomenclatura").is(":checked")) {
+            construirDireccionDesdeNomenclatura();
+        }
+        sincronizarDatosCliente();
+    });
+
     // Sincronizar inputs del cliente con el estado y la comanda
     $("#cliNombres, #cliApellidos, #cliDireccion, #cliZona, #cliMunicipio, #cliObservacion, #cliEmail, #cliTipoPersona, #cliIdentificacion, #cliEmailFacturacion").on("input change", function () {
         sincronizarDatosCliente();
@@ -310,8 +341,18 @@ $(document).ready(function () {
         }
     });
 
+    $("#mapaSelectTiendaManual").on("change", function () {
+        actualizarHabilitadoBotonConfirmarMapa();
+    });
+
     $("#btnConfirmarUbicacionMapa").on("click", function () {
         confirmarUbicacionDesdeMapa();
+    });
+
+    $("#modalProductoConfig").on("hidden.bs.modal", function () {
+        indiceLineaEnEdicion = -1;
+        opcionesModalPendiente = null;
+        productoEnEdicion = null;
     });
 
     // Eventos de Contexto
@@ -674,9 +715,13 @@ function ejecutarBusquedaCliente() {
                 clienteActual.latitud = 0.0;
                 clienteActual.longitud = 0.0;
                 clienteActual.nombreTienda = "";
+                clienteActual.fueraDeZonaPermitida = false;
                 clienteUbicado = (obtenerTipoPedidoActual() !== 1);
                 $("#cliNombres").val("").focus();
                 $("#cliApellidos").val("");
+                limpiarCamposNomenclaturaUI();
+                $("#chkModoDirNomenclatura").prop("checked", true);
+                aplicarModoNomenclaturaUI();
                 $("#cliDireccion").val("");
                 actualizarEstadoUbicacionUI();
                 actualizarResumenClienteComanda();
@@ -739,12 +784,14 @@ function seleccionarClienteDeTabla(cli) {
 
     $("#cliNombres").val(clienteActual.nombres);
     $("#cliApellidos").val(clienteActual.apellidos);
+    cargarDatosNomenclaturaCliente(cli);
     $("#cliDireccion").val(clienteActual.direccion);
     $("#cliZona").val(clienteActual.zona);
     asignarMunicipioSelect("#cliMunicipio", clienteActual.municipio);
     $("#cliEmail").val(clienteActual.email);
     $("#cliObservacion").val(clienteActual.observacion);
     $("#telcelular").val(clienteActual.telefono);
+    clienteActual.fueraDeZonaPermitida = false;
 
     // Consultar alertas de seguridad, pedidos duplicados hoy y estado en el plan de fidelización
     consultarAlertaCliente(clienteActual.telefono);
@@ -834,6 +881,7 @@ function establecerClienteGenerico() {
     $("#telcelular").val("3000000000");
     $("#cliNombres").val("Cliente Mostrador");
     $("#cliApellidos").val("");
+    limpiarCamposNomenclaturaUI();
     $("#cliDireccion").val("Mostrador Directo");
     $("#cliZona").val("Mostrador");
     $("#cliMunicipio").val("Medellin");
@@ -878,6 +926,11 @@ function actualizarEstadoUbicacionUI() {
             var tDespacho = $("#tiendaSelect option:selected").text().replace(/\[.*?\]/g, "").trim();
             $("#badgeEstadoUbicacion").removeClass("badge-ubicacion-pendiente badge-ubicacion-ok").addClass("badge-warning text-dark font-weight-bold").html(
                 "<i class='fas fa-exclamation-triangle mr-1 text-danger'></i><span>Ubicado en Mapa: <b>" + tiendaCoberturaCliente.nombre + "</b> ⚠️ (Redireccionado a: <b>" + tDespacho + "</b>)</span>"
+            );
+        } else if (clienteActual.fueraDeZonaPermitida) {
+            var tDespachoFuera = idTiendaSeleccionada() ? $("#tiendaSelect option:selected").text().replace(/\[.*?\]/g, "").trim() : tNom;
+            $("#badgeEstadoUbicacion").removeClass("badge-ubicacion-pendiente badge-ubicacion-ok").addClass("badge-warning text-dark font-weight-bold").html(
+                "<i class='fas fa-map-pin mr-1 text-danger'></i><span>Fuera de Polígono (Área Permitida) · Tienda: <b>" + tDespachoFuera + "</b>" + coordsTxt + "</span>"
             );
         } else {
             var tOficial = (tiendaCoberturaCliente && tiendaCoberturaCliente.nombre) ? tiendaCoberturaCliente.nombre : tNom;
@@ -959,7 +1012,385 @@ function asignarMunicipioSelect(selector, mun) {
     }
 }
 
+/* =========================================================================
+   NOMENCLATURAS DE DIRECCIÓN (CALLE, CARRERA, AVENIDA, DIAGONAL...)
+   ========================================================================= */
+function cargarNomenclaturasDireccion() {
+    $.getJSON("GetNomenclaturasDireccion", function (data) {
+        if (!Array.isArray(data)) return;
+        listaNomenclaturasDir = data;
+        var $sel = $("#cliNomenclatura");
+        if (!$sel.length) return;
+        var valActual = $sel.val() || "";
+        $sel.empty().append($("<option></option>").val("").attr("data-id", "0").text("-- Vía --"));
+        $.each(data, function (i, n) {
+            if (!n || !n.nomenclatura) return;
+            $sel.append(
+                $("<option></option>")
+                    .val(n.nomenclatura)
+                    .attr("data-id", n.idnomenclatura || 0)
+                    .text(n.nomenclatura)
+            );
+        });
+        if (valActual) {
+            seleccionarNomenclaturaPorValor(valActual);
+        } else if (clienteActual && (clienteActual.nomenclatura || clienteActual.idnomenclatura)) {
+            cargarDatosNomenclaturaCliente(clienteActual);
+        }
+        aplicarModoNomenclaturaUI();
+    });
+}
+
+function seleccionarNomenclaturaPorValor(nombreNom, idNom) {
+    var $sel = $("#cliNomenclatura");
+    if (!$sel.length) return false;
+    var targetNom = (nombreNom || "").trim().toUpperCase();
+    var targetId = parseInt(idNom) || 0;
+    var matchedVal = "";
+    $sel.find("option").each(function () {
+        var optVal = ($(this).val() || "").trim();
+        var optId = parseInt($(this).attr("data-id")) || 0;
+        if (targetId > 0 && optId === targetId) {
+            matchedVal = optVal;
+            return false;
+        }
+        if (targetNom && optVal.toUpperCase() === targetNom) {
+            matchedVal = optVal;
+            return false;
+        }
+    });
+    $sel.val(matchedVal);
+    return matchedVal !== "";
+}
+
+function aplicarModoNomenclaturaUI() {
+    var activo = $("#chkModoDirNomenclatura").is(":checked");
+    if (activo) {
+        $("#boxDirNomenclatura").show();
+        $("#cliDireccion").prop("readonly", true).addClass("bg-light");
+    } else {
+        $("#boxDirNomenclatura").hide();
+        $("#cliDireccion").prop("readonly", false).removeClass("bg-light");
+    }
+}
+
+function limpiarCamposNomenclaturaUI() {
+    $("#cliNomenclatura").val("");
+    $("#cliNumNomen1, #cliNumNomen2, #cliNumNomen3").val("");
+    clienteActual.idnomenclatura = 0;
+    clienteActual.nomenclatura = "";
+    clienteActual.numnomenclatura1 = "";
+    clienteActual.numnomenclatura2 = "";
+    clienteActual.num3 = "";
+}
+
+function construirDireccionDesdeNomenclatura() {
+    var via = ($("#cliNomenclatura").val() || "").trim();
+    var n1 = ($("#cliNumNomen1").val() || "").trim();
+    var n2 = ($("#cliNumNomen2").val() || "").trim();
+    var n3 = ($("#cliNumNomen3").val() || "").trim();
+
+    if (!via && !n1 && !n2 && !n3) {
+        return;
+    }
+
+    var texto = via;
+    if (n1) texto += (texto ? " " : "") + n1;
+    if (n2) texto += " # " + n2;
+    if (n3) texto += " - " + n3;
+    $("#cliDireccion").val(texto.trim());
+}
+
+function cargarDatosNomenclaturaCliente(cli) {
+    var nom = (cli && cli.nomenclatura) ? String(cli.nomenclatura).trim() : "";
+    var idNom = (cli && cli.idnomenclatura) ? (parseInt(cli.idnomenclatura) || 0) : 0;
+    var n1 = (cli && cli.numnomenclatura1) ? String(cli.numnomenclatura1).trim() : "";
+    var n2 = (cli && cli.numnomenclatura2) ? String(cli.numnomenclatura2).trim() : "";
+    var n3 = (cli && cli.num3) ? String(cli.num3).trim() : "";
+
+    clienteActual.idnomenclatura = idNom;
+    clienteActual.nomenclatura = nom;
+    clienteActual.numnomenclatura1 = n1;
+    clienteActual.numnomenclatura2 = n2;
+    clienteActual.num3 = n3;
+
+    if (nom && n1) {
+        $("#chkModoDirNomenclatura").prop("checked", true);
+        seleccionarNomenclaturaPorValor(nom, idNom);
+        $("#cliNumNomen1").val(n1);
+        $("#cliNumNomen2").val(n2);
+        $("#cliNumNomen3").val(n3);
+        construirDireccionDesdeNomenclatura();
+    } else {
+        $("#cliNomenclatura").val("");
+        $("#cliNumNomen1").val("");
+        $("#cliNumNomen2").val("");
+        $("#cliNumNomen3").val("");
+        var dirTxt = (cli && cli.direccion) ? String(cli.direccion).trim() : "";
+        $("#chkModoDirNomenclatura").prop("checked", dirTxt === "");
+    }
+    aplicarModoNomenclaturaUI();
+}
+
+/* =========================================================================
+   ZONAS DE COBERTURA EN MAPA (COLORES OFICIALES + LÍMITES + ÁREA PERMITIDA)
+   ========================================================================= */
+function coordenadasEnAreaDeServicioMapa(lat, lng) {
+    var la = Number(lat);
+    var ln = Number(lng);
+    if (!isFinite(la) || !isFinite(ln)) return false;
+    return la >= 5.9 && la <= 6.6 && ln >= -75.9 && ln <= -75.2;
+}
+
+function obtenerColorZonaMapa(nombre) {
+    if (!nombre) return [65, 105, 225, 0.35];
+    var n = String(nombre).toLowerCase().trim();
+    if (n.indexOf("zonaroja") !== -1) return [220, 53, 69, 0.12];
+    if (n.indexOf("bello") !== -1 || n.indexOf("cabaña") !== -1 || n.indexOf("cabana") !== -1) return [249, 168, 37, 0.35];
+    if (n.indexOf("niquia") !== -1 || n.indexOf("niquía") !== -1) return [2, 136, 209, 0.35];
+    if (n.indexOf("calasanz") !== -1) return [0, 96, 100, 0.35];
+    if (n.indexOf("mota") !== -1) return [2, 136, 209, 0.35];
+    if (n.indexOf("america") !== -1 || n.indexOf("américa") !== -1) return [230, 81, 0, 0.35];
+    if (n.indexOf("envigado") !== -1) return [129, 119, 23, 0.35];
+    if (n.indexOf("pilarica") !== -1) return [156, 39, 176, 0.35];
+    if (n.indexOf("san antonio") !== -1 || n.indexOf("san_antonio") !== -1) return [26, 35, 126, 0.35];
+    if (n.indexOf("itagui") !== -1 || n.indexOf("itaguí") !== -1) return [255, 82, 82, 0.35];
+    if (n.indexOf("piloto") !== -1) return [57, 73, 171, 0.35];
+    if (n.indexOf("manrique") !== -1) return [165, 39, 20, 0.35];
+    if (n.indexOf("poblado") !== -1) return [159, 5, 63, 0.35];
+    return [65, 105, 225, 0.35];
+}
+
+function rgbArrayAHex(col) {
+    var r = Math.max(0, Math.min(255, parseInt(col[0], 10) || 0));
+    var g = Math.max(0, Math.min(255, parseInt(col[1], 10) || 0));
+    var b = Math.max(0, Math.min(255, parseInt(col[2], 10) || 0));
+    return "#" + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
+}
+
+function pintarPoligonosZonasEnMapa() {
+    if (!leafletMap || !zonasLayerGroup) return;
+    zonasLayerGroup.clearLayers();
+
+    function renderizarLeyendaZonas(zonasMap) {
+        var $ley = $("#mapaLeyendaZonas");
+        if (!$ley.length) return;
+        $ley.empty();
+        var keys = Object.keys(zonasMap);
+        if (keys.length === 0) {
+            $ley.hide();
+            return;
+        }
+        keys.sort();
+        $.each(keys, function (_, nom) {
+            var hex = zonasMap[nom];
+            $ley.append(
+                "<span class='leyenda-zona-item'><span class='leyenda-zona-color' style='background:" + hex + ";'></span>" + nom + "</span>"
+            );
+        });
+        $ley.show();
+    }
+
+    function aplicarDatosLocalesPoligonos(arr) {
+        if (!Array.isArray(arr) || !zonasLayerGroup) return;
+        var zonasLey = {};
+        $.each(arr, function (_, z) {
+            if (!z || !Array.isArray(z.coordinates) || z.coordinates.length < 3) return;
+            var idZ = String(z.id || "Zona");
+            var nombreBonito = idZ.replace(/_id$/i, "").replace(/_/g, " ").replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+            var esZonaRoja = (idZ.toLowerCase().indexOf("zonaroja") !== -1);
+            var col = (Array.isArray(z.color) && !esZonaRoja && z.color[3] > 0) ? z.color : obtenerColorZonaMapa(idZ);
+            var hex = esZonaRoja ? "#dc3545" : rgbArrayAHex(col);
+            var latLngs = $.map(z.coordinates, function (pt) {
+                if (!Array.isArray(pt) || pt.length < 2) return null;
+                return [[pt[1], pt[0]]];
+            });
+            if (latLngs.length >= 3) {
+                var poly = L.polygon(latLngs, {
+                    color: hex,
+                    weight: esZonaRoja ? 2 : 1.8,
+                    opacity: 0.92,
+                    dashArray: esZonaRoja ? "5, 5" : null,
+                    fillColor: hex,
+                    fillOpacity: esZonaRoja ? 0.08 : (col[3] !== undefined ? col[3] : 0.35),
+                    interactive: false
+                });
+                poly.addTo(zonasLayerGroup);
+                if (!esZonaRoja) {
+                    zonasLey[nombreBonito] = hex;
+                }
+            }
+        });
+        renderizarLeyendaZonas(zonasLey);
+    }
+
+    function aplicarGeoJsonPoligonos(geojson) {
+        if (!geojson || !Array.isArray(geojson.features) || !zonasLayerGroup) return;
+        var zonasLey = {};
+        L.geoJSON(geojson, {
+            interactive: false,
+            style: function (feature) {
+                var nombre = (feature && feature.properties && feature.properties.nombre) ? feature.properties.nombre : "";
+                var col = obtenerColorZonaMapa(nombre);
+                var hex = rgbArrayAHex(col);
+                if (nombre) zonasLey[nombre] = hex;
+                return {
+                    color: hex,
+                    weight: 1.8,
+                    opacity: 0.95,
+                    fillColor: hex,
+                    fillOpacity: (col[3] !== undefined ? col[3] : 0.35)
+                };
+            }
+        }).addTo(zonasLayerGroup);
+        renderizarLeyendaZonas(zonasLey);
+    }
+
+    if (cachePoligonosZonas) {
+        if (cachePoligonosZonas.tipo === "geojson") aplicarGeoJsonPoligonos(cachePoligonosZonas.data);
+        else aplicarDatosLocalesPoligonos(cachePoligonosZonas.data);
+        return;
+    }
+
+    var arcgisGeoUrl = "https://services1.arcgis.com/PezsEKOq8AU6Mcbj/arcgis/rest/services/zonas/FeatureServer/0/query?where=1%3D1&outFields=nombre&returnGeometry=true&outSR=4326&f=geojson";
+    $.ajax({
+        url: arcgisGeoUrl,
+        dataType: "json",
+        timeout: 4500,
+        success: function (geojson) {
+            if (geojson && Array.isArray(geojson.features) && geojson.features.length > 0) {
+                cachePoligonosZonas = { tipo: "geojson", data: geojson };
+                aplicarGeoJsonPoligonos(geojson);
+            } else {
+                cargarPoligonosFallbackLocal();
+            }
+        },
+        error: function () {
+            cargarPoligonosFallbackLocal();
+        }
+    });
+
+    function cargarPoligonosFallbackLocal() {
+        $.getJSON("poligonos2.json", function (arr) {
+            if (Array.isArray(arr) && arr.length > 0) {
+                cachePoligonosZonas = { tipo: "local", data: arr };
+                aplicarDatosLocalesPoligonos(arr);
+            }
+        });
+    }
+}
+
+function pintarTiendasEnMapa() {
+    if (!leafletMap || !tiendasLayerGroup) return;
+
+    function dibujar(lista) {
+        tiendasLayerGroup.clearLayers();
+        $.each(lista, function (_, t) {
+            if (!t || !t.coordinates || typeof t.coordinates.lat !== "number" || typeof t.coordinates.lng !== "number") return;
+            var nom = t.title || t.zona || "Tienda";
+            var col = obtenerColorZonaMapa(nom);
+            var hex = rgbArrayAHex(col);
+            var iconHtml = "<div style='width:22px;height:22px;border-radius:50%;background:" + hex + ";border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;color:#fff;font-size:10px;font-weight:bold;'><i class=\"fas fa-store\"></i></div>";
+            var markerIcon = L.divIcon({
+                className: "pa-store-pin",
+                html: iconHtml,
+                iconSize: [22, 22],
+                iconAnchor: [11, 11]
+            });
+            L.marker([t.coordinates.lat, t.coordinates.lng], {
+                icon: markerIcon,
+                interactive: true,
+                keyboard: false
+            }).bindTooltip("Tienda: " + nom, { direction: "top", offset: [0, -8] }).addTo(tiendasLayerGroup);
+        });
+    }
+
+    if (tiendasMapaPuntos && tiendasMapaPuntos.length > 0) {
+        dibujar(tiendasMapaPuntos);
+        return;
+    }
+    $.getJSON("tiendas.json", function (lista) {
+        if (Array.isArray(lista)) {
+            tiendasMapaPuntos = lista;
+            dibujar(lista);
+        }
+    });
+}
+
+function buscarTiendaMasCercanaMapa(lat, lng) {
+    if (!tiendasMapaPuntos || tiendasMapaPuntos.length === 0) return null;
+    var mejor = null;
+    var menorDist = Infinity;
+    $.each(tiendasMapaPuntos, function (_, t) {
+        if (!t || !t.coordinates) return;
+        var dLat = (lat - t.coordinates.lat) * 111.0;
+        var dLng = (lng - t.coordinates.lng) * 111.0 * Math.cos(lat * Math.PI / 180.0);
+        var distKm = Math.sqrt(dLat * dLat + dLng * dLng);
+        if (distKm < menorDist) {
+            menorDist = distKm;
+            mejor = { nombre: t.title || t.zona || "", distanciaKm: distKm };
+        }
+    });
+    return mejor;
+}
+
+function poblarSelectTiendaManualMapa(nombreSugerido) {
+    var $selMapa = $("#mapaSelectTiendaManual");
+    if (!$selMapa.length) return;
+    var valPrev = $selMapa.val();
+    $selMapa.empty();
+    $("#tiendaSelect option").each(function () {
+        $selMapa.append($("<option></option>").val($(this).val()).text($(this).text()));
+    });
+
+    if (nombreSugerido) {
+        var nomBusq = nombreSugerido.trim().toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+        var idEncontrado = "";
+        $selMapa.find("option").each(function () {
+            var optVal = $(this).val();
+            if (!optVal) return;
+            var optTxt = $(this).text().replace(/\[.*?\]/g, "").trim().toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+            if (optTxt === nomBusq || optTxt.indexOf(nomBusq) !== -1 || nomBusq.indexOf(optTxt) !== -1) {
+                idEncontrado = optVal;
+                return false;
+            }
+        });
+        if (idEncontrado) {
+            $selMapa.val(idEncontrado);
+            return;
+        }
+    }
+
+    var idMain = $("#tiendaSelect").val();
+    if (idMain) {
+        $selMapa.val(idMain);
+    } else if (valPrev) {
+        $selMapa.val(valPrev);
+    }
+}
+
+function actualizarHabilitadoBotonConfirmarMapa() {
+    if (!coberturaTemporal || !coberturaTemporal.latitud || Math.abs(coberturaTemporal.latitud) < 0.001) {
+        $("#btnConfirmarUbicacionMapa").prop("disabled", true);
+        return;
+    }
+    var idTiendaCob = coberturaTemporal.idtienda || coberturaTemporal.idTienda || 0;
+    if (idTiendaCob > 0) {
+        $("#btnConfirmarUbicacionMapa").prop("disabled", false);
+        return;
+    }
+    if (coordenadasEnAreaDeServicioMapa(coberturaTemporal.latitud, coberturaTemporal.longitud)) {
+        var idSelManual = parseInt($("#mapaSelectTiendaManual").val()) || 0;
+        $("#btnConfirmarUbicacionMapa").prop("disabled", idSelManual <= 0);
+    } else {
+        $("#btnConfirmarUbicacionMapa").prop("disabled", true);
+    }
+}
+
 function abrirModalMapa() {
+    if ($("#chkModoDirNomenclatura").is(":checked")) {
+        construirDireccionDesdeNomenclatura();
+    }
     var dir = $("#cliDireccion").val().trim();
     var mun = $("#cliMunicipio").val();
     var barrio = $("#cliZona").val().trim();
@@ -988,7 +1419,7 @@ function colocarMarcadorMapa(lat, lng) {
     if (leafletMarker) {
         leafletMarker.setLatLng([lat, lng]);
     } else {
-        leafletMarker = L.marker([lat, lng], { draggable: true }).addTo(leafletMap);
+        leafletMarker = L.marker([lat, lng], { draggable: true, zIndexOffset: 1000 }).addTo(leafletMap);
         leafletMarker.on("dragend", function () {
             var newPos = leafletMarker.getLatLng();
             $("#txtCoordsEnVivo").text("Ajustado a Lat: " + newPos.lat.toFixed(6) + ", Lng: " + newPos.lng.toFixed(6));
@@ -997,6 +1428,9 @@ function colocarMarcadorMapa(lat, lng) {
             var barActual = $("#mapaBusqBarrio").val().trim();
             ejecutarGeocodificacionMapa(dirActual, munActual, barActual, newPos.lat, newPos.lng);
         });
+    }
+    if (leafletMarker.setZIndexOffset) {
+        leafletMarker.setZIndexOffset(1000);
     }
 }
 
@@ -1011,13 +1445,31 @@ function inicializarMapaLeaflet() {
     var centerLat = (clienteActual.latitud && Math.abs(clienteActual.latitud) > 0.001) ? clienteActual.latitud : 6.25184;
     var centerLng = (clienteActual.longitud && Math.abs(clienteActual.longitud) > 0.001) ? clienteActual.longitud : -75.56359;
 
-    leafletMap = L.map('mapaLeaflet').setView([centerLat, centerLng], 13);
-
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    var capaCalles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
         attribution: '&copy; OpenStreetMap'
-    }).addTo(leafletMap);
+    });
+    var capaSatelite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 19,
+        attribution: 'Tiles &copy; Esri'
+    });
 
+    leafletMap = L.map('mapaLeaflet', {
+        center: [centerLat, centerLng],
+        zoom: 13,
+        layers: [capaCalles]
+    });
+
+    L.control.layers({
+        "Mapa Calles": capaCalles,
+        "Vista Satélite": capaSatelite
+    }, null, { position: "topright" }).addTo(leafletMap);
+
+    zonasLayerGroup = L.layerGroup().addTo(leafletMap);
+    tiendasLayerGroup = L.layerGroup().addTo(leafletMap);
+
+    pintarPoligonosZonasEnMapa();
+    pintarTiendasEnMapa();
     colocarMarcadorMapa(centerLat, centerLng);
 
     // Permitir clic en el mapa para mover el pin directamente a la posición deseada
@@ -1040,27 +1492,29 @@ function inicializarMapaLeaflet() {
 }
 
 function ejecutarGeocodificacionMapa(dir, mun, barrio, lat, lng) {
-    dir = dir || $("#mapaBusqDireccion").val().trim();
+    dir = (dir !== undefined ? dir : $("#mapaBusqDireccion").val()).trim();
     mun = mun || $("#mapaBusqMunicipio").val() || "Medellin";
-    barrio = barrio || $("#mapaBusqBarrio").val().trim();
+    barrio = (barrio !== undefined ? barrio : $("#mapaBusqBarrio").val()).trim();
 
-    if (!dir || dir.length < 3) {
-        alert("Por favor ingrese una dirección para ubicar en el mapa.");
+    var tieneCoordsManuales = (lat && lng && Math.abs(lat) > 0.001 && Math.abs(lng) > 0.001);
+    if (!tieneCoordsManuales && (!dir || dir.length < 3)) {
+        alert("Por favor ingrese una dirección para ubicar en el mapa, o haga clic directo sobre el mapa para posicionar el marcador.");
         $("#mapaBusqDireccion").focus();
         return;
     }
 
     $("#mapaLoaderOverlay").css("display", "flex");
     $("#btnConfirmarUbicacionMapa").prop("disabled", true);
+    $("#boxTiendaManualFueraZona").hide();
 
     var reqPayload = {
-        direccion: dir,
+        direccion: dir || "Ubicación manual en mapa",
         municipio: mun,
         barrio: barrio,
         idcliente: clienteActual.idcliente || 0,
         canal: "POS"
     };
-    if (lat && lng) {
+    if (tieneCoordsManuales) {
         reqPayload.latitud = lat;
         reqPayload.longitud = lng;
     }
@@ -1079,11 +1533,12 @@ function ejecutarGeocodificacionMapa(dir, mun, barrio, lat, lng) {
                 var fallbackLng = (clienteActual.longitud && Math.abs(clienteActual.longitud) > 0.001) ? clienteActual.longitud : -75.56359;
                 colocarMarcadorMapa(fallbackLat, fallbackLng);
                 $("#panelResultadoCobertura").removeClass("alert-success alert-info").addClass("alert-warning").show();
-                $("#txtResTiendaCobertura").html("<i class='fas fa-exclamation-triangle text-danger mr-1'></i>Dirección Fuera de Cobertura o No Encontrada");
-                $("#badgeEstadoTienda").text("SIN COBERTURA").removeClass("badge-success").addClass("badge-danger");
+                $("#txtResTiendaCobertura").html("<i class='fas fa-exclamation-triangle text-danger mr-1'></i>Dirección No Encontrada Automáticamente");
+                $("#badgeEstadoTienda").text("UBICAR EN MAPA").removeClass("badge-success badge-danger").addClass("badge-warning text-dark");
                 $("#txtResCoordenadas").text("Lat: 0.000000, Lng: 0.000000");
-                $("#txtResDireccionEstandarizada").text("Verifique la nomenclatura o arrastre el marcador en el mapa.");
+                $("#txtResDireccionEstandarizada").text("Haga clic directo en el mapa o arrastre el pin rojo hasta la ubicación del cliente para continuar.");
                 $("#txtResMensajeServidor").text(resp ? (resp.resultado || "") : "");
+                coberturaTemporal = null;
                 return;
             }
 
@@ -1094,7 +1549,7 @@ function ejecutarGeocodificacionMapa(dir, mun, barrio, lat, lng) {
             inicializarMapaLeaflet();
             colocarMarcadorMapa(cLat, cLng);
 
-            if (lat && lng) {
+            if (tieneCoordsManuales) {
                 leafletMap.panTo([cLat, cLng]);
             } else {
                 leafletMap.setView([cLat, cLng], 16);
@@ -1105,25 +1560,46 @@ function ejecutarGeocodificacionMapa(dir, mun, barrio, lat, lng) {
 
             var idTiendaResp = resp.idtienda || resp.idTienda || 0;
             var tieneCoberturaTienda = idTiendaResp > 0;
+            var enAreaPermitida = coordenadasEnAreaDeServicioMapa(cLat, cLng);
+
             if (tieneCoberturaTienda) {
                 $("#panelResultadoCobertura").removeClass("alert-warning alert-info").addClass("alert-success").show();
                 var tiendaNom = resp.infoAdicional || "Tienda Asignada";
                 $("#txtResTiendaCobertura").html("<i class='fas fa-store mr-1 text-success'></i>Tienda Asignada: <b>" + tiendaNom + "</b>");
                 var estadoT = resp.estadoTienda || "DISPONIBLE";
-                $("#badgeEstadoTienda").text(estadoT).removeClass("badge-danger").addClass("badge-success");
+                $("#badgeEstadoTienda").text(estadoT).removeClass("badge-danger badge-warning text-dark").addClass("badge-success");
                 $("#txtResCoordenadas").text("Lat: " + cLat.toFixed(6) + ", Lng: " + cLng.toFixed(6));
                 $("#txtResDireccionEstandarizada").text("Dirección estandarizada: " + (resp.direccionCorregida || resp.direccion || dir));
                 $("#txtResMensajeServidor").text(resp.resultado || "");
-
+                $("#boxTiendaManualFueraZona").hide();
                 $("#btnConfirmarUbicacionMapa").prop("disabled", false);
+            } else if (enAreaPermitida) {
+                $("#panelResultadoCobertura").removeClass("alert-success alert-info").addClass("alert-warning").show();
+                $("#txtResTiendaCobertura").html("<i class='fas fa-exclamation-triangle text-warning mr-1'></i>Punto Fuera de Polígono (Dentro del Área Metropolitana Permitida)");
+                $("#badgeEstadoTienda").text("FUERA DE ZONA · PERMITIDO").removeClass("badge-success badge-danger").addClass("badge-warning text-dark");
+                $("#txtResCoordenadas").text("Lat: " + cLat.toFixed(6) + ", Lng: " + cLng.toFixed(6));
+                $("#txtResDireccionEstandarizada").text("Dirección ubicada: " + (resp.direccionCorregida || resp.direccion || dir || "Pin manual en mapa"));
+                $("#txtResMensajeServidor").text("El punto está fuera del límite exacto de los polígonos, pero puedes seleccionar la tienda más cercana para continuar con el pedido.");
+
+                var cercana = buscarTiendaMasCercanaMapa(cLat, cLng);
+                poblarSelectTiendaManualMapa(cercana ? cercana.nombre : "");
+                if (cercana) {
+                    $("#txtSugerenciaTiendaCercana").html(
+                        "<i class='fas fa-route text-primary mr-1'></i>Tienda más cercana de referencia: <b>" + cercana.nombre + "</b> (~" + cercana.distanciaKm.toFixed(1) + " km en línea recta). Puedes cambiarla si corresponde a otra sede."
+                    );
+                } else {
+                    $("#txtSugerenciaTiendaCercana").text("Seleccione la tienda que atenderá este pedido.");
+                }
+                $("#boxTiendaManualFueraZona").slideDown(150);
+                actualizarHabilitadoBotonConfirmarMapa();
             } else {
                 $("#panelResultadoCobertura").removeClass("alert-success alert-info").addClass("alert-warning").show();
-                $("#txtResTiendaCobertura").html("<i class='fas fa-exclamation-triangle text-danger mr-1'></i>Punto Fuera de Cobertura de Tiendas");
-                $("#badgeEstadoTienda").text("SIN COBERTURA").removeClass("badge-success").addClass("badge-danger");
+                $("#txtResTiendaCobertura").html("<i class='fas fa-exclamation-triangle text-danger mr-1'></i>Punto Fuera del Área Metropolitana Permitida");
+                $("#badgeEstadoTienda").text("FUERA DE ÁREA").removeClass("badge-success badge-warning text-dark").addClass("badge-danger");
                 $("#txtResCoordenadas").text("Lat: " + cLat.toFixed(6) + ", Lng: " + cLng.toFixed(6));
-                $("#txtResDireccionEstandarizada").text("El punto seleccionado no se encuentra dentro del área de cobertura.");
-                $("#txtResMensajeServidor").text(resp.resultado || "Sin cobertura de entrega");
-
+                $("#txtResDireccionEstandarizada").text("El punto seleccionado está fuera del área de servicio (Valle de Aburrá). Ajuste el pin en el mapa.");
+                $("#txtResMensajeServidor").text(resp.resultado || "Fuera del área de servicio");
+                $("#boxTiendaManualFueraZona").hide();
                 $("#btnConfirmarUbicacionMapa").prop("disabled", true);
             }
         },
@@ -1140,17 +1616,42 @@ function confirmarUbicacionDesdeMapa() {
         return;
     }
 
+    var idTiendaCob = coberturaTemporal.idtienda || coberturaTemporal.idTienda || 0;
+    var idTiendaManual = 0;
+    var nomTiendaManual = "";
+
+    if (!(idTiendaCob > 0)) {
+        if (!coordenadasEnAreaDeServicioMapa(coberturaTemporal.latitud, coberturaTemporal.longitud)) {
+            alert("El punto está fuera del área de servicio permitida. Mueva el marcador al área metropolitana.");
+            return;
+        }
+        idTiendaManual = parseInt($("#mapaSelectTiendaManual").val()) || 0;
+        if (idTiendaManual <= 0) {
+            alert("Seleccione la tienda que despachará este pedido fuera de polígono.");
+            $("#mapaSelectTiendaManual").focus();
+            return;
+        }
+        nomTiendaManual = $("#mapaSelectTiendaManual option:selected").text().replace(/\[.*?\]/g, "").trim();
+    }
+
+    var dirBusqVal = $("#mapaBusqDireccion").val().trim();
+    var dirFinal = (dirBusqVal && dirBusqVal !== "Ubicación manual en mapa")
+        ? dirBusqVal
+        : (coberturaTemporal.direccionCorregida || coberturaTemporal.direccion || $("#cliDireccion").val().trim());
+
     clienteUbicado = true;
     clienteActual.latitud = coberturaTemporal.latitud;
     clienteActual.longitud = coberturaTemporal.longitud;
-    clienteActual.direccion = coberturaTemporal.direccionCorregida || coberturaTemporal.direccion || $("#mapaBusqDireccion").val().trim();
+    if (dirFinal) {
+        clienteActual.direccion = dirFinal;
+        $("#cliDireccion").val(dirFinal);
+    }
     clienteActual.municipio = coberturaTemporal.municipioCorregido || $("#mapaBusqMunicipio").val();
     clienteActual.zona = coberturaTemporal.barrio || $("#mapaBusqBarrio").val().trim();
-    clienteActual.nombreTienda = coberturaTemporal.infoAdicional || "";
 
-    $("#cliDireccion").val(clienteActual.direccion);
     asignarMunicipioSelect("#cliMunicipio", clienteActual.municipio);
     $("#cliZona").val(clienteActual.zona);
+    sincronizarCamposNomenclaturaEnEstado();
 
     // Persistir la nueva dirección y coordenadas en la base de datos si el cliente ya existe
     if (clienteActual.idcliente && clienteActual.idcliente > 0) {
@@ -1164,7 +1665,11 @@ function confirmarUbicacionDesdeMapa() {
                 zona: clienteActual.zona || "",
                 latitud: clienteActual.latitud,
                 longitud: clienteActual.longitud,
-                observacion: $("#cliObservacion").val() || clienteActual.observacion || ""
+                observacion: $("#cliObservacion").val() || clienteActual.observacion || "",
+                idnomenclatura: clienteActual.idnomenclatura || 0,
+                numnomenclatura1: clienteActual.numnomenclatura1 || "",
+                numnomenclatura2: clienteActual.numnomenclatura2 || "",
+                num3: clienteActual.num3 || ""
             },
             success: function (res) {
                 console.log("[Mapa] Dirección y coordenadas persistidas en BD para cliente " + clienteActual.idcliente, res);
@@ -1175,10 +1680,18 @@ function confirmarUbicacionDesdeMapa() {
         });
     }
 
-    // Sincronización Automática de Tienda de Cobertura desde Mapa (Propuesta A)
-    var idTiendaCob = coberturaTemporal.idtienda || coberturaTemporal.idTienda || 0;
-    if (coberturaTemporal.infoAdicional || idTiendaCob > 0) {
+    if (idTiendaCob > 0) {
+        clienteActual.fueraDeZonaPermitida = false;
+        clienteActual.nombreTienda = coberturaTemporal.infoAdicional || "";
         sincronizarTiendaConCobertura(coberturaTemporal.infoAdicional, idTiendaCob);
+    } else {
+        clienteActual.fueraDeZonaPermitida = true;
+        clienteActual.nombreTienda = nomTiendaManual;
+        tiendaCoberturaCliente = null;
+        contingenciaTiendaForzada = false;
+        $("#tiendaSelect").val(idTiendaManual);
+        verificarTiendaPiloto();
+        consultarTiempoTienda(idTiendaManual);
     }
 
     actualizarResumenClienteComanda();
@@ -1191,6 +1704,23 @@ function confirmarUbicacionDesdeMapa() {
     }
 }
 
+function sincronizarCamposNomenclaturaEnEstado() {
+    if ($("#chkModoDirNomenclatura").is(":checked")) {
+        var $optVia = $("#cliNomenclatura option:selected");
+        clienteActual.idnomenclatura = parseInt($optVia.attr("data-id")) || 0;
+        clienteActual.nomenclatura = ($optVia.val() || "").trim();
+        clienteActual.numnomenclatura1 = ($("#cliNumNomen1").val() || "").trim();
+        clienteActual.numnomenclatura2 = ($("#cliNumNomen2").val() || "").trim();
+        clienteActual.num3 = ($("#cliNumNomen3").val() || "").trim();
+    } else {
+        clienteActual.idnomenclatura = 0;
+        clienteActual.nomenclatura = "";
+        clienteActual.numnomenclatura1 = "";
+        clienteActual.numnomenclatura2 = "";
+        clienteActual.num3 = "";
+    }
+}
+
 function sincronizarDatosCliente() {
     clienteActual.nombres = $("#cliNombres").val().trim() || "Cliente Mostrador";
     clienteActual.apellidos = $("#cliApellidos").val().trim();
@@ -1200,6 +1730,7 @@ function sincronizarDatosCliente() {
     clienteActual.municipio = $("#cliMunicipio").val();
     clienteActual.email = $("#cliEmail").val().trim();
     clienteActual.observacion = $("#cliObservacion").val().trim();
+    sincronizarCamposNomenclaturaEnEstado();
 
     // Facturación Electrónica DIAN
     if ($("#chkFacturaElectronica").is(":checked")) {
@@ -1372,6 +1903,9 @@ function cargarMenuPOS() {
                     var $precio = $("<div></div>").addClass("prod-precio").text(precioTexto);
 
                     $card.append($title).append($precio);
+                    if (!(item.precioPuntos && item.precioPuntos > 0) && item.precio2 > 0 && Math.abs(item.precio2 - item.precio) > 0.5) {
+                        $card.append("<div class='prod-precio-alterno'>Con pizza: $ " + formatearPesos(item.precio2) + "</div>");
+                    }
                     $grid.append($card);
                 });
             } else {
@@ -1404,7 +1938,7 @@ function obtenerIconoMenu(nombre) {
 /* =========================================================================
    CONFIGURADOR DE PRODUCTO (MODAL CON PREGUNTAS FORZADAS Y MITADES)
    ========================================================================= */
-function abrirModalProducto(idProducto, esEmpleadoHint, precioPuntosHint) {
+function abrirModalProducto(idProducto, esEmpleadoHint, precioPuntosHint, opcionesExtra) {
     if (!clienteUbicado) {
         alert("¡Atención! Es obligatorio ingresar los datos del cliente y ubicar su dirección en el mapa antes de tomar el pedido.");
         abrirModalMapa();
@@ -1432,7 +1966,11 @@ function abrirModalProducto(idProducto, esEmpleadoHint, precioPuntosHint) {
         }
     }
 
-    $.getJSON("api/motor/catalogo?accion=producto&id=" + idProducto + "&canal=CONTACT", function (prod) {
+    indiceLineaEnEdicion = -1;
+    opcionesModalPendiente = opcionesExtra || null;
+
+    function abrirConDetalle(prod) {
+        cacheProductosDetalle[prod.idproducto] = prod;
         if (prod && prod.servidorFechaHora) {
             sincronizarRelojServidor(prod.servidorFechaHora);
         }
@@ -1464,11 +2002,96 @@ function abrirModalProducto(idProducto, esEmpleadoHint, precioPuntosHint) {
         }
 
         productoEnEdicion = prod;
-        renderizarModalProducto(prod);
+        renderizarModalProducto(prod, null);
         $("#modalProductoConfig").modal("show");
+    }
+
+    $.getJSON("api/motor/catalogo?accion=producto&id=" + idProducto + "&canal=CONTACT", function (prod) {
+        abrirConDetalle(prod);
     }).fail(function (xhr) {
         alert("Error al cargar opciones del producto: " + (xhr.responseText || xhr.statusText));
     });
+}
+
+function esPreguntaDeGaseosa(preg) {
+    if (!preg) return false;
+    var txt = ((preg.titulo || "") + " " + (preg.descripcion || "")).toLowerCase();
+    if (txt.indexOf("gaseosa") !== -1 || txt.indexOf("bebida") !== -1 || txt.indexOf("liquido") !== -1) {
+        return true;
+    }
+    if (preg.opciones && preg.opciones.length > 0) {
+        for (var i = 0; i < preg.opciones.length; i++) {
+            var op = preg.opciones[i];
+            if (op.idproducto === 437 || (op.descripcion && op.descripcion.toLowerCase().indexOf("no desea gaseosa") !== -1)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+function productoTienePreguntaGaseosa(idProducto, hijasLinea) {
+    var cached = cacheProductosDetalle[idProducto];
+    if (cached && cached.preguntas) {
+        for (var i = 0; i < cached.preguntas.length; i++) {
+            if (esPreguntaDeGaseosa(cached.preguntas[i])) {
+                return true;
+            }
+        }
+    }
+    if (hijasLinea && hijasLinea.length > 0) {
+        for (var j = 0; j < hijasLinea.length; j++) {
+            var d = (hijasLinea[j].descripcion || "").toLowerCase();
+            if (hijasLinea[j].idproducto === 437 || d.indexOf("no desea gaseosa") !== -1 ||
+                d.indexOf("1.5 lts") !== -1 || d.indexOf("p400") !== -1 || d.indexOf("gaseosa") !== -1) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+function enfocarPreguntaGaseosaEnModal() {
+    setTimeout(function () {
+        var $gasSec = $("#modalProductoBody .pregunta-seccion[data-es-gaseosa='1']").first();
+        if ($gasSec.length > 0) {
+            $gasSec.addClass("pregunta-enfocada-gaseosa");
+            var $body = $("#modalProductoConfig .modal-body");
+            if ($body.length > 0) {
+                var topPos = $gasSec.position() ? ($body.scrollTop() + $gasSec.position().top - 10) : 0;
+                $body.animate({ scrollTop: Math.max(0, topPos) }, 250);
+            }
+        }
+    }, 280);
+}
+
+function abrirModalEdicionItemDraft(idx, opciones) {
+    if (idx < 0 || idx >= draftLineas.length) return;
+    var draftItem = draftLineas[idx];
+    var idProducto = draftItem.idproducto;
+    opcionesModalPendiente = opciones || null;
+
+    function iniciarEdicionConDetalle(prod) {
+        cacheProductosDetalle[prod.idproducto] = prod;
+        indiceLineaEnEdicion = idx;
+        productoEnEdicion = prod;
+        prod.precioPuntos = prod.precioPuntos || draftItem.precioPuntos || 0;
+        renderizarModalProducto(prod, draftItem);
+        $("#modalProductoConfig").modal("show");
+        if (opciones && opciones.enfocarGaseosa) {
+            enfocarPreguntaGaseosaEnModal();
+        }
+    }
+
+    if (cacheProductosDetalle[idProducto]) {
+        iniciarEdicionConDetalle(cacheProductosDetalle[idProducto]);
+    } else {
+        $.getJSON("api/motor/catalogo?accion=producto&id=" + idProducto + "&canal=CONTACT", function (prod) {
+            iniciarEdicionConDetalle(prod);
+        }).fail(function (xhr) {
+            alert("Error al cargar el producto para editar: " + (xhr.responseText || xhr.statusText));
+        });
+    }
 }
 
 /* =========================================================================
@@ -1834,15 +2457,25 @@ function actualizarModificadoresTienda(idSabor, mitadForzada) {
     });
 }
 
-function renderizarModalProducto(prod) {
+function renderizarModalProducto(prod, draftExistente) {
     modificadoresSeleccionadosModal = [];
     modTargetMitadActual = 0;
+    var esEdicionItem = Boolean(draftExistente);
     var $c = $("<div></div>");
 
+    var colPrecioInicial = (esEdicionItem && draftExistente.columnaPrecio)
+        ? draftExistente.columnaPrecio
+        : ((opcionesModalPendiente && opcionesModalPendiente.columnaPrecio) ? opcionesModalPendiente.columnaPrecio : "precio1");
+    var precioCabecera = (colPrecioInicial === "precio2" && prod.precio2 > 0) ? prod.precio2 : prod.precio1;
+
     var $cab = $("<div></div>").addClass("mb-2 d-flex justify-content-between align-items-center p-2 rounded bg-light border");
-    $cab.append("<div><h5 class='mb-0 font-weight-bold text-dark'>" + prod.descripcion + "</h5><small class='text-muted'>" + (prod.tipo === "P" ? "Pizza" : "Producto") + "</small></div>");
-    var precTxt = (prod.precioPuntos && prod.precioPuntos > 0) ? (Math.round(prod.precioPuntos) + " Pts") : ("$ " + formatearPesos(prod.precio1));
-    $cab.append("<div class='h4 text-danger font-weight-bold mb-0'>" + precTxt + "</div>");
+    $cab.append(
+        "<div><h5 class='mb-0 font-weight-bold text-dark'>" +
+        (esEdicionItem ? "<span class='badge badge-primary mr-2' style='font-size:0.72rem;'>EDITANDO</span>" : "") +
+        prod.descripcion + "</h5><small class='text-muted'>" + (prod.tipo === "P" ? "Pizza" : (prod.tipo === "G" ? "Bebida / Gaseosa" : "Producto")) + "</small></div>"
+    );
+    var precTxt = (prod.precioPuntos && prod.precioPuntos > 0) ? (Math.round(prod.precioPuntos) + " Pts") : ("$ " + formatearPesos(precioCabecera));
+    $cab.append("<div class='h4 text-danger font-weight-bold mb-0' id='lblPrecioCabeceraModal'>" + precTxt + "</div>");
     $c.append($cab);
 
     // Banner de Beneficio Precio Empleado si aplica
@@ -1882,6 +2515,9 @@ function renderizarModalProducto(prod) {
             }
 
             var $pBox = $("<div></div>").addClass("pregunta-seccion").attr("data-idpregunta", preg.idpregunta);
+            if (esPreguntaDeGaseosa(preg)) {
+                $pBox.attr("data-es-gaseosa", "1");
+            }
             var tituloPreg = preg.titulo || preg.descripcion || ("Pregunta " + (idx + 1));
             var descPreg = (preg.descripcion && preg.descripcion !== preg.titulo) ? " - " + preg.descripcion : "";
             var minMaxTxt = (preg.minimo > 0 || preg.maximo > 1) ? " (Min: " + preg.minimo + " / Max: " + preg.maximo + ")" : "";
@@ -1916,7 +2552,7 @@ function renderizarModalProducto(prod) {
                         renderizarArmaTuPizzaBox($armaBoxEntera, op.idproducto, 0);
                         actualizarModificadoresTienda(op.idproducto);
                     });
-                    if (preg.obligaEleccion === 1 && j === 0) {
+                    if (!esEdicionItem && preg.obligaEleccion === 1 && j === 0) {
                         $btn.addClass("selected");
                         renderizarArmaTuPizzaBox($armaBoxEntera, op.idproducto, 0);
                         actualizarModificadoresTienda(op.idproducto);
@@ -1994,7 +2630,7 @@ function renderizarModalProducto(prod) {
                         $(this).addClass("selected");
                         clonarM1aM2();
                     });
-                    if (preg.obligaEleccion === 1 && j === 0) {
+                    if (!esEdicionItem && preg.obligaEleccion === 1 && j === 0) {
                         $btn.addClass("selected");
                     }
                     $gridM1.append($btn);
@@ -2018,9 +2654,9 @@ function renderizarModalProducto(prod) {
                         renderizarArmaTuPizzaBox($armaBoxM2, op.idproducto, 2);
                         actualizarModificadoresTienda(op.idproducto, 2);
                     });
-                    if (preg.obligaEleccion === 1 && j === 1) {
+                    if (!esEdicionItem && preg.obligaEleccion === 1 && j === 1) {
                         $btn.addClass("selected");
-                    } else if (preg.obligaEleccion === 1 && preg.opciones.length === 1 && j === 0) {
+                    } else if (!esEdicionItem && preg.obligaEleccion === 1 && preg.opciones.length === 1 && j === 0) {
                         $btn.addClass("selected");
                     }
                     $gridM2.append($btn);
@@ -2142,6 +2778,8 @@ function renderizarModalProducto(prod) {
                         }
                     });
 
+                    $card.data("setPorcion", actualizarEstadoCard);
+
                     $card.on("click", function (e) {
                         if ($(e.target).closest(".adicion-portion-btns").length > 0) return;
                         if ($card.attr("data-porcion") === "entera") {
@@ -2193,13 +2831,13 @@ function renderizarModalProducto(prod) {
                         }
                     });
 
-                    // Preseleccionar opción SOLO si es una pregunta donde la elección es obligatoria (obligaEleccion === 1 o minimo > 0)
+                    // Preseleccionar opción SOLO si es producto nuevo y la elección es obligatoria (obligaEleccion === 1 o minimo > 0)
                     // y NUNCA preseleccionar opciones opcionales (minimo === 0) ni que cobren valor extra
                     var minReq = (preg.obligaEleccion === 1) ? Math.max(1, preg.minimo) : preg.minimo;
                     if (minReq === 0 && (prod.tipo === "G" || (prod.descripcion && prod.descripcion.toUpperCase().indexOf("GASEOSA") >= 0)) && preg.maximo === 1) {
                         minReq = 1;
                     }
-                    if (esRadio && minReq > 0 && j === 0 && op.precio === 0) {
+                    if (!esEdicionItem && esRadio && minReq > 0 && j === 0 && op.precio === 0) {
                         $btn.addClass("selected");
                     }
 
@@ -2259,6 +2897,34 @@ function renderizarModalProducto(prod) {
         + "</div>");
     $c.append($modSec);
 
+    // Selector de Tarifa de Bebida ($8.000 precio normal vs $6.000 con pizza) cuando aplica
+    var tieneTarifaAlterna = (!(prod.precioPuntos && prod.precioPuntos > 0) && prod.precio2 > 0 && Math.abs(prod.precio2 - prod.precio1) > 0.5 &&
+        (prod.tipo === "G" || (prod.descripcion && /gaseosa|coca|premio|quatro|sprite|1\.5|p400|agua/i.test(prod.descripcion))));
+    if (tieneTarifaAlterna) {
+        var $tarifaBox = $("<div id='boxTarifaBebida' class='mt-2 p-2 border border-info rounded bg-light' data-col-precio='" + colPrecioInicial + "'></div>");
+        $tarifaBox.append("<div class='small font-weight-bold text-dark mb-1'><i class='fas fa-wine-bottle text-info mr-1'></i>Precio / Tarifa de Gaseosa:</div>");
+        var $grpTarifa = $("<div class='btn-group btn-group-sm d-flex' role='group' style='gap:6px;'></div>");
+        var $btnP1 = $("<button type='button' class='btn flex-fill font-weight-bold btn-tarifa-bebida' data-col='precio1'></button>")
+            .html("<i class='fas fa-tag mr-1'></i>Precio Menú ($ " + formatearPesos(prod.precio1) + ")");
+        var $btnP2 = $("<button type='button' class='btn flex-fill font-weight-bold btn-tarifa-bebida' data-col='precio2'></button>")
+            .html("<i class='fas fa-pizza-slice mr-1'></i>Tarifa Con Pizza ($ " + formatearPesos(prod.precio2) + ")");
+
+        function actualizarVisualTarifa(col) {
+            $tarifaBox.attr("data-col-precio", col);
+            $btnP1.toggleClass("btn-primary active text-white", col === "precio1").toggleClass("btn-outline-primary", col !== "precio1");
+            $btnP2.toggleClass("btn-success active text-white", col === "precio2").toggleClass("btn-outline-success", col !== "precio2");
+            var valCab = (col === "precio2") ? prod.precio2 : prod.precio1;
+            $("#lblPrecioCabeceraModal").text("$ " + formatearPesos(valCab));
+        }
+
+        $btnP1.on("click", function () { actualizarVisualTarifa("precio1"); });
+        $btnP2.on("click", function () { actualizarVisualTarifa("precio2"); });
+        actualizarVisualTarifa(colPrecioInicial);
+        $grpTarifa.append($btnP1).append($btnP2);
+        $tarifaBox.append($grpTarifa);
+        $c.append($tarifaBox);
+    }
+
     // Selector de cantidad con entrada numérica manual habilitada (min 1, max 99)
     var $cantBox = $("<div></div>").addClass("mt-2 d-flex align-items-center justify-content-between p-2 bg-light rounded border");
     $cantBox.append("<span class='font-weight-bold'>Cantidad:</span>");
@@ -2271,6 +2937,22 @@ function renderizarModalProducto(prod) {
     $c.append($cantBox);
 
     $("#modalProductoBody").html($c);
+
+    // Ajustar texto del botón principal según si es creación o edición
+    if (esEdicionItem) {
+        $("#btnAgregarProductoModal")
+            .removeClass("btn-danger").addClass("btn-primary")
+            .html("<i class='fas fa-save mr-1'></i> Guardar Cambios");
+    } else {
+        $("#btnAgregarProductoModal")
+            .removeClass("btn-primary").addClass("btn-danger")
+            .html("<i class='fas fa-check mr-1'></i> Agregar a Comanda");
+    }
+
+    // Si estamos editando un ítem ya presente en la comanda, restaurar todas sus elecciones previas
+    if (esEdicionItem) {
+        restaurarEstadoDraftEnModal(prod, draftExistente);
+    }
 
     // Eventos de botones y paneles de modificadores CON y SIN estilo tienda
     $("#btnModTargetToda").on("click", function () {
@@ -2320,6 +3002,121 @@ function renderizarModalProducto(prod) {
     if (prod.empleado === "S") {
         $("#btnMenosModal, #btnMasModal").prop("disabled", true);
         $("#cantModal").val(1).prop("disabled", true);
+    }
+}
+
+function restaurarEstadoDraftEnModal(prod, draft) {
+    if (!prod || !draft) return;
+
+    $("#cantModal").val(draft.cantidad || 1);
+
+    var selecciones = draft.selecciones || [];
+    var mods = draft.modificadores || [];
+
+    // 1. Restaurar respuestas de preguntas forzadas
+    if (prod.preguntas && prod.preguntas.length > 0) {
+        $.each(prod.preguntas, function (_, preg) {
+            var $pBox = $("#modalProductoBody .pregunta-seccion[data-idpregunta='" + preg.idpregunta + "']");
+            if (!$pBox.length) return;
+
+            // Emparejar selecciones de esta pregunta (por idpregunta o por pertenencia de opción si idpregunta == 0)
+            var selsPreg = $.grep(selecciones, function (s) {
+                if (s.idpregunta && s.idpregunta === preg.idpregunta) return true;
+                if (!s.idpregunta && preg.opciones) {
+                    return preg.opciones.some(function (op) { return op.idproducto === s.idproductoOpcion; });
+                }
+                return false;
+            });
+
+            var permiteDividir = (preg.permiteDividir >= 2 && preg.maximo === 1);
+            if (permiteDividir) {
+                var esMitad = selsPreg.some(function (s) { return s.mitad === 1 || s.mitad === 2; });
+                var $boxEntera = $pBox.find("#box-entera-" + preg.idpregunta);
+                var $boxMitades = $pBox.find("#box-mitades-" + preg.idpregunta);
+
+                if (esMitad) {
+                    $pBox.attr("data-modo-activo", "mitad");
+                    $pBox.find(".selector-modo-mitad label").removeClass("active").find("input").prop("checked", false);
+                    $pBox.find(".selector-modo-mitad input[value='mitad']").prop("checked", true).closest("label").addClass("active");
+                    $boxEntera.hide();
+                    $boxMitades.show();
+
+                    var $gridM1 = $boxMitades.find(".col-mitad:first .opciones-grid");
+                    var $gridM2 = $boxMitades.find(".col-mitad:last .opciones-grid");
+                    $gridM1.find(".opcion-btn").removeClass("selected");
+                    $gridM2.find(".opcion-btn").removeClass("selected");
+
+                    $.each(selsPreg, function (__, s) {
+                        if (s.mitad === 1) {
+                            $gridM1.find(".opcion-btn[data-idopcion='" + s.idproductoOpcion + "']").addClass("selected");
+                            var ingsM1 = $.map($.grep(mods, function (m) {
+                                return m.tipo === "ARMA" && m.sobreProducto === s.idproductoOpcion && (m.mitad === 1 || m.mitad === undefined);
+                            }), function (m) { return m.idproducto; });
+                            renderizarArmaTuPizzaBox($("#arma-box-m1"), s.idproductoOpcion, 1, ingsM1);
+                            actualizarModificadoresTienda(s.idproductoOpcion, 1);
+                        } else if (s.mitad === 2) {
+                            $gridM2.find(".opcion-btn[data-idopcion='" + s.idproductoOpcion + "']").addClass("selected");
+                            var ingsM2 = $.map($.grep(mods, function (m) {
+                                return m.tipo === "ARMA" && m.sobreProducto === s.idproductoOpcion && (m.mitad === 2 || m.mitad === undefined);
+                            }), function (m) { return m.idproducto; });
+                            renderizarArmaTuPizzaBox($("#arma-box-m2"), s.idproductoOpcion, 2, ingsM2);
+                        }
+                    });
+                } else {
+                    $pBox.attr("data-modo-activo", "entera");
+                    var $gridEntera = $boxEntera.find(".opciones-grid");
+                    $gridEntera.find(".opcion-btn").removeClass("selected");
+                    if (selsPreg.length > 0) {
+                        var idEnt = selsPreg[0].idproductoOpcion;
+                        $gridEntera.find(".opcion-btn[data-idopcion='" + idEnt + "']").addClass("selected");
+                        var ingsEnt = $.map($.grep(mods, function (m) {
+                            return m.tipo === "ARMA";
+                        }), function (m) { return m.idproducto; });
+                        renderizarArmaTuPizzaBox($("#arma-box-entera"), idEnt, 0, ingsEnt);
+                        actualizarModificadoresTienda(idEnt, 0);
+                    }
+                }
+            } else if (preg.permiteDividir >= 2 && (preg.maximo > 1 || preg.maximo === 0)) {
+                $.each(selsPreg, function (__, s) {
+                    var $card = $pBox.find(".opcion-adicion-card[data-idopcion='" + s.idproductoOpcion + "']").first();
+                    var fnPorcion = $card.data("setPorcion");
+                    if (typeof fnPorcion === "function") {
+                        var modoPorcion = (s.mitad === 1 || s.porcion === "m1") ? "m1" : ((s.mitad === 2 || s.porcion === "m2") ? "m2" : "entera");
+                        fnPorcion(modoPorcion);
+                    }
+                });
+            } else {
+                var $gridReg = $pBox.find(".opciones-grid");
+                $gridReg.find(".opcion-btn").removeClass("selected");
+                $.each(selsPreg, function (__, s) {
+                    $gridReg.find(".opcion-btn[data-idopcion='" + s.idproductoOpcion + "']").addClass("selected");
+                });
+            }
+        });
+    }
+
+    // 2. Restaurar modificadores CON y SIN
+    var modsConSin = $.grep(mods, function (m) { return m.tipo === "CON" || m.tipo === "SIN"; });
+    if (modsConSin.length > 0) {
+        modificadoresSeleccionadosModal = $.map(modsConSin, function (m) {
+            return {
+                mitad: m.mitad || 0,
+                tipo: m.tipo,
+                idproducto: m.idproducto,
+                nombre: m.nombre || ("Opción #" + m.idproducto),
+                precio: m.precio >= 0 ? m.precio : 0,
+                sobreProducto: m.sobreProducto || 0,
+                sobreNombre: m.sobreNombre || (m.mitad === 1 ? "Mitad 1" : (m.mitad === 2 ? "Mitad 2" : "Toda la Pizza"))
+            };
+        });
+        var ctxRest = obtenerContextoSaboresModal();
+        var idSabMod = ctxRest.esMitades ? (ctxRest.mitad1.id || ctxRest.mitad2.id) : ctxRest.entera.id;
+        if (idSabMod > 0) {
+            actualizarModificadoresTienda(idSabMod, ctxRest.esMitades ? (modificadoresSeleccionadosModal[0].mitad || 1) : 0);
+        }
+        renderizarResumenModificadoresModal();
+    } else if (!prod.preguntas || prod.preguntas.length === 0) {
+        actualizarModificadoresTienda(prod.idproducto, 0);
     }
 }
 
@@ -2495,6 +3292,7 @@ function guardarProductoDesdeModal() {
                     idproducto: parseInt($(this).attr("data-id")),
                     cantidad: 1.0,
                     sobreProducto: idSaborEntera,
+                    mitad: 0,
                     precio: -1
                 });
             });
@@ -2515,6 +3313,7 @@ function guardarProductoDesdeModal() {
                     idproducto: parseInt($(this).attr("data-id")),
                     cantidad: 0.5,
                     sobreProducto: idSaborM1,
+                    mitad: 1,
                     precio: -1
                 });
             });
@@ -2534,6 +3333,7 @@ function guardarProductoDesdeModal() {
                     idproducto: parseInt($(this).attr("data-id")),
                     cantidad: 0.5,
                     sobreProducto: idSaborM2,
+                    mitad: 2,
                     precio: -1
                 });
             });
@@ -2547,6 +3347,8 @@ function guardarProductoDesdeModal() {
             modificadores.push({
                 tipo: m.tipo,
                 idproducto: m.idproducto,
+                nombre: m.nombre,
+                sobreNombre: m.sobreNombre,
                 cantidad: cantMod,
                 sobreProducto: m.sobreProducto,
                 mitad: (modoMitadActivo === "mitad") ? m.mitad : 0,
@@ -2555,9 +3357,12 @@ function guardarProductoDesdeModal() {
         });
     }
 
-    draftLineas.push({
+    var colPrecioLinea = $("#boxTarifaBebida").length > 0 ? ($("#boxTarifaBebida").attr("data-col-precio") || "precio1") : "precio1";
+
+    var lineaConstruida = {
         idproducto: productoEnEdicion.idproducto,
         cantidad: cant,
+        columnaPrecio: colPrecioLinea,
         selecciones: selecciones,
         modificadores: modificadores,
         observacion: (esEmp && empleadoPrecioEmpleadoValidado)
@@ -2565,7 +3370,15 @@ function guardarProductoDesdeModal() {
             : "",
         esEmpleado: esEmp,
         precioPuntos: (productoEnEdicion && productoEnEdicion.precioPuntos) ? productoEnEdicion.precioPuntos : 0
-    });
+    };
+
+    if (indiceLineaEnEdicion >= 0 && indiceLineaEnEdicion < draftLineas.length) {
+        draftLineas[indiceLineaEnEdicion] = lineaConstruida;
+    } else {
+        draftLineas.push(lineaConstruida);
+    }
+    indiceLineaEnEdicion = -1;
+    opcionesModalPendiente = null;
 
     actualizarBadgePrecioEmpleado();
 
@@ -3296,14 +4109,45 @@ function renderizarComanda(res) {
         if (l.refMaster === 0 && l.origen !== "DOMICILIO") {
             var itemDraftIdx = draftIdx++;
             var $item = $("<div></div>").addClass("item-comanda");
+            var hijasDeLinea = hijasMap[l.ref] || [];
+            var draftItemActual = draftLineas[itemDraftIdx];
 
             var $m = $("<div></div>").addClass("item-comanda-maestro");
-            $m.append("<span>" + l.cantidad + "x " + (l.descripcion || ("Producto #" + l.idproducto)) + "</span>");
-            var $der = $("<span></span>").text("$ " + formatearPesos(l.valorTotal));
+            var $izqTitulo = $("<span class='d-flex align-items-center flex-wrap' style='gap:4px;'></span>")
+                .append("<span>" + l.cantidad + "x " + (l.descripcion || ("Producto #" + l.idproducto)) + "</span>");
+
+            // Atajo rápido directo a la pregunta de Gaseosa ($6.000 / sabor) sin eliminar ni re-ingresar toda la pizza
+            if (productoTienePreguntaGaseosa(l.idproducto, hijasDeLinea)) {
+                var sinGaseosa = hijasDeLinea.some(function (h) {
+                    return h.idproducto === 437 || (h.descripcion || "").toLowerCase().indexOf("no desea gaseosa") !== -1;
+                }) || hijasDeLinea.every(function (h) {
+                    var d = (h.descripcion || "").toLowerCase();
+                    return d.indexOf("1.5") === -1 && d.indexOf("gaseosa") === -1 && d.indexOf("coca") === -1 && d.indexOf("premio") === -1 && d.indexOf("quatro") === -1 && d.indexOf("sprite") === -1;
+                });
+                var $btnGas = $("<button type='button' class='btn btn-xs btn-gaseosa-rapida " +
+                    (sinGaseosa ? "btn-outline-warning text-dark" : "btn-outline-info") +
+                    "' title='Ir directo a la pregunta de Gaseosa sin borrar este producto'></button>")
+                    .html("<i class='fas fa-wine-bottle mr-1'></i>" + (sinGaseosa ? "+ Gaseosa $6k" : "Gaseosa"))
+                    .on("click", function (e) {
+                        e.stopPropagation();
+                        abrirModalEdicionItemDraft(itemDraftIdx, { enfocarGaseosa: true });
+                    });
+                $izqTitulo.append($btnGas);
+            } else if (draftItemActual && draftItemActual.columnaPrecio === "precio2") {
+                $izqTitulo.append("<span class='badge badge-success' style='font-size:0.68rem;'>Tarifa Con Pizza</span>");
+            }
+
+            $m.append($izqTitulo);
+
+            var $der = $("<span class='d-inline-flex align-items-center flex-nowrap'></span>")
+                .append("<span>$ " + formatearPesos(l.valorTotal) + "</span>");
+            var $edit = $("<i class='fas fa-edit btn-editar-item ml-2' title='Editar opciones, gaseosa, precio o cantidad sin eliminar el producto'></i>").on("click", function () {
+                abrirModalEdicionItemDraft(itemDraftIdx);
+            });
             var $del = $("<i class='fas fa-trash-alt btn-eliminar-item ml-2' title='Quitar producto'></i>").on("click", function () {
                 eliminarItemDraft(itemDraftIdx);
             });
-            $der.append($del);
+            $der.append($edit).append($del);
             $m.append($der);
             $item.append($m);
 
@@ -3885,6 +4729,11 @@ function ejecutarDespachoTiendaDefinitivo() {
             latitud: clienteActual.latitud,
             longitud: clienteActual.longitud,
             distanciatienda: clienteActual.distanciatienda,
+            idnomenclatura: clienteActual.idnomenclatura || 0,
+            nomenclatura: clienteActual.nomenclatura || "",
+            numnomenclatura1: clienteActual.numnomenclatura1 || "",
+            numnomenclatura2: clienteActual.numnomenclatura2 || "",
+            num3: clienteActual.num3 || "",
             email: clienteActual.email,
             emailfact: clienteActual.emailfact,
             clientesiniden: clienteActual.clientesiniden,
@@ -4039,6 +4888,12 @@ function limpiarPantallaTrasDespacho() {
         longitud: 0.0,
         distanciatienda: 0.0,
         nombreTienda: "",
+        fueraDeZonaPermitida: false,
+        idnomenclatura: 0,
+        nomenclatura: "",
+        numnomenclatura1: "",
+        numnomenclatura2: "",
+        num3: "",
         politicaDatos: "S",
         emailfact: "",
         clientesiniden: "S",
@@ -4046,11 +4901,16 @@ function limpiarPantallaTrasDespacho() {
         identificacion: "222222222222"
     };
     clienteUbicado = (obtenerTipoPedidoActual() !== 1);
+    indiceLineaEnEdicion = -1;
+    opcionesModalPendiente = null;
     coberturaTemporal = null;
     tiendaCoberturaCliente = null;
     contingenciaTiendaForzada = false;
 
     $("#telcelular, #cliNombres, #cliApellidos, #cliEmail, #cliDireccion, #cliZona, #cliObservacion").val("");
+    limpiarCamposNomenclaturaUI();
+    $("#chkModoDirNomenclatura").prop("checked", true);
+    aplicarModoNomenclaturaUI();
     $("#cliIdentificacion, #cliEmailFacturacion").val("");
     $("#cliMunicipio, #cliTipoPersona").prop("selectedIndex", 0);
     $("#mapaBusqDireccion, #mapaBusqBarrio").val("");

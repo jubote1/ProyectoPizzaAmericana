@@ -176,6 +176,26 @@ En la comanda lateral y en la comanda de cocina de la tienda se imprime:
 * **Carga automática al elegir cliente (`GetClienteTodos`):** `ClienteDAO.obtenerClienteTodos` y `ClienteCtrl.obtenerClienteTodos` ahora devuelven `clientesiniden` (`facturar_sin`), `identificacion`, `idtipopersona` y `emailfact`. Si el cliente tiene marcada facturación electrónica (`facturar_sin = 'N'` o una identificación distinta de `222222222222`), `TomaPedidosPOS` desmarca automáticamente *Consumidor Final*, activa la casilla de **Factura Electrónica (DIAN)** y precarga sus datos fiscales.
 * **Persistencia al despachar:** `MotorFinalizarPedido` actualiza `facturar_sin`, `email_facturacion`, `idtipopersona` e `identificacion` en `pizzaamericana.cliente` para recordar la preferencia del cliente en futuros pedidos.
 
+### Novedad 15: Pedidos Fuera de Polígono en Áreas Permitidas
+* **Comportamiento anterior:** Cuando `ValidacionCobertura` devolvía `idtienda == 0` (fuera del límite exacto del polígono), el botón **«Confirmar Ubicación y Habilitar Pedido»** permanecía bloqueado e impedía continuar con el pedido.
+* **Comportamiento actual (igual al tomador anterior):**
+  * Si la coordenada (geocodificada o ubicada con clic/arrastre del marcador en Leaflet) se encuentra dentro del **área metropolitana permitida** (`lat 5.9..6.6`, `lng -75.9..-75.2`), el mapa muestra el aviso **`FUERA DE ZONA · PERMITIDO`**, habilita el selector **`Tienda que despachará este pedido`** (con sugerencia automática de la tienda más cercana según distancia) y permite **confirmar la ubicación y avanzar con el pedido** sin disparar falsas alertas de discrepancia de polígono.
+
+### Novedad 16: Dirección Estructurada con Desplegable de Nomenclaturas (`Tipo de vía`)
+* En `#filaDireccionEntrega` (`TomaPedidosPOS.html`) se incorporó el constructor estructurado con lista desplegable cargada desde `GetNomenclaturasDireccion` (*Calle, Carrera, Avenida, Diagonal, Transversal, etc.*), más los campos `Nro # Cruce - Placa`, manteniendo además la casilla **«Por Nomenclatura (Calle / Carrera)»** para alternar a **Dirección Libre** cuando se requiera.
+* Al seleccionar un cliente histórico desde `GetClienteTodos` se precargan sus campos `idnomenclatura`, `numnomenclatura1`, `numnomenclatura2` y `num3`, y los cambios quedan persistidos tanto en `ActualizarClienteDireccion` como al confirmar el despacho en `MotorFinalizarPedido`.
+
+### Novedad 17: Mapa con Colores Oficiales de Zonas, Límites y Tiendas
+* El mapa Leaflet del modal de cobertura (`tomapedidospos.js`) ahora dibuja los **polígonos de cobertura de cada tienda con sus colores oficiales** (Bello, Niquía, Calasanz, La Mota, América, Envigado, Pilarica, San Antonio, Itagüí, Piloto, Manrique y Poblado — incluyendo el contorno de Zona Roja Bello), leyenda inferior, marcadores de las tiendas (`tiendas.json`) y selector entre **Mapa Calles** y **Vista Satélite** (consultando ArcGIS FeatureServer con respaldo local en `poligonos2.json`).
+
+### Novedad 18: Toma y Edición Ágil de Gaseosas (`$8.000` / `$6.000`) y Edición en Comanda sin Eliminar el Producto
+* **Gaseosas `$8.000` y `$6.000` en menú (`MotorCatalogo` + `MotorPedidoV1` + `tomapedidospos.js`):**
+  * La pestaña **Gaseosas** (`multimenu = 2`) de `CONTACT` ahora sincroniza automáticamente las bebidas activas de las tiendas (`sql/2026_12_13_01_sincronizar_gaseosas_menu_contact.sql` y respaldo en `MotorCatalogo.obtenerMenuCompleto`) para mostrar todas las gaseosas de carta como `$8.000` (`precio1`), junto con su tarifa especial con pizza `$6.000` (`precio2`) visible en la tarjeta y seleccionable dentro del modal (**Tarifa de Gaseosa**).
+  * `MotorSolicitud.Linea.columnaPrecio` + `MotorPedidoV1` validan y liquidan en vivo tanto `precio1` (`$8.000`) como `precio2` (`$6.000`).
+* **Edición directa y atajo `🥤 + Gaseosa $6k` en comanda:**
+  * Cada ítem de la comanda incluye ahora el botón **`✏️ Editar`**, que reabre `#modalProductoConfig` con todas las selecciones previas precargadas (entera/mitades, sabores, ingredientes de *Arma tu Pizza*, adiciones divisibles, modificadores `CON`/`SIN`, gaseosa, tarifa `$8.000 ↔ $6.000` y cantidad) y guarda los cambios **sin eliminar ni volver a crear el producto**.
+  * En pizzas y combos que incluyen pregunta de gaseosa aparece adicionalmente el botón rápido **`🥤 + Gaseosa $6k`** (o **`🥤 Gaseosa`**) que abre el modal y desplaza/resalta directamente la pregunta de gaseosa en un clic.
+
 ---
 
 > [!IMPORTANT]

@@ -722,6 +722,86 @@ body {
     100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(220, 53, 69, 0); }
 }
 
+/* =========================================================================
+   NOMENCLATURA ESTRUCTURADA, LEYENDA DE ZONAS EN MAPA Y EDICIÓN EN COMANDA
+   ========================================================================= */
+.dir-nomenclatura-group .form-control {
+    font-size: 0.80rem;
+    padding-left: 6px;
+    padding-right: 6px;
+}
+
+.mapa-leyenda-zonas {
+    position: absolute;
+    bottom: 8px;
+    left: 8px;
+    z-index: 500;
+    background: rgba(255, 255, 255, 0.93);
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 5px 8px;
+    max-width: 290px;
+    font-size: 0.70rem;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+}
+
+.leyenda-zona-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-weight: 600;
+    color: #1e293b;
+}
+
+.leyenda-zona-color {
+    width: 11px;
+    height: 11px;
+    border-radius: 3px;
+    border: 1px solid rgba(0,0,0,0.3);
+    display: inline-block;
+}
+
+.btn-editar-item {
+    color: #0d6efd;
+    cursor: pointer;
+    transition: transform 0.12s ease, color 0.12s ease;
+}
+
+.btn-editar-item:hover {
+    color: #084298;
+    transform: scale(1.15);
+}
+
+.btn-gaseosa-rapida {
+    font-size: 0.70rem !important;
+    padding: 1px 6px !important;
+    font-weight: 700 !important;
+    border-radius: 10px !important;
+}
+
+.pregunta-enfocada-gaseosa {
+    border: 2px solid #f59e0b !important;
+    background-color: #fffbeb !important;
+    box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.25);
+    transition: all 0.3s ease;
+}
+
+.prod-precio-alterno {
+    font-size: 0.73rem;
+    font-weight: 700;
+    color: #0f766e;
+    background: #ccfbf1;
+    border: 1px solid #99f6e4;
+    border-radius: 4px;
+    padding: 1px 5px;
+    margin-top: 3px;
+    display: inline-block;
+}
+
+
 
 
 

@@ -517,6 +517,21 @@ public class MotorFinalizarPedido extends HttpServlet {
 						if (clJson.has("politicadatos")) {
 							cli.setPoliticaDatos(clJson.get("politicadatos").getAsString());
 						}
+						if (clJson.has("idnomenclatura")) {
+							cli.setIdnomenclatura(clJson.get("idnomenclatura").getAsInt());
+						}
+						if (clJson.has("nomenclatura")) {
+							cli.setNomenclatura(clJson.get("nomenclatura").getAsString());
+						}
+						if (clJson.has("numnomenclatura1")) {
+							cli.setNumNomenclatura(clJson.get("numnomenclatura1").getAsString());
+						}
+						if (clJson.has("numnomenclatura2")) {
+							cli.setNumNomenclatura2(clJson.get("numnomenclatura2").getAsString());
+						}
+						if (clJson.has("num3")) {
+							cli.setNum3(clJson.get("num3").getAsString());
+						}
 						int idMuniRes = (clJson.has("idmunicipio") && clJson.get("idmunicipio").getAsInt() > 0)
 								? clJson.get("idmunicipio").getAsInt()
 								: cli.getIdMunicipio();
@@ -570,6 +585,10 @@ public class MotorFinalizarPedido extends HttpServlet {
 									+ "longitud = CASE WHEN ? != 0 THEN ? ELSE longitud END, "
 									+ "zona = COALESCE(NULLIF(?, ''), zona), "
 									+ "observacion = COALESCE(NULLIF(?, ''), observacion), "
+									+ "idnomenclatura = CASE WHEN ? > 0 THEN ? ELSE idnomenclatura END, "
+									+ "num_nomencla1 = CASE WHEN ? > 0 THEN ? ELSE num_nomencla1 END, "
+									+ "num_nomencla2 = CASE WHEN ? > 0 THEN ? ELSE num_nomencla2 END, "
+									+ "num3 = CASE WHEN ? > 0 THEN ? ELSE num3 END, "
 									+ "facturar_sin = ?, "
 									+ "email_facturacion = CASE WHEN ? = 'N' THEN COALESCE(NULLIF(?, ''), email_facturacion) ELSE email_facturacion END, "
 									+ "idtipopersona = CASE WHEN ? = 'N' AND ? > 0 THEN ? ELSE idtipopersona END, "
@@ -582,6 +601,10 @@ public class MotorFinalizarPedido extends HttpServlet {
 								String emailFactUpd = cli.getEmailFacturacion() != null ? cli.getEmailFacturacion().trim() : "";
 								int tipoPersUpd = cli.getIdTipoPersona() > 0 ? cli.getIdTipoPersona() : 2;
 								String idenUpd = cli.getIdentificacion() != null ? cli.getIdentificacion().trim() : "";
+								int idNomUpd = cli.getIdnomenclatura();
+								String nom1Upd = cli.getNumNomenclatura() != null ? cli.getNumNomenclatura().trim() : "";
+								String nom2Upd = cli.getNumNomenclatura2() != null ? cli.getNumNomenclatura2().trim() : "";
+								String num3Upd = cli.getNum3() != null ? cli.getNum3().trim() : "";
 								psUpdCli.setString(1, cli.getPoliticaDatos() != null ? cli.getPoliticaDatos() : "S");
 								psUpdCli.setString(2, celUpd);
 								psUpdCli.setString(3, celUpd);
@@ -593,15 +616,23 @@ public class MotorFinalizarPedido extends HttpServlet {
 								psUpdCli.setFloat(9, cli.getLontitud());
 								psUpdCli.setString(10, cli.getZonaDireccion() != null ? cli.getZonaDireccion() : "");
 								psUpdCli.setString(11, cli.getObservacion() != null ? cli.getObservacion() : "");
-								psUpdCli.setString(12, factSin);
-								psUpdCli.setString(13, factSin);
-								psUpdCli.setString(14, emailFactUpd);
-								psUpdCli.setString(15, factSin);
-								psUpdCli.setInt(16, tipoPersUpd);
-								psUpdCli.setInt(17, tipoPersUpd);
-								psUpdCli.setString(18, factSin);
-								psUpdCli.setString(19, idenUpd);
-								psUpdCli.setInt(20, cli.getIdcliente());
+								psUpdCli.setInt(12, idNomUpd);
+								psUpdCli.setInt(13, idNomUpd);
+								psUpdCli.setInt(14, idNomUpd);
+								psUpdCli.setString(15, nom1Upd);
+								psUpdCli.setInt(16, idNomUpd);
+								psUpdCli.setString(17, nom2Upd);
+								psUpdCli.setInt(18, idNomUpd);
+								psUpdCli.setString(19, num3Upd);
+								psUpdCli.setString(20, factSin);
+								psUpdCli.setString(21, factSin);
+								psUpdCli.setString(22, emailFactUpd);
+								psUpdCli.setString(23, factSin);
+								psUpdCli.setInt(24, tipoPersUpd);
+								psUpdCli.setInt(25, tipoPersUpd);
+								psUpdCli.setString(26, factSin);
+								psUpdCli.setString(27, idenUpd);
+								psUpdCli.setInt(28, cli.getIdcliente());
 								psUpdCli.executeUpdate();
 							} catch (Exception exUpdCli) {
 								// Ignorado si falla el update puntual

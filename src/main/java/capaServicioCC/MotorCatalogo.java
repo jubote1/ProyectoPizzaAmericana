@@ -112,7 +112,7 @@ public class MotorCatalogo extends HttpServlet {
 
 		// 2. Obtener productos configurados en la cuadricula de cada multimenu
 		String sqlItems = "select cm.multimenu, cm.menu, cm.fila, cm.columna, cm.idproducto, "
-				+ "p.descripcion, p.tipo_producto as tipo, p.precio1, p.precio_pila, p.promocion, p.empleado, p.precio_puntos "
+				+ "p.descripcion, p.tipo_producto as tipo, p.precio1, p.precio2, p.precio_pila, p.promocion, p.empleado, p.precio_puntos "
 				+ "from pos_central.configuracion_menu cm "
 				+ "join pos_central.producto p on p.idproducto = cm.idproducto "
 				// El parentesis alrededor del no_venta no es adorno: sin el, el OR
@@ -128,6 +128,7 @@ public class MotorCatalogo extends HttpServlet {
 		SimpleDateFormat sdfHHmm = new SimpleDateFormat("HH:mm");
 		sdfHHmm.setTimeZone(CatalogoPos.ZONA_COLOMBIA);
 		String horaCol = sdfHHmm.format(calCol.getTime());
+		java.util.Set<Integer> gaseosasPresentes = new java.util.HashSet<Integer>();
 
 		try (PreparedStatement ps = con.prepareStatement(sqlItems)) {
 			ps.setString(1, canal);
@@ -140,10 +141,14 @@ public class MotorCatalogo extends HttpServlet {
 						List<Map<String, Object>> items = (List<Map<String, Object>>) multi.get("items");
 						Map<String, Object> item = new HashMap<String, Object>();
 						int idProd = rs.getInt("idproducto");
+						if (idMulti == 2) {
+							gaseosasPresentes.add(idProd);
+						}
 						item.put("idproducto", idProd);
 						item.put("descripcion", rs.getString("descripcion"));
 						item.put("tipo", rs.getString("tipo"));
 						item.put("precio", rs.getDouble("precio1"));
+						item.put("precio2", rs.getDouble("precio2"));
 						item.put("precioPila", rs.getInt("precio_pila"));
 						item.put("promocion", rs.getString("promocion"));
 						item.put("empleado", rs.getString("empleado"));
@@ -157,6 +162,49 @@ public class MotorCatalogo extends HttpServlet {
 						}
 						items.add(item);
 					}
+				}
+			}
+		}
+
+		// Asegurar que en CONTACT la pestaña de Gaseosas (multimenu = 2) incluya tambien las bebidas
+		// activas del menu de TIENDA (ej. gaseosas de $8.000) que pudieran faltar en configuracion_menu CONTACT.
+		if ("CONTACT".equalsIgnoreCase(canal) && mapaMulti.containsKey(2)) {
+			String sqlGasTienda = "select cm.multimenu, cm.menu, cm.fila, cm.columna, cm.idproducto, "
+					+ "p.descripcion, p.tipo_producto as tipo, p.precio1, p.precio2, p.precio_pila, p.promocion, p.empleado, p.precio_puntos "
+					+ "from pos_central.configuracion_menu cm "
+					+ "join pos_central.producto p on p.idproducto = cm.idproducto "
+					+ "where cm.canal = 'TIENDA' and cm.multimenu = 2 "
+					+ "  and (p.no_venta = 0 or p.no_venta = '0' or p.no_venta = 0x30) "
+					+ "  and cm.idproducto not in (506, 530, 531, 532, 533, 615) "
+					+ "order by cm.fila, cm.columna";
+			Map<String, Object> multiGas = mapaMulti.get(2);
+			@SuppressWarnings("unchecked")
+			List<Map<String, Object>> itemsGas = (List<Map<String, Object>>) multiGas.get("items");
+			try (PreparedStatement ps = con.prepareStatement(sqlGasTienda); ResultSet rs = ps.executeQuery()) {
+				while (rs.next()) {
+					int idProd = rs.getInt("idproducto");
+					if (gaseosasPresentes.contains(idProd)) {
+						continue;
+					}
+					gaseosasPresentes.add(idProd);
+					Map<String, Object> item = new HashMap<String, Object>();
+					item.put("idproducto", idProd);
+					item.put("descripcion", rs.getString("descripcion"));
+					item.put("tipo", rs.getString("tipo"));
+					item.put("precio", rs.getDouble("precio1"));
+					item.put("precio2", rs.getDouble("precio2"));
+					item.put("precioPila", rs.getInt("precio_pila"));
+					item.put("promocion", rs.getString("promocion"));
+					item.put("empleado", rs.getString("empleado"));
+					item.put("precioPuntos", rs.getDouble("precio_puntos"));
+					item.put("menu", rs.getInt("menu"));
+					item.put("fila", rs.getInt("fila"));
+					item.put("columna", rs.getInt("columna"));
+					CatalogoPos.Horario h = horarios.get(idProd);
+					if (h != null) {
+						item.put("horario", h.toMap(diaCol, horaCol));
+					}
+					itemsGas.add(item);
 				}
 			}
 		}
@@ -181,7 +229,7 @@ public class MotorCatalogo extends HttpServlet {
 			cp.append(i > 1 ? ", " : "").append("idpreguntaforzada").append(i);
 		}
 		// Datos basicos del producto
-		String sqlP = "select idproducto, descripcion, tipo_producto as tipo, precio1, precio_pila, id_producto_depende, precio_puntos, promocion, empleado, modificadorcon, modificadorsin, mod_con_pregunta, "
+		String sqlP = "select idproducto, descripcion, tipo_producto as tipo, precio1, precio2, precio_pila, id_producto_depende, precio_puntos, promocion, empleado, modificadorcon, modificadorsin, mod_con_pregunta, "
 				+ cp + " "
 				+ "from pos_central.producto where idproducto = ?";
 		int[] idPreguntas = new int[nPreg];
@@ -196,6 +244,7 @@ public class MotorCatalogo extends HttpServlet {
 				resp.put("descripcion", rs.getString("descripcion"));
 				resp.put("tipo", rs.getString("tipo"));
 				resp.put("precio1", rs.getDouble("precio1"));
+				resp.put("precio2", rs.getDouble("precio2"));
 				resp.put("precioPila", rs.getInt("precio_pila"));
 				resp.put("idProductoDepende", rs.getInt("id_producto_depende"));
 				resp.put("precioPuntos", rs.getDouble("precio_puntos"));

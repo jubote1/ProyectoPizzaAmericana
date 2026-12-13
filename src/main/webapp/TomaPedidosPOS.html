@@ -8,7 +8,7 @@
     <link href="css/all.min.css" rel="stylesheet" type="text/css" />
     <link href="css/jquery-confirm.min.css" rel="stylesheet" type="text/css" />
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-    <link href="css/tomapedidospos.css?v=20261202_01" rel="stylesheet" type="text/css" />
+    <link href="css/tomapedidospos.css?v=20261213_01" rel="stylesheet" type="text/css" />
 </head>
 <body>
 
@@ -179,11 +179,31 @@
                 </table>
             </div>
 
-            <!-- Fila 2: Dirección, Municipio, Zona y Observaciones de Entrega -->
+            <!-- Fila 2: Dirección Estructurada (Tipo de vía / Nomenclatura), Municipio, Zona y Observaciones de Entrega -->
             <div class="form-row" id="filaDireccionEntrega">
                 <div class="form-group col-md-5 mb-1">
-                    <label for="cliDireccion" class="label-campo"><i class="fas fa-map-marker-alt text-danger mr-1"></i>Dirección de Entrega</label>
-                    <input type="text" id="cliDireccion" class="form-control form-control-sm" placeholder="Ej: Calle 45 # 23 - 10">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <label for="cliDireccion" class="label-campo mb-0"><i class="fas fa-map-marker-alt text-danger mr-1"></i>Dirección de Entrega</label>
+                        <label class="mb-0 small font-weight-bold text-primary cursor-pointer" style="font-size:0.74rem;" title="Activar lista desplegable de Calle, Carrera, Avenida, Diagonal, etc. Desmarcar para dirección libre.">
+                            <input type="checkbox" id="chkModoDirNomenclatura" checked style="vertical-align: middle; margin-right: 3px; cursor: pointer;">
+                            Por Nomenclatura (Calle / Carrera)
+                        </label>
+                    </div>
+                    <div id="boxDirNomenclatura" class="input-group input-group-sm mb-1 dir-nomenclatura-group">
+                        <select id="cliNomenclatura" class="form-control font-weight-bold" style="max-width: 135px;" title="Tipo de vía (Calle, Carrera, Avenida, Diagonal...)">
+                            <option value="" data-id="0">-- Vía --</option>
+                        </select>
+                        <input type="text" id="cliNumNomen1" class="form-control text-center font-weight-bold" placeholder="Nro (45)" maxlength="15" title="Número o nombre de vía principal">
+                        <div class="input-group-prepend input-group-append">
+                            <span class="input-group-text px-1 font-weight-bold bg-light">#</span>
+                        </div>
+                        <input type="text" id="cliNumNomen2" class="form-control text-center font-weight-bold" placeholder="Cruce (23)" maxlength="15" title="Número de cruce o generadora">
+                        <div class="input-group-prepend input-group-append">
+                            <span class="input-group-text px-1 font-weight-bold bg-light">-</span>
+                        </div>
+                        <input type="text" id="cliNumNomen3" class="form-control text-center font-weight-bold" placeholder="Placa (10)" maxlength="15" title="Número de puerta o placa">
+                    </div>
+                    <input type="text" id="cliDireccion" class="form-control form-control-sm font-weight-bold" placeholder="Dirección generada automáticamente (o libre)" readonly>
                 </div>
 
                 <div class="form-group col-md-2 mb-1">
@@ -850,11 +870,23 @@
                         </div>
                         <div class="small mt-1 text-dark" id="txtResDireccionEstandarizada">Dirección detectada: -</div>
                         <div class="small text-muted" id="txtResMensajeServidor"></div>
+                        <div id="boxTiendaManualFueraZona" class="mt-2 pt-2 border-top border-warning" style="display:none;">
+                            <div class="d-flex flex-wrap align-items-center justify-content-between" style="gap: 8px;">
+                                <label for="mapaSelectTiendaManual" class="mb-0 small font-weight-bold text-dark">
+                                    <i class="fas fa-store-alt text-danger mr-1"></i>Pedido fuera de zona (área permitida) · Seleccione Tienda de Despacho:
+                                </label>
+                                <select id="mapaSelectTiendaManual" class="form-control form-control-sm font-weight-bold" style="max-width: 260px;">
+                                    <option value="">-- Seleccione la tienda --</option>
+                                </select>
+                            </div>
+                            <small id="txtSugerenciaTiendaCercana" class="text-dark d-block mt-1"></small>
+                        </div>
                     </div>
 
                     <!-- Contenedor del Mapa Leaflet -->
                     <div style="position: relative; border-radius: 6px; overflow: hidden; border: 1px solid #ced4da;">
-                        <div id="mapaLeaflet" style="height: 400px; width: 100%;"></div>
+                        <div id="mapaLeaflet" style="height: 410px; width: 100%;"></div>
+                        <div id="mapaLeyendaZonas" class="mapa-leyenda-zonas" style="display:none;"></div>
                         <div id="mapaLoaderOverlay" style="display:none; position: absolute; top:0; left:0; width:100%; height:100%; background:rgba(255,255,255,0.78); z-index: 1000; display:flex; align-items:center; justify-content:center;">
                             <div class="text-center">
                                 <i class="fas fa-spinner fa-spin fa-2x text-primary"></i>
@@ -1577,15 +1609,21 @@
                                             <li>Los controles de <b>Política de Datos (Habeas Data)</b> y <b>Factura Electrónica</b> se encuentran unificados en la esquina superior derecha de la tarjeta de cliente para acceso inmediato.</li>
                                         </ul>
 
-                                        <h6 class="font-weight-bold text-dark mt-2">Georreferenciación y Polígonos de Cobertura</h6>
+                                        <h6 class="font-weight-bold text-dark mt-2">Dirección Estructurada por Nomenclatura (Tipo de Vía)</h6>
+                                        <ul class="small text-muted pl-3 mb-2">
+                                            <li><b>Lista desplegable de Tipo de Vía:</b> Igual que en el módulo anterior, dispone de selector desplegable (<i>Calle, Carrera, Avenida, Diagonal, Transversal...</i>) junto a los campos <b>Nro</b> <code>#</code> <b>Cruce</b> <code>-</code> <b>Placa</b> para construir la dirección de entrega sin errores de digitación.</li>
+                                            <li><b>Modo Dirección Libre:</b> Si la dirección corresponde a un punto de referencia, urbanización o texto abierto, desmarque la casilla <i>«Por Nomenclatura (Calle / Carrera)»</i> para escribir libremente.</li>
+                                        </ul>
+
+                                        <h6 class="font-weight-bold text-dark mt-2">Georreferenciación, Colores de Zonas y Pedidos Fuera de Polígono</h6>
                                         <p class="small text-muted mb-2">
                                             Al hacer clic en <b>`[ 📍 Ubicar en Mapa / Validar Cobertura ]`</b>, se abre el modal desacoplado con mapa Leaflet:
                                         </p>
                                         <div class="p-2 rounded bg-light border small mb-2">
                                             <ol class="mb-0 pl-3">
-                                                <li>Ingrese la dirección a validar (ej: <i>Calle 70 # 45 - 20</i>) y el municipio.</li>
-                                                <li>Presione <b>«Validar»</b>. El servicio HERE/ArcGIS calculará las coordenadas y la tienda asignada.</li>
-                                                <li><b>Ajuste Fino:</b> Puede arrastrar con el mouse el marcador rojo 📍 para ubicar la portería o entrada exacta del conjunto o vivienda.</li>
+                                                <li><b>Polígonos de Color y Puntos de Tienda:</b> El mapa pinta las zonas oficiales de cada sede con su color distintivo, leyenda inferior y pines de tiendas, además de permitir alternar entre <b>Mapa Calles</b> y <b>Vista Satélite</b>.</li>
+                                                <li>Ingrese la dirección a validar (ej: <i>Calle 70 # 45 - 20</i>) y presione <b>«Validar»</b> (o haga clic directo en el mapa / arrastre el pin rojo 📍).</li>
+                                                <li><b>Pedidos Fuera de Polígono en Áreas Permitidas:</b> Si la dirección o el marcador cae fuera del límite exacto de un polígono pero se encuentra dentro del <b>área metropolitana permitida (Valle de Aburrá)</b>, el sistema ya <b>NO bloquea</b> el pedido: habilita un selector para escoger la <b>Tienda de Despacho</b> (mostrando la más cercana sugerida) y permite confirmar y avanzar normalmente.</li>
                                                 <li>Haga clic en <b>«Confirmar Ubicación y Habilitar Pedido»</b> para desbloquear el menú de productos.</li>
                                             </ol>
                                         </div>
@@ -1748,10 +1786,12 @@
                                             </div>
                                         </div>
 
-                                        <h6 class="font-weight-bold text-dark">Adiciones por Mitad (50%), Modificadores y Cantidades</h6>
+                                        <h6 class="font-weight-bold text-dark">Adiciones por Mitad (50%), Modificadores, Gaseosas ($8.000 / $6.000) y Edición en Comanda</h6>
                                         <ul class="small text-muted pl-3 mb-0">
                                             <li><b>Adiciones Divisibles (Toda / Mitad 1 / Mitad 2):</b> Para adiciones configuradas como divisibles, puede elegir si van en <b>Toda la pizza (1.0)</b> o solo en <b>Mitad 1 (0.5)</b> / <b>Mitad 2 (0.5)</b>, liquidando automáticamente el <b>50% del precio</b> e imprimiendo <code>(1/2)</code> en la comanda.</li>
                                             <li><b>Modificadores CON y SIN por Mitad o Toda la Pizza:</b> En pizzas Mitad y Mitad aparece el selector <b>«¿Para cuál parte de la pizza aplica el CON / SIN?»</b> con tres botones: <b>Toda la Pizza</b> (aplica a ambas mitades), <b>Mitad 1</b> (solo al sabor 1) y <b>Mitad 2</b> (solo al sabor 2). Cada modificador seleccionado se muestra en un resumen con su mitad exacta y viaja al POS de la tienda amarrado a esa mitad específica.</li>
+                                            <li><b>Gaseosas de $8.000 y Tarifa Con Pizza ($6.000):</b> En la pestaña <b>Gaseosas</b> aparecen las bebidas de carta como en tiendas (ej. 1.5 Lts a <b>$8.000</b>) con su tarifa alterna <b>Con Pizza ($6.000)</b> disponible desde el configurador de bebida.</li>
+                                            <li><b>Edición Directa y Atajo de Gaseosa sin Eliminar la Pizza:</b> En la comanda, cada producto tiene el icono azul <b>`✏️ Editar`</b> para modificar sabores, mitades, adiciones, modificadores, cantidad o cambiar la tarifa de gaseosa (<code>$8.000 ↔ $6.000</code>) sin borrar el ítem. Adicionalmente, en pizzas y combos que manejan gaseosa aparece el botón rápido <b>`🥤 + Gaseosa $6k`</b> (o <b>`🥤 Gaseosa`</b>) para saltar directamente a esa pregunta y agregar o cambiar la gaseosa sin volver a digitar toda la pizza.</li>
                                             <li><b>Bebidas, Salsas y Condimentos:</b> Las gaseosas de combo y salsas incluidas se muestran como <code>[Inc] $0</code>. En <i>Condimentos Otros</i> cuenta con el botón rápido <b>«Todos los Condimentos»</b> ($0) y entrada numérica por teclado (1–99) para porcioneros o vasos.</li>
                                         </ul>
                                     </div>
@@ -1929,8 +1969,12 @@
                                                 <span class="text-muted">R: Cualquier operador puede hacerlo haciendo clic en el botón superior «Marcaciones / Plataformas», seleccionando la plataforma e ingresando el número de orden respectivo. No requiere permisos de administrador.</span>
                                             </div>
                                             <div class="border-bottom py-2">
-                                                <b>P: ¿Cómo elimino un producto que ingresé por equivocación?</b><br>
-                                                <span class="text-muted">R: En el panel de comanda a la derecha, cada producto principal tiene un icono de caneca roja 🗑️ a su derecha. Al hacer clic se eliminan el producto y sus mitades o adiciones.</span>
+                                                <b>P: ¿Cómo modifico un producto o agrego la gaseosa de $6.000 sin borrar toda la pizza?</b><br>
+                                                <span class="text-muted">R: En la comanda a la derecha, cada producto tiene un icono azul de edición ✏️ (para cambiar sabores, mitades, modificadores, cantidad o tarifa $8.000/$6.000) y, si el producto tiene pregunta de gaseosa, un botón directo «+ Gaseosa $6k» / «Gaseosa» que abre esa sección enfocada al instante. Si desea quitar el producto completo, pulse la caneca roja 🗑️.</span>
+                                            </div>
+                                            <div class="border-bottom py-2">
+                                                <b>P: ¿Qué hago si la dirección queda fuera del polígono de cobertura en el mapa?</b><br>
+                                                <span class="text-muted">R: Si el punto o pin está dentro del área metropolitana permitida, el mapa ahora le muestra el aviso amarillo «FUERA DE ZONA · PERMITIDO» y habilita la lista desplegable «Tienda que despachará este pedido» (sugiriendo la más cercana) para confirmar y avanzar sin bloqueos.</span>
                                             </div>
                                             <div class="py-2">
                                                 <b>P: ¿Cómo reinicio el pedido si el cliente cuelga o se arrepiente?</b><br>
@@ -1985,6 +2029,6 @@
     <script type="text/javascript" src="js/bootstrap.min.js"></script>
     <script type="text/javascript" src="js/jquery-confirm.min.js"></script>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <script type="text/javascript" src="js/tomapedidospos.js?v=20261212_04"></script>
+    <script type="text/javascript" src="js/tomapedidospos.js?v=20261213_01"></script>
 </body>
 </html>
