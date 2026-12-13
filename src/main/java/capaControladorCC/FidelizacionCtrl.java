@@ -279,6 +279,17 @@ public class FidelizacionCtrl {
 	 */
 	public String validarRedencionPuntos(String correo)
 	{
+		return validarRedencionPuntos(correo, 0.0);
+	}
+
+	/**
+	 * Valida si el cliente existe en fidelizacion y devuelve sus puntos vigentes.
+	 * Si se envia {@code puntosRedimir > 0} y el saldo redondeado al entero mas
+	 * cercano cubre lo requerido (ej. 299.55 -> 300), devuelve ese entero redondeado
+	 * (como double) para que tanto el POS de tienda como web permitan redimir.
+	 */
+	public String validarRedencionPuntos(String correo, double puntosRedimir)
+	{
 		JSONObject respuesta = new JSONObject();
 		ClienteFidelizacion clienteF = ClienteFidelizacionDAO.obtenerClienteFidelizacion(correo);
 
@@ -291,8 +302,15 @@ public class FidelizacionCtrl {
         
         if(clienteF != null)
         {
+        	double puntosVigentes = clienteF.getPuntosVigentes();
+        	double puntosRespuesta = puntosVigentes;
+        	if (puntosRedimir > 0 && puntosVigentes > 0.0001
+        			&& puntosVigentes + 0.0001 < puntosRedimir
+        			&& (double) Math.round(puntosVigentes) + 0.0001 >= puntosRedimir) {
+        		puntosRespuesta = (double) Math.round(puntosVigentes);
+        	}
         	respuesta.put("respuesta", "OK");
-        	respuesta.put("puntos", clienteF.getPuntosVigentes());
+        	respuesta.put("puntos", Double.valueOf(puntosRespuesta));
         	
         }
 		return(respuesta.toJSONString());

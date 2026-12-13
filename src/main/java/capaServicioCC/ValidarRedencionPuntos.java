@@ -53,10 +53,19 @@ public class ValidarRedencionPuntos extends HttpServlet {
 		response.addHeader("Access-Control-Allow-Origin", "*");
 		try{
 			String correo = request.getParameter("correo");
+			double puntosRedimir = 0.0;
+			try {
+				String pRedStr = request.getParameter("puntosredimir");
+				if (pRedStr != null && !pRedStr.trim().isEmpty()) {
+					puntosRedimir = Double.parseDouble(pRedStr.trim());
+				}
+			} catch (Exception ignorada) {
+				puntosRedimir = 0.0;
+			}
 			response.addHeader("Access-Control-Allow-Origin", "*");
 			response.setContentType("application/json");
 			FidelizacionCtrl fidCtrl = new FidelizacionCtrl();
-			String respuesta = fidCtrl.validarRedencionPuntos(correo);
+			String respuesta = fidCtrl.validarRedencionPuntos(correo, puntosRedimir);
 			PrintWriter out = response.getWriter();
 			out.write(respuesta);
 			
