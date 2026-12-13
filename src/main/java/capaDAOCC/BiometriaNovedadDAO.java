@@ -53,7 +53,7 @@ public class BiometriaNovedadDAO {
 		sql.append("          WHERE l.idnovedad = n.idnovedad) AS cambios ");
 		sql.append(" FROM general.empleado_evento_novedad n ");
 		sql.append(" LEFT JOIN general.empleado e ON e.id = n.id ");
-		sql.append(" WHERE n.fecha BETWEEN ? AND ? ");
+		sql.append(" WHERE n.fecha BETWEEN ? AND ? AND n.id > 0 ");
 		if (estado != null && estado.trim().length() > 0) {
 			sql.append(" AND n.estado = ? ");
 		}
@@ -113,10 +113,13 @@ public class BiometriaNovedadDAO {
 	 */
 	public static List<JSONObject> obtenerEventosDelDia(final int idEmpleado, final String fecha) {
 		final List<JSONObject> eventos = new ArrayList<JSONObject>();
+		if (idEmpleado <= 0) {
+			return (eventos);
+		}
 		final String sql = " SELECT v.tipo_evento, v.fecha, v.fecha_hora_log, v.idtienda, "
 				+ "        IFNULL(v.uso_biometria, '') AS uso_biometria "
 				+ " FROM general.empleado_evento v "
-				+ " WHERE v.id = ? AND v.fecha = ? "
+				+ " WHERE v.id = ? AND v.id > 0 AND v.fecha = ? "
 				+ " ORDER BY v.fecha_hora_log ASC ";
 		final ConexionBaseDatos con = new ConexionBaseDatos();
 		try (Connection con1 = con.obtenerConexionBDGeneral();
@@ -152,6 +155,9 @@ public class BiometriaNovedadDAO {
 			final String eventoTipo, final String eventoFechaHora, final String tipoNovedad,
 			final String horaReportada, final String observacion, final String reportadoPor,
 			final String origen) {
+		if (idEmpleado <= 0) {
+			return (0);
+		}
 		final String sql = " INSERT INTO general.empleado_evento_novedad "
 				+ " (id, fecha, idtienda, evento_tipo, evento_fecha, evento_fecha_hora_log, "
 				+ "  tipo_novedad, hora_reportada, observacion_reporte, reportado_por, origen) "
@@ -215,6 +221,9 @@ public class BiometriaNovedadDAO {
 			final int idTienda, final String accion, final String antesTipo, final String antesFechaHora,
 			final String despuesTipo, final String despuesFechaHora, final String usuario,
 			final String observacion) {
+		if (idEmpleado <= 0) {
+			return ("El id de empleado debe ser mayor que cero; no se permiten eventos sobre Empleado 0.");
+		}
 		if (!"MODIFICA".equals(accion) && !"AGREGA".equals(accion) && !"ELIMINA".equals(accion)) {
 			return ("La accion debe ser MODIFICA, AGREGA o ELIMINA.");
 		}
