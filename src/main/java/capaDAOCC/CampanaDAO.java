@@ -61,7 +61,16 @@ public class CampanaDAO {
 			" AND politica_datos = 'S'"
 			+ " AND NOT EXISTS (SELECT 1 FROM pizzaamericana.cliente c"
 			+ "                  WHERE c.idpersona = crm.persona_resumen.idpersona"
-			+ "                    AND IFNULL(c.envio_publicidad,'N') <> 'S')";
+			+ "                    AND IFNULL(c.envio_publicidad,'N') <> 'S')"
+			//Quien se dio de baja o marco spam desde un correo. La baja se escribe
+			//en cliente, y quien solo compra en tienda no tiene fila alli: se
+			//quedaba sin donde guardarla y volvia a recibir. Por eso se mira
+			//tambien el aviso de Brevo tal como llego. Vale para todos los
+			//canales, igual que la baja en cliente.
+			+ " AND NOT EXISTS (SELECT 1 FROM crm.log_webhook_brevo b"
+			+ "                  WHERE b.email = TRIM(crm.persona_resumen.email)"
+			+ "                    AND b.evento IN ('unsubscribed','unsubscribe',"
+			+ "                        'unsubscription','contact_deleted','spam','complaint'))";
 
 	/**
 	 * Un correo que Brevo va a aceptar.
@@ -1165,6 +1174,16 @@ public class CampanaDAO {
 				.append("                  WHERE cp.idpersona = crm.persona_resumen.idpersona")
 				.append("                    AND cp.ultima_fecha_publicidad IS NOT NULL")
 				.append("                    AND cp.ultima_fecha_publicidad > CURRENT_DATE - INTERVAL ? DAY)");
+			valores.add(Integer.valueOf(e.diasSinPublicidad));
+			// La marca de arriba vive en cliente, y quien solo compra en tienda
+			// no tiene fila alli: nunca quedaba sellado y entraba a todas las
+			// tandas. Por eso se mira tambien lo que de verdad se le envio, que
+			// se guarda por persona. Mismo corte de dias que arriba.
+			w.append(" AND NOT EXISTS (SELECT 1 FROM crm.campana_destinatario cd")
+				.append("                  WHERE cd.idpersona = crm.persona_resumen.idpersona")
+				.append("                    AND cd.estado = 'ENVIADO'")
+				.append("                    AND cd.enviado_en >= CURRENT_DATE - INTERVAL ? DAY")
+				.append("                                         + INTERVAL 1 DAY)");
 			valores.add(Integer.valueOf(e.diasSinPublicidad));
 		}
 
