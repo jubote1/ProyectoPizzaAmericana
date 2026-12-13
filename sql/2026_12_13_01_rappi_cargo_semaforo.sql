@@ -29,7 +29,8 @@ CREATE TABLE IF NOT EXISTS pizzaamericana.rappi_cargo_semaforo (
 -- RP_CARGO_SEMAFORO          1 prendido, 0 se crea como antes
 -- RP_CARGO_PROPINA_MAX       tope en pesos; 0 no deja mandar propina. Cargo NO pone tope.
 -- RP_CARGO_PROPINA_SIEMPRE   1 ofrece propina tambien en verde
--- RP_CARGO_ETA_ALERTA        desde cuantos minutos estimados se pone en amarillo
+-- RP_CARGO_ETA_ALERTA        desde cuantos minutos estimados se pone en amarillo (75 = 20% de las
+--                            ordenes de nov-dic; con 65 saltaba en el 69%)
 -- RP_CARGO_MIN_ALERTA        minutos sin repartidor para avisar
 INSERT IGNORE INTO general.parametros (valorparametro, valornumerico, valortexto)
 VALUES ('RP_CARGO_SEMAFORO', 1, 'Semaforo de Rappi Cargo antes de crear la orden (1 si, 0 no)');
@@ -38,7 +39,7 @@ VALUES ('RP_CARGO_PROPINA_MAX', 5000, 'Propina maxima al repartidor de Cargo, pa
 INSERT IGNORE INTO general.parametros (valorparametro, valornumerico, valortexto)
 VALUES ('RP_CARGO_PROPINA_SIEMPRE', 0, 'Ofrecer propina aun con el semaforo en verde (1 si, 0 no)');
 INSERT IGNORE INTO general.parametros (valorparametro, valornumerico, valortexto)
-VALUES ('RP_CARGO_ETA_ALERTA', 65, 'Minutos estimados por Cargo desde los que el semaforo pasa a amarillo');
+VALUES ('RP_CARGO_ETA_ALERTA', 75, 'Minutos estimados por Cargo desde los que el semaforo pasa a amarillo');
 INSERT IGNORE INTO general.parametros (valorparametro, valornumerico, valortexto)
 VALUES ('RP_CARGO_MIN_ALERTA', 15, 'Minutos sin repartidor para avisar en la pantalla de Cargo');
 

@@ -148,7 +148,7 @@ public final class SemaforoRappiCargoCtrl {
 		final int esperando = RappiCargoSemaforoDAO.sinRepartidor(tienda, minutosAlerta).size();
 
 		final List<String> motivos = new ArrayList<String>();
-		final String nivel = evaluar(v, anterior, esperando, minutosAlerta, parametro("RP_CARGO_ETA_ALERTA", 65),
+		final String nivel = evaluar(v, anterior, esperando, minutosAlerta, parametro("RP_CARGO_ETA_ALERTA", 75),
 				motivos);
 
 		final int maximo = propinaMaxima();
