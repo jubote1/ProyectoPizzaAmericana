@@ -211,7 +211,8 @@ var clienteActual = {
     emailfact: "",
     clientesiniden: "S",
     idtipopersona: 2,
-    identificacion: "222222222222"
+    identificacion: "222222222222",
+    nombrecompania: ""
 };
 
 $(document).ready(function () {
@@ -258,6 +259,7 @@ $(document).ready(function () {
             $("#seccionFacturaElectronica").slideUp(180);
             $("#badgeEstadoFactura").removeClass("badge-primary text-white").addClass("badge-light text-muted").html("<i class='fas fa-user-tag mr-1'></i>Consumidor Final (Sin Identificación)");
         }
+        sugerirRazonSocial();
         sincronizarDatosCliente();
     });
 
@@ -319,6 +321,16 @@ $(document).ready(function () {
         if ($("#chkModoDirNomenclatura").is(":checked")) {
             construirDireccionDesdeNomenclatura();
         }
+        sincronizarDatosCliente();
+    });
+
+    // El nombre de la factura se va llenando con el del cliente mientras nadie lo escriba a mano
+    $("#cliNombres, #cliApellidos, #cliTipoPersona").on("input change", function () {
+        sugerirRazonSocial();
+        sincronizarDatosCliente();
+    });
+    $("#cliNombreCompania").on("input change", function () {
+        $(this).data("escrito", $(this).val().trim() !== "");
         sincronizarDatosCliente();
     });
 
@@ -827,10 +839,12 @@ function seleccionarClienteDeTabla(cli) {
         $("#cliTipoPersona").val(tipoPersCli);
         $("#cliIdentificacion").val(idenCli !== "222222222222" ? idenCli : "");
         $("#cliEmailFacturacion").val(emailFactCli);
+        ponerRazonSocial(cli.nombrecompania);
         $("#chkFacturaElectronica").prop("checked", true).trigger("change");
     } else {
         $("#cliIdentificacion").val("");
         $("#cliEmailFacturacion").val("");
+        ponerRazonSocial(cli.nombrecompania);
         $("#chkFacturaElectronica").prop("checked", false).trigger("change");
     }
 
@@ -881,7 +895,8 @@ function establecerClienteGenerico() {
         emailfact: "",
         clientesiniden: "S",
         idtipopersona: 2,
-        identificacion: "222222222222"
+        identificacion: "222222222222",
+        nombrecompania: ""
     };
     clienteUbicado = true;
     $("#chkPoliticaDatos").prop("checked", true);
@@ -894,6 +909,7 @@ function establecerClienteGenerico() {
     $("#cliMunicipio").val("Medellin");
     $("#cliEmail").val("");
     $("#cliObservacion").val("");
+    ponerRazonSocial("");
     $("#chkFacturaElectronica").prop("checked", false).trigger("change");
     $("#contenedorTablaClientes").hide();
     limpiarContextoHistoricoYOfertasCliente();
@@ -1728,6 +1744,28 @@ function sincronizarCamposNomenclaturaEnEstado() {
     }
 }
 
+// El que ya tiene el cliente guardado manda; si no tiene, queda libre para sugerirlo.
+function ponerRazonSocial(valor) {
+    var texto = (valor || "").trim();
+    $("#cliNombreCompania").val(texto).data("escrito", texto !== "");
+}
+
+// Persona natural: nombre y apellido. A una empresa no se le adivina la razón social.
+function sugerirRazonSocial() {
+    var $campo = $("#cliNombreCompania");
+    if (!$("#chkFacturaElectronica").is(":checked") || $campo.data("escrito")) {
+        return;
+    }
+    var nombre = "";
+    if ((parseInt($("#cliTipoPersona").val()) || 2) === 2) {
+        nombre = ($("#cliNombres").val().trim() + " " + $("#cliApellidos").val().trim()).trim();
+        if (nombre.toLowerCase() === "cliente mostrador") {
+            nombre = "";
+        }
+    }
+    $campo.val(nombre.substring(0, 100));
+}
+
 function sincronizarDatosCliente() {
     clienteActual.nombres = $("#cliNombres").val().trim() || "Cliente Mostrador";
     clienteActual.apellidos = $("#cliApellidos").val().trim();
@@ -1745,11 +1783,13 @@ function sincronizarDatosCliente() {
         clienteActual.idtipopersona = parseInt($("#cliTipoPersona").val()) || 2;
         clienteActual.identificacion = $("#cliIdentificacion").val().trim();
         clienteActual.emailfact = $("#cliEmailFacturacion").val().trim();
+        clienteActual.nombrecompania = $("#cliNombreCompania").val().trim();
     } else {
         clienteActual.clientesiniden = "S";
         clienteActual.idtipopersona = 2;
         clienteActual.identificacion = "222222222222";
         clienteActual.emailfact = "";
+        clienteActual.nombrecompania = "";
     }
 
     actualizarResumenClienteComanda();
@@ -4533,6 +4573,17 @@ function abrirModalConfirmacionPedido() {
             $("#cliIdentificacion").focus();
             return;
         }
+        // La DIAN la rechaza con puntos, guiones o espacios; las letras sí valen (pasaportes).
+        if (!/^[A-Za-z0-9]+$/.test(clienteActual.identificacion)) {
+            alert("La identificación para factura electrónica va sin puntos, guiones ni espacios: solo números (o letras y números si es pasaporte).");
+            $("#cliIdentificacion").focus();
+            return;
+        }
+        if (!clienteActual.nombrecompania) {
+            alert("Para factura electrónica DIAN debe ingresar el nombre o la razón social.");
+            $("#cliNombreCompania").focus();
+            return;
+        }
         if (!clienteActual.emailfact) {
             alert("Para factura electrónica DIAN debe ingresar el correo electrónico de facturación.");
             $("#cliEmailFacturacion").focus();
@@ -4587,12 +4638,14 @@ function abrirModalConfirmacionPedido() {
         $("#badgeModalFacturaTipo").removeClass("badge-info").addClass("badge-primary").text("Factura Electrónica (DIAN)");
         $("#txtModalFactTipoPersona").text(clienteActual.idtipopersona === 1 ? "1 - Persona Jurídica (NIT)" : "2 - Persona Natural (Cédula)");
         $("#txtModalFactIdentificacion").text(clienteActual.identificacion);
+        $("#txtModalFactNombre").text(clienteActual.nombrecompania);
         $("#txtModalFactEmail").text(clienteActual.emailfact);
         $("#bodyModalFactura").show();
     } else {
         $("#badgeModalFacturaTipo").removeClass("badge-primary").addClass("badge-secondary").text("Consumidor Final (Sin Identificación)");
         $("#txtModalFactTipoPersona").text("No aplica");
         $("#txtModalFactIdentificacion").text("222222222222");
+        $("#txtModalFactNombre").text("No aplica");
         $("#txtModalFactEmail").text("No registrado (Consumidor Final)");
     }
 
@@ -4884,6 +4937,7 @@ function ejecutarDespachoTiendaDefinitivo() {
             clientesiniden: clienteActual.clientesiniden,
             idtipopersona: clienteActual.idtipopersona,
             identificacion: clienteActual.identificacion,
+            nombrecompania: clienteActual.nombrecompania || "",
             politicadatos: clienteActual.politicaDatos || "S"
         },
         solicitud: {
@@ -5043,7 +5097,8 @@ function limpiarPantallaTrasDespacho() {
         emailfact: "",
         clientesiniden: "S",
         idtipopersona: 2,
-        identificacion: "222222222222"
+        identificacion: "222222222222",
+        nombrecompania: ""
     };
     clienteUbicado = (obtenerTipoPedidoActual() !== 1);
     indiceLineaEnEdicion = -1;
@@ -5057,6 +5112,7 @@ function limpiarPantallaTrasDespacho() {
     $("#chkModoDirNomenclatura").prop("checked", true);
     aplicarModoNomenclaturaUI();
     $("#cliIdentificacion, #cliEmailFacturacion").val("");
+    ponerRazonSocial("");
     $("#cliMunicipio, #cliTipoPersona").prop("selectedIndex", 0);
     $("#mapaBusqDireccion, #mapaBusqBarrio").val("");
     $("#chkFacturaElectronica").prop("checked", false).trigger("change");

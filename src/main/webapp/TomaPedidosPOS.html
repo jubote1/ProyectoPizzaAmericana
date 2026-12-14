@@ -146,7 +146,7 @@
                     </div>
                     <div class="form-group col-md-4 mb-1">
                         <label for="cliIdentificacion" class="label-campo">Identificación (Cédula o NIT)</label>
-                        <input type="text" id="cliIdentificacion" class="form-control form-control-sm font-weight-bold" placeholder="Ej: 10203040 o 900123456-1">
+                        <input type="text" id="cliIdentificacion" class="form-control form-control-sm font-weight-bold" placeholder="Sin puntos ni guion. Ej: 10203040 o 900123456">
                     </div>
                     <div class="form-group col-md-5 mb-1">
                         <label for="cliEmailFacturacion" class="label-campo">Correo Envío Factura DIAN</label>
@@ -158,6 +158,12 @@
                                 </button>
                             </div>
                         </div>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group col-md-12 mb-1">
+                        <label for="cliNombreCompania" class="label-campo">Nombre o Razón Social (así sale en la factura)</label>
+                        <input type="text" id="cliNombreCompania" class="form-control form-control-sm font-weight-bold" maxlength="100" placeholder="Persona natural: nombre y apellido. Empresa: razón social">
                     </div>
                 </div>
             </div>
@@ -1037,6 +1043,7 @@
                                     <div class="row mb-1">
                                         <div class="col-6"><b>Tipo Persona:</b> <span id="txtModalFactTipoPersona">-</span></div>
                                         <div class="col-6"><b>Cédula / NIT:</b> <span id="txtModalFactIdentificacion" class="font-weight-bold">-</span></div>
+                                        <div class="col-12"><b>Nombre / Razón social:</b> <span id="txtModalFactNombre" class="font-weight-bold">-</span></div>
                                     </div>
                                     <div>
                                         <b>Correo Facturación DIAN:</b> <span id="txtModalFactEmail" class="text-primary">-</span>
@@ -1566,7 +1573,7 @@
                                             </div>
                                             <div class="d-flex align-items-center mb-2">
                                                 <span class="manual-step-badge">3</span>
-                                                <b>Facturación DIAN:</b> Active la casilla si requiere Factura Electrónica formal con NIT/Cédula y correo DIAN.
+                                                <b>Facturación DIAN:</b> Active la casilla si requiere Factura Electrónica formal con NIT/Cédula (sin puntos ni guion), nombre o razón social y correo DIAN.
                                             </div>
                                             <div class="d-flex align-items-center mb-2">
                                                 <span class="manual-step-badge">4</span>
@@ -1660,7 +1667,7 @@
                                                     <tr>
                                                         <td><b>Factura Electrónica</b></td>
                                                         <td><span class="badge badge-primary">Activada [x]</span></td>
-                                                        <td>Tipo Persona (Natural / Jurídica), Cédula/NIT y Correo DIAN.</td>
+                                                        <td>Tipo Persona (Natural / Jurídica), Cédula/NIT (sin puntos ni guion), Nombre o Razón Social y Correo DIAN. Todos obligatorios.</td>
                                                         <td>Envío directo a la DIAN y al correo electrónico tributario del cliente.</td>
                                                     </tr>
                                                 </tbody>
@@ -2030,6 +2037,6 @@
     <script type="text/javascript" src="js/bootstrap.min.js"></script>
     <script type="text/javascript" src="js/jquery-confirm.min.js"></script>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <script type="text/javascript" src="js/tomapedidospos.js?v=20261214_01"></script>
+    <script type="text/javascript" src="js/tomapedidospos.js?v=20261214_02"></script>
 </body>
 </html>

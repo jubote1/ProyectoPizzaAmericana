@@ -514,6 +514,17 @@ public class MotorFinalizarPedido extends HttpServlet {
 						if (clJson.has("identificacion")) {
 							cli.setIdentificacion(clJson.get("identificacion").getAsString());
 						}
+						if (clJson.has("nombrecompania") && !clJson.get("nombrecompania").isJsonNull()
+								&& !clJson.get("nombrecompania").getAsString().trim().isEmpty()) {
+							cli.setNombreCompania(clJson.get("nombrecompania").getAsString().trim());
+						}
+						// La tienda factura con la razon social: sin ella la factura no sale.
+						if ("N".equalsIgnoreCase(cli.getClienteSinIden())
+								&& (cli.getNombreCompania() == null || cli.getNombreCompania().trim().isEmpty())) {
+							String nombreFactura = ((cli.getNombres() == null ? "" : cli.getNombres().trim()) + " "
+									+ (cli.getApellidos() == null ? "" : cli.getApellidos().trim())).trim();
+							cli.setNombreCompania(nombreFactura.substring(0, Math.min(100, nombreFactura.length())));
+						}
 						if (clJson.has("politicadatos")) {
 							cli.setPoliticaDatos(clJson.get("politicadatos").getAsString());
 						}
@@ -592,7 +603,8 @@ public class MotorFinalizarPedido extends HttpServlet {
 									+ "facturar_sin = ?, "
 									+ "email_facturacion = CASE WHEN ? = 'N' THEN COALESCE(NULLIF(?, ''), email_facturacion) ELSE email_facturacion END, "
 									+ "idtipopersona = CASE WHEN ? = 'N' AND ? > 0 THEN ? ELSE idtipopersona END, "
-									+ "identificacion = CASE WHEN ? = 'N' THEN COALESCE(NULLIF(?, ''), identificacion) ELSE identificacion END "
+									+ "identificacion = CASE WHEN ? = 'N' THEN COALESCE(NULLIF(?, ''), identificacion) ELSE identificacion END, "
+									+ "nombrecompania = CASE WHEN ? = 'N' THEN COALESCE(NULLIF(?, ''), nombrecompania) ELSE nombrecompania END "
 									+ "where idcliente = ?")) {
 								String celUpd = cli.getTelefonoCelular() != null ? cli.getTelefonoCelular() : "";
 								String factSin = (cli.getClienteSinIden() != null && !cli.getClienteSinIden().trim().isEmpty())
@@ -632,7 +644,9 @@ public class MotorFinalizarPedido extends HttpServlet {
 								psUpdCli.setInt(25, tipoPersUpd);
 								psUpdCli.setString(26, factSin);
 								psUpdCli.setString(27, idenUpd);
-								psUpdCli.setInt(28, cli.getIdcliente());
+								psUpdCli.setString(28, factSin);
+								psUpdCli.setString(29, cli.getNombreCompania() != null ? cli.getNombreCompania().trim() : "");
+								psUpdCli.setInt(30, cli.getIdcliente());
 								psUpdCli.executeUpdate();
 							} catch (Exception exUpdCli) {
 								// Ignorado si falla el update puntual
