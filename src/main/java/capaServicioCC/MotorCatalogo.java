@@ -66,16 +66,17 @@ public class MotorCatalogo extends HttpServlet {
 			} else {
 				canal = canal.trim().toUpperCase();
 			}
+			int idTienda = parsearIdTienda(request.getParameter("idtienda"));
 			if ("menu".equalsIgnoreCase(accion)) {
 				// El menu dejo de ser uno solo: cada canal tiene el suyo en
 				// pos_central.configuracion_menu. Esta pantalla la usa el Contact
 				// Center, asi que ese es el canal por defecto; el parametro queda
 				// para poder pedir el de las tiendas sin tocar codigo.
-				out.write(obtenerMenuCompleto(con, canal));
+				out.write(obtenerMenuCompleto(con, canal, idTienda));
 			} else if ("producto".equalsIgnoreCase(accion)) {
 				String idStr = request.getParameter("id");
 				int idProducto = (idStr != null && !idStr.trim().isEmpty()) ? Integer.parseInt(idStr.trim()) : 0;
-				out.write(obtenerDetalleProducto(con, idProducto, canal));
+				out.write(obtenerDetalleProducto(con, idProducto, canal, idTienda));
 			} else if ("modificadores".equalsIgnoreCase(accion)) {
 				String idStr = request.getParameter("id");
 				int idProducto = (idStr != null && !idStr.trim().isEmpty()) ? Integer.parseInt(idStr.trim()) : 0;
@@ -92,7 +93,68 @@ public class MotorCatalogo extends HttpServlet {
 		}
 	}
 
-	private String obtenerMenuCompleto(Connection con, String canal) throws Exception {
+	private int parsearIdTienda(String raw) {
+		if (raw == null || raw.trim().isEmpty()) {
+			return 0;
+		}
+		try {
+			int id = Integer.parseInt(raw.trim());
+			return id > 0 ? id : 0;
+		} catch (Exception e) {
+			return 0;
+		}
+	}
+
+	/**
+	 * Resuelve los idproducto de pos_central que corresponden a productos bloqueados
+	 * para la tienda en pizzaamericana.producto_no_existente (conectando el bloqueador
+	 * del tomador anterior con el catalogo de pos_central).
+	 */
+	private java.util.Set<Integer> obtenerProductosBloqueadosPos(Connection con, int idTienda) {
+		java.util.Set<Integer> bloqueados = new java.util.HashSet<Integer>();
+		if (con == null || idTienda <= 0) {
+			return bloqueados;
+		}
+		// 1. Mapeo directo por equivalencia_producto (evitando colisiones con especialidades 'ESPECIALIDAD')
+		String sqlEq = "SELECT DISTINCT ep.idproducto_pos "
+				+ "FROM pizzaamericana.producto_no_existente pne "
+				+ "JOIN pos_central.equivalencia_producto ep "
+				+ "  ON ep.idproducto_central = pne.idproducto "
+				+ " AND COALESCE(ep.idespecialidad_central, 0) = 0 "
+				+ " AND ep.tipo IN ('PRODUCTO', 'EXCEPCION') "
+				+ "WHERE pne.idtienda = ? AND pne.idproducto > 0 AND ep.idproducto_pos > 0";
+		try (PreparedStatement ps = con.prepareStatement(sqlEq)) {
+			ps.setInt(1, idTienda);
+			try (ResultSet rs = ps.executeQuery()) {
+				while (rs.next()) {
+					bloqueados.add(rs.getInt(1));
+				}
+			}
+		} catch (Exception ignored) {
+		}
+		// 2. Respaldo por nombre normalizado (cubre bebidas mapeadas solo como SABOR o sin equivalencia directa)
+		String sqlNom = "SELECT DISTINCT pp.idproducto "
+				+ "FROM pizzaamericana.producto_no_existente pne "
+				+ "JOIN pizzaamericana.producto lp ON lp.idproducto = pne.idproducto "
+				+ "JOIN pos_central.producto pp "
+				+ "  ON LOWER(TRIM(pp.descripcion)) = LOWER(TRIM(REPLACE(REPLACE(lp.nombre, '(ESP)', ''), '  ', ' '))) "
+				+ "WHERE pne.idtienda = ? AND pne.idproducto > 0 "
+				+ "  AND (pp.no_venta = 0 OR pp.no_venta = '0' OR pp.no_venta = 0x30) "
+				+ "  AND COALESCE(pp.tipo_producto, '') <> 'D'";
+		try (PreparedStatement ps = con.prepareStatement(sqlNom)) {
+			ps.setInt(1, idTienda);
+			try (ResultSet rs = ps.executeQuery()) {
+				while (rs.next()) {
+					bloqueados.add(rs.getInt(1));
+				}
+			}
+		} catch (Exception ignored) {
+		}
+		return bloqueados;
+	}
+
+	private String obtenerMenuCompleto(Connection con, String canal, int idTienda) throws Exception {
+		java.util.Set<Integer> bloqueadosPos = obtenerProductosBloqueadosPos(con, idTienda);
 		// 1. Obtener categorias (multimenus)
 		String sqlMulti = "select idmultimenu, nombre from pos_central.nombre_multimenu order by idmultimenu";
 		List<Map<String, Object>> listaMulti = new ArrayList<Map<String, Object>>();
@@ -141,6 +203,9 @@ public class MotorCatalogo extends HttpServlet {
 						List<Map<String, Object>> items = (List<Map<String, Object>>) multi.get("items");
 						Map<String, Object> item = new HashMap<String, Object>();
 						int idProd = rs.getInt("idproducto");
+						if (bloqueadosPos.contains(idProd)) {
+							continue;
+						}
 						if (idMulti == 2) {
 							gaseosasPresentes.add(idProd);
 						}
@@ -183,7 +248,7 @@ public class MotorCatalogo extends HttpServlet {
 			try (PreparedStatement ps = con.prepareStatement(sqlGasTienda); ResultSet rs = ps.executeQuery()) {
 				while (rs.next()) {
 					int idProd = rs.getInt("idproducto");
-					if (gaseosasPresentes.contains(idProd)) {
+					if (bloqueadosPos.contains(idProd) || gaseosasPresentes.contains(idProd)) {
 						continue;
 					}
 					gaseosasPresentes.add(idProd);
@@ -211,16 +276,21 @@ public class MotorCatalogo extends HttpServlet {
 
 		Map<String, Object> resp = new HashMap<String, Object>();
 		resp.put("servidorFechaHora", CatalogoPos.fechaHoraAhoraColombia());
+		resp.put("idtienda", idTienda);
+		resp.put("bloqueadosPos", bloqueadosPos);
 		resp.put("multimenus", listaMulti);
 		return GSON.toJson(resp);
 	}
 
-	private String obtenerDetalleProducto(Connection con, int idProducto, String canal) throws Exception {
+	private String obtenerDetalleProducto(Connection con, int idProducto, String canal, int idTienda) throws Exception {
 		if (idProducto <= 0) {
 			return "{\"error\":\"idproducto invalido\"}";
 		}
 
+		java.util.Set<Integer> bloqueadosPos = obtenerProductosBloqueadosPos(con, idTienda);
 		Map<String, Object> resp = new HashMap<String, Object>();
+		resp.put("idtienda", idTienda);
+		resp.put("bloqueadoTienda", Boolean.valueOf(bloqueadosPos.contains(idProducto)));
 
 		// Cuantas preguntas forzadas tiene el producto en pos_central: 5, o 10 con la migracion 2026_11_12_01
 		final int nPreg = capaControladorCC.motor.CatalogoPos.cantidadPreguntas(con);
@@ -305,8 +375,8 @@ public class MotorCatalogo extends HttpServlet {
 				}
 			}
 
-			// Opciones de esta pregunta (ordenadas alfabeticamente por descripcion)
-			String sqlOp = "select ef.idproducto, p.descripcion, ef.precio as col_precio, "
+			// Opciones de esta pregunta (ordenadas alfabeticamente por descripcion), excluyendo bloqueadas en tienda
+			String sqlOp = "select ef.idproducto, p.descripcion, p.tipo_producto as tipo, ef.precio as col_precio, "
 					+ "p.precio1, p.precio2, p.precio3, p.precio4, p.precio5, p.precio6, p.precio7, p.precio8, p.precio9, p.precio10, "
 					+ "p.modificadorcon, p.modificadorsin, p.mod_con_pregunta "
 					+ "from pos_central.eleccion_forzada ef "
@@ -318,9 +388,14 @@ public class MotorCatalogo extends HttpServlet {
 				ps.setInt(1, idPregunta);
 				try (ResultSet rs = ps.executeQuery()) {
 					while (rs.next()) {
+						int idOpcion = rs.getInt("idproducto");
+						if (bloqueadosPos.contains(idOpcion)) {
+							continue;
+						}
 						Map<String, Object> op = new HashMap<String, Object>();
-						op.put("idproducto", rs.getInt("idproducto"));
+						op.put("idproducto", idOpcion);
 						op.put("descripcion", rs.getString("descripcion"));
+						op.put("tipo", rs.getString("tipo"));
 						String colPrecio = rs.getString("col_precio");
 						if (colPrecio == null || colPrecio.trim().isEmpty()) {
 							colPrecio = "precio1";

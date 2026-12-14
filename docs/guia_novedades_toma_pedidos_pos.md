@@ -196,6 +196,17 @@ En la comanda lateral y en la comanda de cocina de la tienda se imprime:
   * Cada ítem de la comanda incluye ahora el botón **`✏️ Editar`**, que reabre `#modalProductoConfig` con todas las selecciones previas precargadas (entera/mitades, sabores, ingredientes de *Arma tu Pizza*, adiciones divisibles, modificadores `CON`/`SIN`, gaseosa, tarifa `$8.000 ↔ $6.000` y cantidad) y guarda los cambios **sin eliminar ni volver a crear el producto**.
   * En pizzas y combos que incluyen pregunta de gaseosa aparece adicionalmente el botón rápido **`🥤 + Gaseosa $6k`** (o **`🥤 Gaseosa`**) que abre el modal y desplaza/resalta directamente la pregunta de gaseosa en un clic.
 
+### Novedad 19: Bloqueo de Productos por Tienda, CON/SIN por Mitad Real, Hawaiana Artesanal y Estofadas Enteras (`2026-12-14`)
+* **Modificadores `PRODUCTO CON` / `PRODUCTO SIN` por mitad (`tomapedidospos.js` + `MotorPedidoV1`):**
+  * Se corrigió `obtenerContextoSaboresModal()` (antes buscaba `.pregunta-box` en vez de `.pregunta-seccion`) para que la barra **«¿Para cuál parte de la pizza aplica el CON / SIN?»** (**Toda la Pizza**, **Mitad 1**, **Mitad 2**) aparezca siempre en pizzas mitad y mitad — tanto al crear como al editar — y cargue correctamente los ingredientes disponibles de Mitad 1, Mitad 2 o combinados para Toda la Pizza (y en sabores simples como Estofadas).
+  * Se corrigió también la duplicación de prefijos (`SIN Sin...` / `CON Con...`) en `MotorPedidoV1`, garantizando textos limpios hacia `pizzaamericana.detalle_pedido` y el POS de tienda.
+* **Conexión del bloqueador de productos por tienda (`MotorCatalogo` + `tomapedidospos.js`):**
+  * `MotorCatalogo` acepta `idtienda` en `accion=menu` y `accion=producto`, consultando `pizzaamericana.producto_no_existente` mapeado vía `pos_central.equivalencia_producto` y nombre normalizado de catálogo (`Sprite Zero 1.5 Lts`, `Agua Brisa Limón 1.5 Lts`, `Fresh Mandarina P400`, `Pizza GD Estofada` en Niquía, etc.).
+  * Al asignar o cambiar la tienda en `TomaPedidosPOS`, se recarga el catálogo y las preguntas forzadas filtradas para esa tienda y se alerta si ya existía algún producto bloqueado en la comanda.
+* **Hawaiana Artesanal única y Estofadas de 1 sabor (`sql/2026_12_14_01_estofadas_enteras_y_hawaiana_artesanal.sql`):**
+  * Se aseguró la presencia de **Hawaiana Artesanal** (`585 XL`, `586 GD`, `587 MD`, `588 PZ`) en todas las preguntas forzadas y se desactivó `Hawaiana` clásica (`303`, `330`, `357`, `384`, `estado = 0` en `pos_central.eleccion_forzada`).
+  * Se configuraron las preguntas de **Estofadas** (`idpregunta` `43` MD y `44` GD) con `permite_dividir = 1` para permitir únicamente 1 sabor completo (sin mitad y mitad).
+
 ---
 
 > [!IMPORTANT]

@@ -392,10 +392,11 @@ public class MotorPedidoV1 implements MotorPedido {
 			}
 			MotorResultado.Linea modLinea = linea(mp.id, m.cantidad * q, precioMod, maestra.ref, refSobre, "MODIFICADOR");
 			modLinea.mitad = m.mitad;
+			String descModLimpia = mp.descripcion != null ? mp.descripcion.trim().replaceFirst("(?i)^(sin|con)\\s+", "") : "";
 			if ("SIN".equalsIgnoreCase(m.tipo)) {
-				modLinea.descripcion = "SIN " + mp.descripcion;
+				modLinea.descripcion = "SIN " + descModLimpia;
 			} else if ("CON".equalsIgnoreCase(m.tipo) || (m.tipo != null && m.tipo.startsWith("ARMA"))) {
-				modLinea.descripcion = "CON " + mp.descripcion;
+				modLinea.descripcion = "CON " + descModLimpia;
 			}
 			r.lineas.add(modLinea);
 		}

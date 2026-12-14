@@ -4,6 +4,8 @@
  */
 
 var catalogoMenu = null;
+var ultimoMenuIdTienda = null;
+var bloqueadosTiendaIds = [];
 var productoEnEdicion = null;
 var indiceLineaEnEdicion = -1; // -1 = agregando producto nuevo; >= 0 = editando item existente en draftLineas
 var cacheProductosDetalle = {}; // Cache de ficha de productos (?accion=producto) para edicion rapida y atajos de gaseosa
@@ -374,6 +376,7 @@ $(document).ready(function () {
                     contingenciaTiendaForzada = false;
                     verificarTiendaPiloto();
                     consultarTiempoTienda(tiendaCoberturaCliente.id);
+                    actualizarCatalogoPorTienda();
                 }
             }
         }
@@ -390,6 +393,7 @@ $(document).ready(function () {
         if (nuevoIdTienda <= 0) {
             contingenciaTiendaForzada = false;
             actualizarEstadoUbicacionUI();
+            actualizarCatalogoPorTienda();
             return;
         }
 
@@ -422,6 +426,7 @@ $(document).ready(function () {
         contingenciaTiendaForzada = false;
         verificarTiendaPiloto();
         consultarTiempoTienda(nuevoIdTienda);
+        actualizarCatalogoPorTienda();
         actualizarEstadoUbicacionUI();
         cotizarEnVivo();
     });
@@ -435,6 +440,7 @@ $(document).ready(function () {
             tiendaPendienteConfirmacion = null;
             verificarTiendaPiloto();
             consultarTiempoTienda(tiendaCoberturaCliente.id);
+            actualizarCatalogoPorTienda();
             actualizarEstadoUbicacionUI();
             cotizarEnVivo();
         }
@@ -447,6 +453,7 @@ $(document).ready(function () {
             contingenciaTiendaForzada = true;
             verificarTiendaPiloto();
             consultarTiempoTienda(tiendaPendienteConfirmacion.id);
+            actualizarCatalogoPorTienda();
             actualizarEstadoUbicacionUI();
             cotizarEnVivo();
         }
@@ -1822,6 +1829,7 @@ function sincronizarTiendaConCobertura(nombreTienda, idTienda) {
         $("#tiendaSelect").val(idSel);
         verificarTiendaPiloto();
         consultarTiempoTienda(idSel);
+        actualizarCatalogoPorTienda();
         actualizarEstadoUbicacionUI();
         return true;
     }
@@ -1837,12 +1845,51 @@ function verificarTiendaPiloto() {
     }
 }
 
-function cargarMenuPOS() {
+function actualizarCatalogoPorTienda() {
+    var idT = idTiendaSeleccionada();
+    if (ultimoMenuIdTienda !== idT) {
+        cacheProductosDetalle = {};
+        cargarMenuPOS(idT);
+    }
+}
+
+function alertarProductosBloqueadosEnDraft() {
+    if (!bloqueadosTiendaIds || bloqueadosTiendaIds.length === 0 || !draftLineas || draftLineas.length === 0) {
+        return;
+    }
+    var bloqueadosSet = {};
+    $.each(bloqueadosTiendaIds, function (_, idB) { bloqueadosSet[idB] = true; });
+    var conflictos = [];
+    $.each(draftLineas, function (_, l) {
+        if (bloqueadosSet[l.idproducto]) {
+            var it = buscarItemMenuCatalogo(l.idproducto);
+            conflictos.push((it && it.descripcion) ? it.descripcion : ("Producto #" + l.idproducto));
+        }
+        if (l.selecciones) {
+            $.each(l.selecciones, function (__, s) {
+                if (bloqueadosSet[s.idproductoOpcion]) {
+                    conflictos.push(s.nombre || ("Opción #" + s.idproductoOpcion));
+                }
+            });
+        }
+    });
+    if (conflictos.length > 0) {
+        alert("⚠️ Atención: Al cambiar a esta tienda, los siguientes productos ya agregados a la comanda aparecen bloqueados (no disponibles en tienda):\n\n• " + conflictos.join("\n• ") + "\n\nPor favor revisa o reemplaza esos productos antes de enviar el pedido.");
+    }
+}
+
+function cargarMenuPOS(idTiendaForzada) {
+    var idTienda = (idTiendaForzada !== undefined) ? (parseInt(idTiendaForzada) || 0) : idTiendaSeleccionada();
+    ultimoMenuIdTienda = idTienda;
+    var tabActivaId = $("#pills-tab-pos a.nav-link.active").attr("id") || "";
+
     $("#pills-tab-pos").empty();
     $("#pills-tabContent-pos").html("<div class='text-center p-4'><i class='fas fa-spinner fa-spin fa-2x text-danger'></i><p class='mt-2 text-muted'>Cargando catalogo unificado del POS...</p></div>");
 
-    $.getJSON("api/motor/catalogo?accion=menu", function (data) {
+    var urlMenu = "api/motor/catalogo?accion=menu" + (idTienda > 0 ? ("&idtienda=" + idTienda) : "");
+    $.getJSON(urlMenu, function (data) {
         catalogoMenu = data;
+        bloqueadosTiendaIds = (data && data.bloqueadosPos) ? data.bloqueadosPos : [];
         if (data && data.servidorFechaHora) {
             sincronizarRelojServidor(data.servidorFechaHora);
         }
@@ -1920,6 +1967,10 @@ function cargarMenuPOS() {
         if (!timerHorariosMenu) {
             timerHorariosMenu = setInterval(actualizarEstadoVisualHorariosMenu, 60000);
         }
+        if (tabActivaId && $("#" + tabActivaId).length > 0) {
+            $("#" + tabActivaId).tab("show");
+        }
+        alertarProductosBloqueadosEnDraft();
     }).fail(function (xhr) {
         $("#pills-tabContent-pos").html("<div class='alert alert-danger m-3'>Error al cargar menu: " + xhr.responseText + "</div>");
     });
@@ -1970,6 +2021,10 @@ function abrirModalProducto(idProducto, esEmpleadoHint, precioPuntosHint, opcion
     opcionesModalPendiente = opcionesExtra || null;
 
     function abrirConDetalle(prod) {
+        if (prod && prod.bloqueadoTienda) {
+            alert("⚠️ El producto '" + (prod.descripcion || ("#" + idProducto)) + "' se encuentra bloqueado actualmente para la tienda seleccionada.");
+            return;
+        }
         cacheProductosDetalle[prod.idproducto] = prod;
         if (prod && prod.servidorFechaHora) {
             sincronizarRelojServidor(prod.servidorFechaHora);
@@ -2006,7 +2061,9 @@ function abrirModalProducto(idProducto, esEmpleadoHint, precioPuntosHint, opcion
         $("#modalProductoConfig").modal("show");
     }
 
-    $.getJSON("api/motor/catalogo?accion=producto&id=" + idProducto + "&canal=CONTACT", function (prod) {
+    var idTiendaAct = idTiendaSeleccionada();
+    var urlProdDet = "api/motor/catalogo?accion=producto&id=" + idProducto + "&canal=CONTACT" + (idTiendaAct > 0 ? ("&idtienda=" + idTiendaAct) : "");
+    $.getJSON(urlProdDet, function (prod) {
         abrirConDetalle(prod);
     }).fail(function (xhr) {
         alert("Error al cargar opciones del producto: " + (xhr.responseText || xhr.statusText));
@@ -2086,7 +2143,9 @@ function abrirModalEdicionItemDraft(idx, opciones) {
     if (cacheProductosDetalle[idProducto]) {
         iniciarEdicionConDetalle(cacheProductosDetalle[idProducto]);
     } else {
-        $.getJSON("api/motor/catalogo?accion=producto&id=" + idProducto + "&canal=CONTACT", function (prod) {
+        var idTiendaEd = idTiendaSeleccionada();
+        var urlProdEd = "api/motor/catalogo?accion=producto&id=" + idProducto + "&canal=CONTACT" + (idTiendaEd > 0 ? ("&idtienda=" + idTiendaEd) : "");
+        $.getJSON(urlProdEd, function (prod) {
             iniciarEdicionConDetalle(prod);
         }).fail(function (xhr) {
             alert("Error al cargar el producto para editar: " + (xhr.responseText || xhr.statusText));
@@ -2206,41 +2265,52 @@ function renderizarArmaTuPizzaBox($boxContainer, idSabor, mitadNum, estadoPrevio
 }
 
 function obtenerContextoSaboresModal() {
-    var $pBox = $("#modalProductoBody .pregunta-box[data-permite-dividir='2'][data-es-adicion-divisible='0']").first();
-    if ($pBox.length === 0) {
+    var $pBox = $("#modalProductoBody .pregunta-seccion[data-permite-dividir='2']:not([data-es-adicion-divisible='1'])").first();
+    if ($pBox.length > 0) {
+        var modo = $pBox.attr("data-modo-activo") || "entera";
+        if (modo === "mitad") {
+            var $m1 = $pBox.find(".opcion-btn[data-mitad='1'].selected").first();
+            var $m2 = $pBox.find(".opcion-btn[data-mitad='2'].selected").first();
+            return {
+                esMitades: true,
+                mitad1: {
+                    id: $m1.length ? parseInt($m1.attr("data-idopcion")) : 0,
+                    nombre: $m1.length ? $m1.find("span").first().text().trim() : "Mitad 1"
+                },
+                mitad2: {
+                    id: $m2.length ? parseInt($m2.attr("data-idopcion")) : 0,
+                    nombre: $m2.length ? $m2.find("span").first().text().trim() : "Mitad 2"
+                }
+            };
+        } else {
+            var $ent = $pBox.find(".opcion-btn[data-mitad='0'].selected").first();
+            return {
+                esMitades: false,
+                entera: {
+                    id: $ent.length ? parseInt($ent.attr("data-idopcion")) : 0,
+                    nombre: $ent.length ? $ent.find("span").first().text().trim() : (productoEnEdicion ? productoEnEdicion.descripcion : "")
+                }
+            };
+        }
+    }
+    var $pSimple = $("#modalProductoBody .pregunta-seccion[data-es-sabor-simple='1']").first();
+    if ($pSimple.length > 0) {
+        var $entSimple = $pSimple.find(".opcion-btn.selected").first();
         return {
             esMitades: false,
             entera: {
-                id: productoEnEdicion ? productoEnEdicion.idproducto : 0,
-                nombre: productoEnEdicion ? productoEnEdicion.descripcion : ""
+                id: $entSimple.length ? parseInt($entSimple.attr("data-idopcion")) : 0,
+                nombre: $entSimple.length ? $entSimple.find("span").first().text().trim() : (productoEnEdicion ? productoEnEdicion.descripcion : "")
             }
         };
     }
-    var modo = $pBox.attr("data-modo-activo") || "entera";
-    if (modo === "mitad") {
-        var $m1 = $pBox.find(".opcion-btn[data-mitad='1'].selected").first();
-        var $m2 = $pBox.find(".opcion-btn[data-mitad='2'].selected").first();
-        return {
-            esMitades: true,
-            mitad1: {
-                id: $m1.length ? parseInt($m1.attr("data-idopcion")) : 0,
-                nombre: $m1.length ? $m1.find("span").first().text().trim() : "Mitad 1"
-            },
-            mitad2: {
-                id: $m2.length ? parseInt($m2.attr("data-idopcion")) : 0,
-                nombre: $m2.length ? $m2.find("span").first().text().trim() : "Mitad 2"
-            }
-        };
-    } else {
-        var $ent = $pBox.find(".opcion-btn[data-mitad='0'].selected").first();
-        return {
-            esMitades: false,
-            entera: {
-                id: $ent.length ? parseInt($ent.attr("data-idopcion")) : 0,
-                nombre: $ent.length ? $ent.find("span").first().text().trim() : (productoEnEdicion ? productoEnEdicion.descripcion : "")
-            }
-        };
-    }
+    return {
+        esMitades: false,
+        entera: {
+            id: productoEnEdicion ? productoEnEdicion.idproducto : 0,
+            nombre: productoEnEdicion ? productoEnEdicion.descripcion : ""
+        }
+    };
 }
 
 function renderizarResumenModificadoresModal() {
@@ -2351,7 +2421,7 @@ function actualizarModificadoresTienda(idSabor, mitadForzada) {
     $sec.show();
     $sec.attr("data-sabor-id", idSabor);
 
-    obtenerModificadores(idSabor, function (data) {
+    function renderizarDataModificadores(data) {
         if (!data) return;
 
         var $gridCon = $("#gridModCon").empty();
@@ -2454,7 +2524,40 @@ function actualizarModificadoresTienda(idSabor, mitadForzada) {
 
         sincronizarChipsModificadoresActivos();
         renderizarResumenModificadoresModal();
-    });
+    }
+
+    if (ctx.esMitades && modTargetMitadActual === 0 && ctx.mitad1.id > 0 && ctx.mitad2.id > 0 && ctx.mitad1.id !== ctx.mitad2.id) {
+        obtenerModificadores(ctx.mitad1.id, function (d1) {
+            obtenerModificadores(ctx.mitad2.id, function (d2) {
+                var vistosCon = {};
+                var vistosSin = {};
+                var conMerged = [];
+                var sinMerged = [];
+                $.each([d1, d2], function (_, dx) {
+                    if (!dx) return;
+                    $.each(dx.modificadoresCon || [], function (__, item) {
+                        if (!vistosCon[item.idproducto]) {
+                            vistosCon[item.idproducto] = true;
+                            conMerged.push(item);
+                        }
+                    });
+                    $.each(dx.modificadoresSin || [], function (__, item) {
+                        if (!vistosSin[item.idproducto]) {
+                            vistosSin[item.idproducto] = true;
+                            sinMerged.push(item);
+                        }
+                    });
+                });
+                renderizarDataModificadores({
+                    idproducto: ctx.mitad1.id,
+                    modificadoresCon: conMerged,
+                    modificadoresSin: sinMerged
+                });
+            });
+        });
+    } else {
+        obtenerModificadores(idSabor, renderizarDataModificadores);
+    }
 }
 
 function renderizarModalProducto(prod, draftExistente) {
@@ -2593,6 +2696,7 @@ function renderizarModalProducto(prod, draftExistente) {
                                 prevIngs.push(parseInt($(this).attr("data-id")));
                             });
                             renderizarArmaTuPizzaBox($armaBoxM2, idSel, 2, prevIngs);
+                            actualizarModificadoresTienda(idSel, modTargetMitadActual);
                             $btnClonarM1.removeClass("btn-outline-warning").addClass("btn-success").html("<i class='fas fa-check mr-1'></i>Copiado a Mitad 2");
                             setTimeout(function () {
                                 $btnClonarM1.removeClass("btn-success").addClass("btn-outline-warning").html("<i class='fas fa-clone mr-1'></i>Toda la Pizza");
@@ -2675,8 +2779,17 @@ function renderizarModalProducto(prod, draftExistente) {
                     var $selM1 = $gridM1.find(".opcion-btn.selected");
                     if ($selM1.length > 0) {
                         var idM1 = parseInt($selM1.attr("data-idopcion"));
+                        var nomM1 = $selM1.find("span").first().text().trim();
                         $gridEntera.find(".opcion-btn").removeClass("selected");
                         $gridEntera.find(".opcion-btn[data-idopcion='" + idM1 + "']").addClass("selected");
+                        modificadoresSeleccionadosModal = $.grep(modificadoresSeleccionadosModal, function (m) {
+                            return m.mitad !== 2;
+                        });
+                        $.each(modificadoresSeleccionadosModal, function (_, m) {
+                            m.mitad = 0;
+                            m.sobreProducto = idM1;
+                            m.sobreNombre = nomM1 || "Toda la Pizza";
+                        });
                         renderizarArmaTuPizzaBox($armaBoxEntera, idM1, 0);
                         actualizarModificadoresTienda(idM1, 0);
                     }
@@ -2794,8 +2907,14 @@ function renderizarModalProducto(prod, draftExistente) {
 
                 $pBox.append($adicionesGrid);
             } else {
-                // Caso C: Pregunta estándar no divisible (Gaseosas, Bebidas, Acompañantes o Salsas)
+                // Caso C: Pregunta estándar no divisible (Gaseosas, Bebidas, Acompañantes, Estofadas o Salsas)
                 $pBox.attr("data-permite-dividir", "0");
+                var esPregSaborSimple = (preg.maximo === 1 && !esPreguntaDeGaseosa(preg) && preg.opciones && preg.opciones.some(function (opChk) {
+                    return opChk.tipo === "D" || opChk.modificadorsin > 0 || opChk.modificadorcon > 0 || opChk.tieneModificadores;
+                }));
+                if (esPregSaborSimple) {
+                    $pBox.attr("data-es-sabor-simple", "1");
+                }
                 var $opGrid = $("<div></div>").addClass("opciones-grid");
                 var esRadio = (preg.maximo === 1);
 
@@ -2813,9 +2932,16 @@ function renderizarModalProducto(prod, draftExistente) {
                             if ($(this).hasClass("selected") && esPreguntaOpcional) {
                                 // Si la pregunta es opcional (obligaEleccion === 0 y minimo === 0), permite deseleccionar con otro clic
                                 $(this).removeClass("selected");
+                                if (esPregSaborSimple) {
+                                    actualizarModificadoresTienda(0, 0);
+                                }
                             } else {
                                 $opGrid.find(".opcion-btn").removeClass("selected");
                                 $(this).addClass("selected");
+                                if (esPregSaborSimple) {
+                                    limpiarModificadoresPorCambioSabor(0, op.idproducto);
+                                    actualizarModificadoresTienda(op.idproducto, 0);
+                                }
                             }
                         } else {
                             var totalSel = $opGrid.find(".opcion-btn.selected").length;
@@ -2839,6 +2965,9 @@ function renderizarModalProducto(prod, draftExistente) {
                     }
                     if (!esEdicionItem && esRadio && minReq > 0 && j === 0 && op.precio === 0) {
                         $btn.addClass("selected");
+                        if (esPregSaborSimple) {
+                            actualizarModificadoresTienda(op.idproducto, 0);
+                        }
                     }
 
                     $opGrid.append($btn);
@@ -2949,9 +3078,16 @@ function renderizarModalProducto(prod, draftExistente) {
             .html("<i class='fas fa-check mr-1'></i> Agregar a Comanda");
     }
 
-    // Si estamos editando un ítem ya presente en la comanda, restaurar todas sus elecciones previas
+    // Si estamos editando un ítem ya presente en la comanda, restaurar todas sus elecciones previas;
+    // si es ítem nuevo, inicializar modificadores del sabor preseleccionado una vez montado el DOM.
     if (esEdicionItem) {
         restaurarEstadoDraftEnModal(prod, draftExistente);
+    } else {
+        var ctxIni = obtenerContextoSaboresModal();
+        var idSabIni = ctxIni.esMitades ? (ctxIni.mitad1.id || ctxIni.mitad2.id) : ctxIni.entera.id;
+        if (idSabIni > 0) {
+            actualizarModificadoresTienda(idSabIni, ctxIni.esMitades ? 1 : 0);
+        }
     }
 
     // Eventos de botones y paneles de modificadores CON y SIN estilo tienda
@@ -3095,8 +3231,9 @@ function restaurarEstadoDraftEnModal(prod, draft) {
         });
     }
 
-    // 2. Restaurar modificadores CON y SIN
+    // 2. Restaurar modificadores CON y SIN y asegurar panel activo si aplica sabor
     var modsConSin = $.grep(mods, function (m) { return m.tipo === "CON" || m.tipo === "SIN"; });
+    var ctxRest = obtenerContextoSaboresModal();
     if (modsConSin.length > 0) {
         modificadoresSeleccionadosModal = $.map(modsConSin, function (m) {
             return {
@@ -3109,14 +3246,22 @@ function restaurarEstadoDraftEnModal(prod, draft) {
                 sobreNombre: m.sobreNombre || (m.mitad === 1 ? "Mitad 1" : (m.mitad === 2 ? "Mitad 2" : "Toda la Pizza"))
             };
         });
-        var ctxRest = obtenerContextoSaboresModal();
-        var idSabMod = ctxRest.esMitades ? (ctxRest.mitad1.id || ctxRest.mitad2.id) : ctxRest.entera.id;
+        var primerMitad = modificadoresSeleccionadosModal[0].mitad || 0;
+        var targetInit = ctxRest.esMitades ? (primerMitad === 2 ? 2 : (primerMitad === 1 ? 1 : 0)) : 0;
+        var idSabMod = ctxRest.esMitades
+            ? (targetInit === 2 ? (ctxRest.mitad2.id || ctxRest.mitad1.id) : (ctxRest.mitad1.id || ctxRest.mitad2.id))
+            : ctxRest.entera.id;
         if (idSabMod > 0) {
-            actualizarModificadoresTienda(idSabMod, ctxRest.esMitades ? (modificadoresSeleccionadosModal[0].mitad || 1) : 0);
+            actualizarModificadoresTienda(idSabMod, targetInit);
         }
         renderizarResumenModificadoresModal();
-    } else if (!prod.preguntas || prod.preguntas.length === 0) {
-        actualizarModificadoresTienda(prod.idproducto, 0);
+    } else if (ctxRest.esMitades) {
+        var idSabDef = ctxRest.mitad1.id || ctxRest.mitad2.id;
+        if (idSabDef > 0) {
+            actualizarModificadoresTienda(idSabDef, 1);
+        }
+    } else if (ctxRest.entera && ctxRest.entera.id > 0) {
+        actualizarModificadoresTienda(ctxRest.entera.id, 0);
     }
 }
 
@@ -4934,6 +5079,7 @@ function limpiarPantallaTrasDespacho() {
     $("#tiendaSelect").val("");
     verificarTiendaPiloto();
     consultarTiempoTienda(0);
+    actualizarCatalogoPorTienda();
 
     // 3. El pago (filtrando segun tipo de pedido actual: Domicilio vs Virtual Recoger)
     $("#txtValorPago").val("");
