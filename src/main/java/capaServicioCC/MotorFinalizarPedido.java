@@ -588,18 +588,33 @@ public class MotorFinalizarPedido extends HttpServlet {
 								cli.setIdcliente(idCliNuevo);
 							}
 						} else if (cli.getIdcliente() > 0) {
+							String dirReal = cli.getDireccion() != null ? cli.getDireccion().trim() : "";
+							boolean tieneDirEntrega = !dirReal.isEmpty()
+									&& !"Recoger en Tienda".equalsIgnoreCase(dirReal)
+									&& !"Mostrador Directo".equalsIgnoreCase(dirReal);
+							boolean tieneNomExpl = clJson.has("idnomenclatura");
+							int idNomUpd = tieneNomExpl ? cli.getIdnomenclatura() : 0;
+							String nom1Upd = (tieneNomExpl && idNomUpd > 0 && cli.getNumNomenclatura() != null)
+									? cli.getNumNomenclatura().trim() : "";
+							String nom2Upd = (tieneNomExpl && idNomUpd > 0 && cli.getNumNomenclatura2() != null)
+									? cli.getNumNomenclatura2().trim() : "";
+							String num3Upd = (tieneNomExpl && idNomUpd > 0 && cli.getNum3() != null)
+									? cli.getNum3().trim() : "";
+
 							try (PreparedStatement psUpdCli = con.prepareStatement(
 									"update pizzaamericana.cliente set politica_datos = ?, telefono_celular = ?, "
 									+ "telefono = COALESCE(NULLIF(telefono, ''), ?), email = ?, "
-									+ "direccion = COALESCE(NULLIF(?, ''), direccion), "
-									+ "latitud = CASE WHEN ? != 0 THEN ? ELSE latitud END, "
-									+ "longitud = CASE WHEN ? != 0 THEN ? ELSE longitud END, "
-									+ "zona = COALESCE(NULLIF(?, ''), zona), "
-									+ "observacion = COALESCE(NULLIF(?, ''), observacion), "
-									+ "idnomenclatura = CASE WHEN ? > 0 THEN ? ELSE idnomenclatura END, "
-									+ "num_nomencla1 = CASE WHEN ? > 0 THEN ? ELSE num_nomencla1 END, "
-									+ "num_nomencla2 = CASE WHEN ? > 0 THEN ? ELSE num_nomencla2 END, "
-									+ "num3 = CASE WHEN ? > 0 THEN ? ELSE num3 END, "
+									+ "direccion = CASE WHEN ? = 1 THEN ? ELSE direccion END, "
+									+ "idtienda = CASE WHEN ? = 1 AND ? > 0 THEN ? ELSE idtienda END, "
+									+ "idmunicipio = CASE WHEN ? = 1 AND ? > 0 THEN ? ELSE idmunicipio END, "
+									+ "latitud = CASE WHEN ? = 1 AND ? != 0 THEN ? ELSE latitud END, "
+									+ "longitud = CASE WHEN ? = 1 AND ? != 0 THEN ? ELSE longitud END, "
+									+ "zona = CASE WHEN ? = 1 THEN ? ELSE COALESCE(NULLIF(?, ''), zona) END, "
+									+ "observacion = CASE WHEN ? = 1 THEN ? ELSE COALESCE(NULLIF(?, ''), observacion) END, "
+									+ "idnomenclatura = CASE WHEN ? = 1 THEN ? ELSE idnomenclatura END, "
+									+ "num_nomencla1 = CASE WHEN ? = 1 THEN ? ELSE num_nomencla1 END, "
+									+ "num_nomencla2 = CASE WHEN ? = 1 THEN ? ELSE num_nomencla2 END, "
+									+ "num3 = CASE WHEN ? = 1 THEN ? ELSE num3 END, "
 									+ "facturar_sin = ?, "
 									+ "email_facturacion = CASE WHEN ? = 'N' THEN COALESCE(NULLIF(?, ''), email_facturacion) ELSE email_facturacion END, "
 									+ "idtipopersona = CASE WHEN ? = 'N' AND ? > 0 THEN ? ELSE idtipopersona END, "
@@ -613,43 +628,59 @@ public class MotorFinalizarPedido extends HttpServlet {
 								String emailFactUpd = cli.getEmailFacturacion() != null ? cli.getEmailFacturacion().trim() : "";
 								int tipoPersUpd = cli.getIdTipoPersona() > 0 ? cli.getIdTipoPersona() : 2;
 								String idenUpd = cli.getIdentificacion() != null ? cli.getIdentificacion().trim() : "";
-								int idNomUpd = cli.getIdnomenclatura();
-								String nom1Upd = cli.getNumNomenclatura() != null ? cli.getNumNomenclatura().trim() : "";
-								String nom2Upd = cli.getNumNomenclatura2() != null ? cli.getNumNomenclatura2().trim() : "";
-								String num3Upd = cli.getNum3() != null ? cli.getNum3().trim() : "";
+								int flagDir = tieneDirEntrega ? 1 : 0;
+								int flagNom = (tieneDirEntrega && tieneNomExpl) ? 1 : 0;
+								int flagZona = (tieneDirEntrega && clJson.has("zona")) ? 1 : 0;
+								int flagObs = (tieneDirEntrega && clJson.has("observacion")) ? 1 : 0;
+								String zonaVal = cli.getZonaDireccion() != null ? cli.getZonaDireccion().trim() : "";
+								String obsVal = cli.getObservacion() != null ? cli.getObservacion().trim() : "";
+
 								psUpdCli.setString(1, cli.getPoliticaDatos() != null ? cli.getPoliticaDatos() : "S");
 								psUpdCli.setString(2, celUpd);
 								psUpdCli.setString(3, celUpd);
 								psUpdCli.setString(4, cli.getEmail() != null ? cli.getEmail() : "");
-								psUpdCli.setString(5, cli.getDireccion() != null ? cli.getDireccion() : "");
-								psUpdCli.setFloat(6, cli.getLatitud());
-								psUpdCli.setFloat(7, cli.getLatitud());
-								psUpdCli.setFloat(8, cli.getLontitud());
-								psUpdCli.setFloat(9, cli.getLontitud());
-								psUpdCli.setString(10, cli.getZonaDireccion() != null ? cli.getZonaDireccion() : "");
-								psUpdCli.setString(11, cli.getObservacion() != null ? cli.getObservacion() : "");
-								psUpdCli.setInt(12, idNomUpd);
-								psUpdCli.setInt(13, idNomUpd);
-								psUpdCli.setInt(14, idNomUpd);
-								psUpdCli.setString(15, nom1Upd);
-								psUpdCli.setInt(16, idNomUpd);
-								psUpdCli.setString(17, nom2Upd);
-								psUpdCli.setInt(18, idNomUpd);
-								psUpdCli.setString(19, num3Upd);
-								psUpdCli.setString(20, factSin);
-								psUpdCli.setString(21, factSin);
-								psUpdCli.setString(22, emailFactUpd);
-								psUpdCli.setString(23, factSin);
-								psUpdCli.setInt(24, tipoPersUpd);
-								psUpdCli.setInt(25, tipoPersUpd);
-								psUpdCli.setString(26, factSin);
-								psUpdCli.setString(27, idenUpd);
-								psUpdCli.setString(28, factSin);
-								psUpdCli.setString(29, cli.getNombreCompania() != null ? cli.getNombreCompania().trim() : "");
-								psUpdCli.setInt(30, cli.getIdcliente());
+								psUpdCli.setInt(5, flagDir);
+								psUpdCli.setString(6, dirReal);
+								psUpdCli.setInt(7, flagDir);
+								psUpdCli.setInt(8, idTienda);
+								psUpdCli.setInt(9, idTienda);
+								psUpdCli.setInt(10, flagDir);
+								psUpdCli.setInt(11, idMuniRes);
+								psUpdCli.setInt(12, idMuniRes);
+								psUpdCli.setInt(13, flagDir);
+								psUpdCli.setFloat(14, cli.getLatitud());
+								psUpdCli.setFloat(15, cli.getLatitud());
+								psUpdCli.setInt(16, flagDir);
+								psUpdCli.setFloat(17, cli.getLontitud());
+								psUpdCli.setFloat(18, cli.getLontitud());
+								psUpdCli.setInt(19, flagZona);
+								psUpdCli.setString(20, zonaVal);
+								psUpdCli.setString(21, zonaVal);
+								psUpdCli.setInt(22, flagObs);
+								psUpdCli.setString(23, obsVal);
+								psUpdCli.setString(24, obsVal);
+								psUpdCli.setInt(25, flagNom);
+								psUpdCli.setInt(26, idNomUpd);
+								psUpdCli.setInt(27, flagNom);
+								psUpdCli.setString(28, nom1Upd);
+								psUpdCli.setInt(29, flagNom);
+								psUpdCli.setString(30, nom2Upd);
+								psUpdCli.setInt(31, flagNom);
+								psUpdCli.setString(32, num3Upd);
+								psUpdCli.setString(33, factSin);
+								psUpdCli.setString(34, factSin);
+								psUpdCli.setString(35, emailFactUpd);
+								psUpdCli.setString(36, factSin);
+								psUpdCli.setInt(37, tipoPersUpd);
+								psUpdCli.setInt(38, tipoPersUpd);
+								psUpdCli.setString(39, factSin);
+								psUpdCli.setString(40, idenUpd);
+								psUpdCli.setString(41, factSin);
+								psUpdCli.setString(42, cli.getNombreCompania() != null ? cli.getNombreCompania().trim() : "");
+								psUpdCli.setInt(43, cli.getIdcliente());
 								psUpdCli.executeUpdate();
 							} catch (Exception exUpdCli) {
-								// Ignorado si falla el update puntual
+								System.err.println("Advertencia actualizando datos de cliente " + cli.getIdcliente() + ": " + exUpdCli.getMessage());
 							}
 						}
 					}

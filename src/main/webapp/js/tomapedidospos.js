@@ -30,6 +30,9 @@ var idPedidoCentralActivo = 0; // Control de ID de pedido si se asigna previo al
 var tiendaCoberturaCliente = null; // { id: number, nombre: string }
 var contingenciaTiendaForzada = false; // true si el asesor forzó el despacho a una tienda diferente a la cobertura
 var tiendaPendienteConfirmacion = null; // { id: number, nombre: string } almacena temporalmente la tienda a la que se desea forzar por contingencia
+var idClienteSeleccionadoTabla = 0; // Fila activa en tabla de clientes encontrados
+var direccionUltimaUbicada = ""; // Ultima direccion confirmada por mapa/GPS para detectar cambios sin reubicar
+var municipioUltimoUbicado = "";
 
 // Marcaciones / Plataformas Externas (Rappi, DiDi, Bot, convenios)
 var marcacionActiva = null; // { idmarcacion, nombremarcacion, observacion, marketplace, descuento, descuentoAsumido }
@@ -315,6 +318,7 @@ $(document).ready(function () {
             construirDireccionDesdeNomenclatura();
         }
         sincronizarDatosCliente();
+        verificarRevalidacionPorCambioDireccion();
     });
 
     $("#cliNomenclatura, #cliNumNomen1, #cliNumNomen2, #cliNumNomen3").on("input change", function () {
@@ -322,6 +326,7 @@ $(document).ready(function () {
             construirDireccionDesdeNomenclatura();
         }
         sincronizarDatosCliente();
+        verificarRevalidacionPorCambioDireccion();
     });
 
     // El nombre de la factura se va llenando con el del cliente mientras nadie lo escriba a mano
@@ -334,8 +339,13 @@ $(document).ready(function () {
         sincronizarDatosCliente();
     });
 
+    $("#cliDireccion, #cliMunicipio").on("input change", function () {
+        sincronizarDatosCliente();
+        verificarRevalidacionPorCambioDireccion();
+    });
+
     // Sincronizar inputs del cliente con el estado y la comanda
-    $("#cliNombres, #cliApellidos, #cliDireccion, #cliZona, #cliMunicipio, #cliObservacion, #cliEmail, #cliTipoPersona, #cliIdentificacion, #cliEmailFacturacion").on("input change", function () {
+    $("#cliNombres, #cliApellidos, #cliZona, #cliObservacion, #cliEmail, #cliTipoPersona, #cliIdentificacion, #cliEmailFacturacion").on("input change", function () {
         sincronizarDatosCliente();
     });
 
@@ -735,6 +745,9 @@ function ejecutarBusquedaCliente() {
                 clienteActual.longitud = 0.0;
                 clienteActual.nombreTienda = "";
                 clienteActual.fueraDeZonaPermitida = false;
+                idClienteSeleccionadoTabla = 0;
+                direccionUltimaUbicada = "";
+                municipioUltimoUbicado = "";
                 clienteUbicado = (obtenerTipoPedidoActual() !== 1);
                 $("#cliNombres").val("").focus();
                 $("#cliApellidos").val("");
@@ -755,6 +768,22 @@ function ejecutarBusquedaCliente() {
     });
 }
 
+function actualizarResaltadoTablaClientes() {
+    $("#tbodyClientesEncontrados tr").each(function () {
+        var rowId = parseInt($(this).attr("data-idcliente")) || 0;
+        var activo = (idClienteSeleccionadoTabla > 0 && rowId === idClienteSeleccionadoTabla);
+        $(this).toggleClass("table-primary font-weight-bold", activo);
+        var $btn = $(this).find("button.btn-elegir-cliente");
+        if ($btn.length) {
+            if (activo) {
+                $btn.removeClass("btn-outline-primary").addClass("btn-success").html("<i class='fas fa-check mr-1'></i>Marcada");
+            } else {
+                $btn.removeClass("btn-success").addClass("btn-outline-primary").text("Usar dirección");
+            }
+        }
+    });
+}
+
 function renderizarClientesEncontrados(lista) {
     var $tbody = $("#tbodyClientesEncontrados");
     $tbody.empty();
@@ -766,14 +795,15 @@ function renderizarClientesEncontrados(lista) {
     }
 
     $.each(lista, function (i, cli) {
-        var $tr = $("<tr></tr>");
-        $tr.append("<td>" + (cli.nombre || "") + " " + (cli.apellido || "") + "</td>");
+        var $tr = $("<tr></tr>").attr("data-idcliente", cli.idCliente || 0).css("cursor", "pointer");
+        var badgeReciente = (lista.length > 1 && i === 0) ? " <span class='badge badge-warning text-dark ml-1' style='font-size:0.68rem;'>Último pedido</span>" : "";
+        $tr.append("<td>" + (cli.nombre || "") + " " + (cli.apellido || "") + badgeReciente + "</td>");
         $tr.append("<td>" + (cli.direccion || "") + "</td>");
         $tr.append("<td>" + (cli.zona || "") + "</td>");
         $tr.append("<td>" + (cli.municipio || "Medellin") + "</td>");
         $tr.append("<td><span class='badge badge-info'>" + (cli.tienda || "General") + "</span></td>");
 
-        var $btn = $("<button class='btn btn-xs btn-outline-primary py-0 px-2' type='button'>Elegir</button>");
+        var $btn = $("<button class='btn btn-xs btn-outline-primary py-0 px-2 btn-elegir-cliente' type='button'>Usar dirección</button>");
         $btn.on("click", function (e) {
             e.stopPropagation();
             seleccionarClienteDeTabla(cli);
@@ -786,9 +816,12 @@ function renderizarClientesEncontrados(lista) {
         $tr.append($("<td></td>").append($btn));
         $tbody.append($tr);
     });
+    actualizarResaltadoTablaClientes();
 }
 
 function seleccionarClienteDeTabla(cli) {
+    idClienteSeleccionadoTabla = cli.idCliente || 0;
+    actualizarResaltadoTablaClientes();
     clienteActual.idcliente = cli.idCliente || 0;
     clienteActual.memcode = cli.memcode || 0;
     clienteActual.nombres = cli.nombre || "";
@@ -804,7 +837,11 @@ function seleccionarClienteDeTabla(cli) {
     $("#cliNombres").val(clienteActual.nombres);
     $("#cliApellidos").val(clienteActual.apellidos);
     cargarDatosNomenclaturaCliente(cli);
-    $("#cliDireccion").val(clienteActual.direccion);
+    if ($("#chkModoDirNomenclatura").is(":checked") && $("#cliDireccion").val().trim() !== "") {
+        clienteActual.direccion = $("#cliDireccion").val().trim();
+    } else {
+        $("#cliDireccion").val(clienteActual.direccion);
+    }
     $("#cliZona").val(clienteActual.zona);
     asignarMunicipioSelect("#cliMunicipio", clienteActual.municipio);
     $("#cliEmail").val(clienteActual.email);
@@ -858,15 +895,21 @@ function seleccionarClienteDeTabla(cli) {
     var lngVal = parseFloat(cli.longitud);
     if (obtenerTipoPedidoActual() !== 1) {
         clienteUbicado = true;
+        direccionUltimaUbicada = "";
+        municipioUltimoUbicado = "";
     } else if (!isNaN(latVal) && !isNaN(lngVal) && Math.abs(latVal) > 0.001) {
         clienteActual.latitud = latVal;
         clienteActual.longitud = lngVal;
         clienteActual.distanciatienda = parseFloat(cli.distanciatienda || 0.0);
         clienteUbicado = true;
+        direccionUltimaUbicada = (clienteActual.direccion || "").trim();
+        municipioUltimoUbicado = (clienteActual.municipio || "").trim();
     } else {
         clienteActual.latitud = 0.0;
         clienteActual.longitud = 0.0;
         clienteUbicado = false;
+        direccionUltimaUbicada = "";
+        municipioUltimoUbicado = "";
     }
 
     actualizarEstadoUbicacionUI();
@@ -899,6 +942,9 @@ function establecerClienteGenerico() {
         nombrecompania: ""
     };
     clienteUbicado = true;
+    idClienteSeleccionadoTabla = 0;
+    direccionUltimaUbicada = "";
+    municipioUltimoUbicado = "";
     $("#chkPoliticaDatos").prop("checked", true);
     $("#telcelular").val("3000000000");
     $("#cliNombres").val("Cliente Mostrador");
@@ -1107,21 +1153,48 @@ function limpiarCamposNomenclaturaUI() {
     clienteActual.num3 = "";
 }
 
-function construirDireccionDesdeNomenclatura() {
+function construirTextoNomenclaturaActual() {
     var via = ($("#cliNomenclatura").val() || "").trim();
     var n1 = ($("#cliNumNomen1").val() || "").trim();
     var n2 = ($("#cliNumNomen2").val() || "").trim();
     var n3 = ($("#cliNumNomen3").val() || "").trim();
-
     if (!via && !n1 && !n2 && !n3) {
-        return;
+        return "";
     }
-
     var texto = via;
     if (n1) texto += (texto ? " " : "") + n1;
     if (n2) texto += " # " + n2;
     if (n3) texto += " - " + n3;
-    $("#cliDireccion").val(texto.trim());
+    return texto.trim();
+}
+
+function construirDireccionDesdeNomenclatura() {
+    var texto = construirTextoNomenclaturaActual();
+    if (!texto) {
+        return;
+    }
+    $("#cliDireccion").val(texto);
+}
+
+function verificarRevalidacionPorCambioDireccion() {
+    if (obtenerTipoPedidoActual() !== 1) return;
+    var dirActual = ($("#cliDireccion").val() || "").trim();
+    var munActual = ($("#cliMunicipio").val() || "").trim().toLowerCase();
+    var dirBase = (direccionUltimaUbicada || "").trim();
+    var munBase = (municipioUltimoUbicado || "").trim().toLowerCase();
+    if (dirActual === dirBase && munActual === munBase) {
+        return;
+    }
+    if (clienteUbicado || (clienteActual.latitud && Math.abs(clienteActual.latitud) > 0.001)) {
+        clienteUbicado = false;
+        clienteActual.latitud = 0.0;
+        clienteActual.longitud = 0.0;
+        coberturaTemporal = null;
+        clienteActual.fueraDeZonaPermitida = false;
+        tiendaCoberturaCliente = null;
+        contingenciaTiendaForzada = false;
+        actualizarEstadoUbicacionUI();
+    }
 }
 
 function cargarDatosNomenclaturaCliente(cli) {
@@ -1658,14 +1731,22 @@ function confirmarUbicacionDesdeMapa() {
     }
 
     var dirBusqVal = $("#mapaBusqDireccion").val().trim();
+    var dirFormNom = $("#chkModoDirNomenclatura").is(":checked") ? construirTextoNomenclaturaActual() : "";
     var dirFinal = (dirBusqVal && dirBusqVal !== "Ubicación manual en mapa")
         ? dirBusqVal
-        : (coberturaTemporal.direccionCorregida || coberturaTemporal.direccion || $("#cliDireccion").val().trim());
+        : (dirFormNom || coberturaTemporal.direccionCorregida || coberturaTemporal.direccion || $("#cliDireccion").val().trim());
 
     clienteUbicado = true;
     clienteActual.latitud = coberturaTemporal.latitud;
     clienteActual.longitud = coberturaTemporal.longitud;
     if (dirFinal) {
+        if ($("#chkModoDirNomenclatura").is(":checked")
+                && dirFormNom
+                && dirFinal.trim().toLowerCase() !== dirFormNom.trim().toLowerCase()) {
+            limpiarCamposNomenclaturaUI();
+            $("#chkModoDirNomenclatura").prop("checked", false);
+            aplicarModoNomenclaturaUI();
+        }
         clienteActual.direccion = dirFinal;
         $("#cliDireccion").val(dirFinal);
     }
@@ -1675,12 +1756,14 @@ function confirmarUbicacionDesdeMapa() {
     asignarMunicipioSelect("#cliMunicipio", clienteActual.municipio);
     $("#cliZona").val(clienteActual.zona);
     sincronizarCamposNomenclaturaEnEstado();
+    direccionUltimaUbicada = (clienteActual.direccion || "").trim();
+    municipioUltimoUbicado = (clienteActual.municipio || "").trim();
 
     // Persistir la nueva dirección y coordenadas en la base de datos si el cliente ya existe
     if (clienteActual.idcliente && clienteActual.idcliente > 0) {
         $.ajax({
             url: "ActualizarClienteDireccion",
-            type: "GET",
+            type: "POST",
             data: {
                 idcliente: clienteActual.idcliente,
                 direccion: clienteActual.direccion,
@@ -1715,6 +1798,7 @@ function confirmarUbicacionDesdeMapa() {
         $("#tiendaSelect").val(idTiendaManual);
         verificarTiendaPiloto();
         consultarTiempoTienda(idTiendaManual);
+        actualizarCatalogoPorTienda();
     }
 
     actualizarResumenClienteComanda();
@@ -5101,6 +5185,9 @@ function limpiarPantallaTrasDespacho() {
         nombrecompania: ""
     };
     clienteUbicado = (obtenerTipoPedidoActual() !== 1);
+    idClienteSeleccionadoTabla = 0;
+    direccionUltimaUbicada = "";
+    municipioUltimoUbicado = "";
     indiceLineaEnEdicion = -1;
     opcionesModalPendiente = null;
     coberturaTemporal = null;
@@ -6562,6 +6649,11 @@ function renderResumenComandaClientePOS() {
             + (totalTexto ? " · <b>" + escHtmlClientePOS(totalTexto) + "</b>" : "")
             + (pagoTexto ? " (" + escHtmlClientePOS(pagoTexto) + ")" : "")
             + "</div>";
+        if (ultimo.direccion && String(ultimo.direccion).trim() !== "") {
+            htmlResumen += "<div class='text-dark text-truncate mt-1' title='" + escHtmlClientePOS(ultimo.direccion) + "'>"
+                + "<i class='fas fa-map-marker-alt text-danger mr-1'></i><b>Dir:</b> " + escHtmlClientePOS(ultimo.direccion)
+                + "</div>";
+        }
 
         var detalles = contextoClientePOS.detallesPorPedido[ultimo.idpedido] || [];
         if (detalles.length > 0) {
@@ -6609,6 +6701,30 @@ function aplicarCodigoOfertaDesdeModalPOS(codigo) {
     $("#modalHistorialClientePOS").modal("hide");
     if (typeof aplicarCodigoCupon === "function") {
         aplicarCodigoCupon();
+    }
+}
+
+function usarDireccionDesdePedidoHistorial(idPed) {
+    var pedidos = contextoClientePOS.ultimosPedidos || [];
+    var target = null;
+    for (var i = 0; i < pedidos.length; i++) {
+        if (pedidos[i] && parseInt(pedidos[i].idpedido, 10) === parseInt(idPed, 10)) {
+            target = pedidos[i];
+            break;
+        }
+    }
+    if (!target || !target.direccion) return;
+    limpiarCamposNomenclaturaUI();
+    $("#chkModoDirNomenclatura").prop("checked", false);
+    aplicarModoNomenclaturaUI();
+    $("#cliDireccion").val(target.direccion);
+    clienteActual.direccion = target.direccion;
+    sincronizarDatosCliente();
+    verificarRevalidacionPorCambioDireccion();
+    actualizarResumenClienteComanda();
+    $("#modalHistorialClientePOS").modal("hide");
+    if (obtenerTipoPedidoActual() === 1) {
+        abrirModalMapa();
     }
 }
 
@@ -6673,11 +6789,18 @@ function abrirModalHistorialClientePOS() {
             var detalles = contextoClientePOS.detallesPorPedido[ped.idpedido] || [];
             html += "<div class='card mb-2 border'>";
             html += "<div class='card-header py-1 px-2 bg-light d-flex justify-content-between align-items-center flex-wrap' style='gap:6px;'>";
-            html += "<span><b>Pedido #" + escHtmlClientePOS(ped.idpedido) + "</b> · " + escHtmlClientePOS(ped.fechainsercion || "") + " · " + escHtmlClientePOS(ped.tienda || "") + "</span>";
+            html += "<span><b>Pedido #" + escHtmlClientePOS(ped.idpedido) + "</b> · " + escHtmlClientePOS(ped.fechainsercion || "") + " · " + escHtmlClientePOS(ped.tienda || "")
+                + (ped.estadoenviotienda ? " <span class='badge " + (ped.enviadopixel === 1 ? "badge-success" : "badge-warning text-dark") + " ml-1'>" + escHtmlClientePOS(ped.estadoenviotienda) + "</span>" : "") + "</span>";
             html += "<span><span class='badge badge-secondary mr-1'>" + escHtmlClientePOS(ped.formapago || "") + "</span>"
                 + "<b class='text-success'>$" + formatearPesos(ped.totalneto || 0) + "</b></span>";
             html += "</div>";
             html += "<div class='card-body py-2 px-3'>";
+            if (ped.direccion && String(ped.direccion).trim() !== "") {
+                html += "<div class='d-flex justify-content-between align-items-center mb-1 pb-1 border-bottom small flex-wrap' style='gap:6px;'>"
+                    + "<span><i class='fas fa-map-marker-alt text-danger mr-1'></i><b>Dirección:</b> " + escHtmlClientePOS(ped.direccion) + "</span>"
+                    + "<button type='button' class='btn btn-xs btn-outline-primary py-0 px-2' onclick='usarDireccionDesdePedidoHistorial(" + (parseInt(ped.idpedido, 10) || 0) + ")'><i class='fas fa-check mr-1'></i>Usar esta dirección</button>"
+                    + "</div>";
+            }
             if (detalles.length > 0) {
                 html += "<ul class='mb-0 pl-3 small'>";
                 $.each(detalles, function (_, d) {

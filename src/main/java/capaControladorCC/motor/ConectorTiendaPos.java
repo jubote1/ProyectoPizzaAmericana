@@ -175,7 +175,40 @@ public class ConectorTiendaPos {
 			dr.mensaje = "Excepcion en despacho directo a tienda: " + t.getMessage();
 		}
 
+		if (!dr.exito) {
+			registrarFalloDespacho(con, idPedidoCentral, idPedidoPos, idTienda,
+					dr.codigoHttp, dr.mensaje, dr.respuestaCruda);
+		}
+
 		return dr;
+	}
+
+	private static void registrarFalloDespacho(Connection con, int idPedidoCentral, int idPedidoPos, int idTienda,
+			int codigoHttp, String mensaje, String respuestaCruda) {
+		if (con == null) {
+			return;
+		}
+		String detalle = "ped=" + idPedidoCentral
+				+ (idPedidoPos > 0 ? " pos=" + idPedidoPos : "")
+				+ " http=" + codigoHttp
+				+ " " + (mensaje != null ? mensaje : "");
+		if (respuestaCruda != null && !respuestaCruda.isEmpty() && detalle.length() < 95) {
+			detalle += " resp=" + respuestaCruda;
+		}
+		if (detalle.length() > 120) {
+			detalle = detalle.substring(0, 120);
+		}
+		String sql = "insert into pizzaamericana.log_uso_servicio (servicio, ip, user_agent, referer, metodo, detalle) values (?, ?, ?, ?, ?, ?)";
+		try (PreparedStatement ps = con.prepareStatement(sql)) {
+			ps.setString(1, "ConectorTiendaPos-FALLO");
+			ps.setString(2, "tienda:" + idTienda);
+			ps.setString(3, "FinalizarPedidoPixel");
+			ps.setString(4, "idpedido=" + idPedidoCentral);
+			ps.setString(5, "POST");
+			ps.setString(6, detalle);
+			ps.executeUpdate();
+		} catch (Exception ignorada) {
+		}
 	}
 
 	private static void actualizarEstadoCentral(Connection con, int idPedidoCentral, int numFactura, int idPedidoPos) {

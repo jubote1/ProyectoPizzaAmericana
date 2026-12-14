@@ -51,6 +51,7 @@ public class ClienteCtrl {
 		for (Cliente cliente : clientes) {
 			JSONObject cadaViajeJSON = new JSONObject();
 			cadaViajeJSON.put("idCliente", cliente.getIdcliente());
+			cadaViajeJSON.put("idtienda", cliente.getIdtienda());
 			cadaViajeJSON.put("tienda", cliente.getTienda());
 			cadaViajeJSON.put("nombre", cliente.getNombres());
 			cadaViajeJSON.put("apellido", cliente.getApellidos());
@@ -102,6 +103,7 @@ public class ClienteCtrl {
 		for (Cliente cliente : clientes) {
 			JSONObject cadaViajeJSON = new JSONObject();
 			cadaViajeJSON.put("idCliente", cliente.getIdcliente());
+			cadaViajeJSON.put("idtienda", cliente.getIdtienda());
 			cadaViajeJSON.put("tienda", cliente.getTienda());
 			cadaViajeJSON.put("nombre", cliente.getNombres());
 			cadaViajeJSON.put("apellido", cliente.getApellidos());
@@ -208,6 +210,7 @@ public class ClienteCtrl {
 		for (Cliente cliente : clientes) {
 			JSONObject cadaViajeJSON = new JSONObject();
 			cadaViajeJSON.put("idCliente", cliente.getIdcliente());
+			cadaViajeJSON.put("idtienda", cliente.getIdtienda());
 			cadaViajeJSON.put("tienda", cliente.getTienda());
 			cadaViajeJSON.put("nombre", cliente.getNombres());
 			cadaViajeJSON.put("apellido", cliente.getApellidos());

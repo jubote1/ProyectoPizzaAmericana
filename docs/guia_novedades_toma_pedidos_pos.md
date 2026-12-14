@@ -207,6 +207,15 @@ En la comanda lateral y en la comanda de cocina de la tienda se imprime:
   * Se aseguró la presencia de **Hawaiana Artesanal** (`585 XL`, `586 GD`, `587 MD`, `588 PZ`) en todas las preguntas forzadas y se desactivó `Hawaiana` clásica (`303`, `330`, `357`, `384`, `estado = 0` en `pos_central.eleccion_forzada`).
   * Se configuraron las preguntas de **Estofadas** (`idpregunta` `43` MD y `44` GD) con `permite_dividir = 1` para permitir únicamente 1 sabor completo (sin mitad y mitad).
 
+### Novedad 20: Trazabilidad de Fallos a Tienda y Consistencia al Buscar / Actualizar Dirección (`2026-12-14`)
+* **Traza en BD ante fallo de envío a tienda (`ConectorTiendaPos`):** Cuando una petición `FinalizarPedidoPixel` falla o vence por timeout dejando el pedido en `enviadopixel = 0` (`En curso`), `ConectorTiendaPos.registrarFalloDespacho` registra automáticamente en `pizzaamericana.log_uso_servicio` (`servicio = 'ConectorTiendaPos-FALLO'`) el ID del pedido, tienda, código HTTP y motivo exacto.
+* **Historial, último pedido y selección de dirección (`PedidoDAO`, `ClienteCtrl`, `tomapedidospos.js`):**
+  * `PedidoDAO.ConsultaUltimosPedidosCliente` ordena ahora por `fechapedido DESC, idpedido DESC` para priorizar siempre el pedido más reciente aun con múltiples pedidos en el mismo día.
+  * `ClienteCtrl.obtenerClienteTodos` devuelve también `idtienda` junto a `tienda`; la tabla de direcciones resalta la dirección marcada activa y distingue la del `Último pedido`; y tanto la comanda como el modal de historial muestran la dirección de entrega con botón directo **«Usar esta dirección»**.
+* **Actualización fiel al cambiar dirección (`MotorFinalizarPedido`, `ClienteDAO`, `tomapedidospos.js`):**
+  * Editar cualquier campo de dirección o municipio en domicilio limpia las coordenadas previas (`clienteUbicado = false`) para exigir validación en el mapa hacia la tienda correcta; `confirmarUbicacionDesdeMapa` limpia nomenclatura obsoleta si se usa dirección libre/estandarizada y persiste por `POST` hacia `ActualizarClienteDireccion` (ahora con `PreparedStatement`).
+  * `MotorFinalizarPedido` actualiza correctamente `direccion`, `idtienda`, `idmunicipio`, `zona`, `observacion` y limpia `idnomenclatura / num_nomencla1..2 / num3` cuando se cambia a dirección libre para que no reaparezca la dirección anterior en la siguiente consulta.
+
 ---
 
 > [!IMPORTANT]

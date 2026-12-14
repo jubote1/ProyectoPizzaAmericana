@@ -1531,24 +1531,30 @@ public class ClienteDAO {
 		Connection con1 = con.obtenerConexionBDPrincipal();
 		//Deja en la conexion de donde viene el cambio, para el trigger del log.
 		ContextoAuditoria.marcar(con1);
-		try
+		String sql = "update cliente set direccion = ?, idmunicipio = ?, latitud = ?, longitud = ?, zona = ?, observacion = ?, idnomenclatura = ?, num_nomencla1 = ?, num_nomencla2 = ?, num3 = ? where idcliente = ?";
+		try (PreparedStatement pst = con1.prepareStatement(sql))
 		{
-			//Para actualizar el cliente el idcliente debe ser diferente de vac�o.
-			Statement stm = con1.createStatement();
-			String update = "update cliente set direccion = '" + direccion + "' , idmunicipio = " + idMunicipio + " , latitud = " + latitud + " , longitud = " + longitud + " ,  zona = '" + zona + "' , observacion = '" + observacion +"', idnomenclatura = " + idnomenclatura + " , num_nomencla1 = '" + numNomenclatura + "' , num_nomencla2 = '" + numNomenclatura2 + "' , num3 =  '" + num3  + "'  where idcliente = " + idCliente; 
-			logger.info(update);
-			stm.executeUpdate(update);
+			pst.setString(1, direccion != null ? direccion : "");
+			pst.setInt(2, idMunicipio > 0 ? idMunicipio : 1);
+			pst.setFloat(3, latitud);
+			pst.setFloat(4, longitud);
+			pst.setString(5, zona != null ? zona : "");
+			pst.setString(6, observacion != null ? observacion : "");
+			pst.setInt(7, idnomenclatura);
+			pst.setString(8, numNomenclatura != null ? numNomenclatura : "");
+			pst.setString(9, numNomenclatura2 != null ? numNomenclatura2 : "");
+			pst.setString(10, num3 != null ? num3 : "");
+			pst.setInt(11, idCliente);
+			logger.info("actualizarClienteDireccion idcliente=" + idCliente + " dir=" + direccion);
+			pst.executeUpdate();
 			retorno = true;
-			stm.close();
-			con1.close();
 		}
 		catch (Exception e){
 			logger.error(e.toString());
-			try
-			{
-				con1.close();
-			}catch(Exception e1)
-			{
+		} finally {
+			try {
+				if (con1 != null) con1.close();
+			} catch (Exception e1) {
 			}
 		}
 		return(retorno);
