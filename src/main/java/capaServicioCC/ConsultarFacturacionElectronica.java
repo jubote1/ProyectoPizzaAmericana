@@ -17,7 +17,8 @@ import capaControladorCC.FacturacionElectronicaCtrl;
  *
  * Ruta: /ProyectoPizzaAmericana/ConsultarFacturacionElectronica   Metodos: GET, POST (doPost delega en doGet).
  * Tipo: Consulta.  Acceso: Sin validacion propia.
- * Recibe (query/form): mes (string), formato (string: csv, contador o vacio), idtienda (solo con contador).
+ * Recibe (query/form): mes (string), dia (corte opcional), formato (string: csv, contador o vacio), idtienda y
+ * fuente=dian (solo con contador).
  * Con formato=contador devuelve el .xlsx del resumen que se le entrega al contador.
  * Devuelve: text/csv; charset=UTF-8; claves: base, cantidad, dias_con_datos, dias_del_mes, error,
  * factura, factura_de_otro_mes, facturas, facturas_no_aceptadas, fecha, fecha_factura, hora, ....
@@ -35,6 +36,9 @@ public class ConsultarFacturacionElectronica extends HttpServlet {
 			throws ServletException, IOException {
 		response.addHeader("Access-Control-Allow-Origin", "*");
 		final String mes = request.getParameter("mes");
+		// Corte opcional: hasta que dia del mes. 0 es el mes completo.
+		final String corte = request.getParameter("dia");
+		final int dia = corte != null && corte.matches("^[0-9]{1,2}$") ? Integer.parseInt(corte) : 0;
 		if ("csv".equalsIgnoreCase(request.getParameter("formato"))) {
 			response.setContentType("text/csv; charset=UTF-8");
 			response.setHeader("Content-Disposition", "attachment; filename=\"facturacion_"
@@ -42,13 +46,14 @@ public class ConsultarFacturacionElectronica extends HttpServlet {
 			final PrintWriter out = response.getWriter();
 			// La marca de orden de bytes para que Excel respete los acentos.
 			out.write('﻿');
-			out.write(FacturacionElectronicaCtrl.csv(mes));
+			out.write(FacturacionElectronicaCtrl.csv(mes, dia));
 			return;
 		}
 		if ("contador".equalsIgnoreCase(request.getParameter("formato"))) {
 			final String tienda = request.getParameter("idtienda");
 			final int idTienda = tienda != null && tienda.matches("^[0-9]{1,4}$") ? Integer.parseInt(tienda) : 0;
-			final byte[] excel = FacturacionElectronicaCtrl.resumenContador(mes, idTienda);
+			final byte[] excel = FacturacionElectronicaCtrl.resumenContador(mes, idTienda,
+					"dian".equalsIgnoreCase(request.getParameter("fuente")), dia);
 			if (excel == null) {
 				response.setStatus(HttpServletResponse.SC_NOT_FOUND);
 				response.setContentType("text/plain; charset=UTF-8");
@@ -57,14 +62,14 @@ public class ConsultarFacturacionElectronica extends HttpServlet {
 			}
 			response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
 			response.setHeader("Content-Disposition", "attachment; filename=\""
-					+ FacturacionElectronicaCtrl.nombreResumenContador(mes, idTienda) + ".xlsx\"");
+					+ FacturacionElectronicaCtrl.nombreResumenContador(mes, idTienda, dia) + ".xlsx\"");
 			response.setContentLength(excel.length);
 			response.getOutputStream().write(excel);
 			return;
 		}
 		response.setContentType("application/json; charset=UTF-8");
 		final PrintWriter out = response.getWriter();
-		out.write(FacturacionElectronicaCtrl.consultar(mes));
+		out.write(FacturacionElectronicaCtrl.consultar(mes, dia));
 	}
 
 	protected void doPost(HttpServletRequest request, HttpServletResponse response)

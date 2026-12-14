@@ -154,13 +154,13 @@ public class FacturacionElectronicaDAO {
 						+ "JOIN pedido p ON p.idtienda = f.idtienda AND p.idpedidotienda = f.idpedidotienda "
 						+ "WHERE f.validacion_dian = 1 AND f.cufe <> '' AND " + atraso + " >= 1 AND "
 						+ (despuesDelCierre
-								? "p.fechapedido >= ? AND p.fechapedido <= LAST_DAY(?) AND f.fecha > ? "
+								? "p.fechapedido >= ? AND p.fechapedido <= ? AND f.fecha > ? "
 								: "f.fecha >= ? AND f.fecha <= ? ")
 						+ "GROUP BY f.idtienda";
 				try (PreparedStatement ps = cn.prepareStatement(sql)) {
 					ps.setString(1, desde);
 					if (despuesDelCierre) {
-						ps.setString(2, desde);
+						ps.setString(2, hasta);
 						ps.setString(3, hasta);
 					} else {
 						ps.setString(2, hasta);
