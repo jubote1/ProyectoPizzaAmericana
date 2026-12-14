@@ -45,6 +45,20 @@ $(document).ready(function () {
 		return $.ajax({ url: url, data: parametros, dataType: 'json', cache: false, timeout: 60000 });
 	}
 
+	// ------------------------------------------------------------------ ayuda
+
+	function panelAyuda(abrir) {
+		ocultar('#ag-panel', !abrir);
+		ocultar('#ag-panel-fondo', !abrir);
+		(abrir ? $('#ag-ayuda-cerrar') : $('#ag-ayuda-abrir')).focus();
+	}
+
+	$('#ag-ayuda-abrir').on('click', function () { panelAyuda(true); });
+	$('#ag-ayuda-cerrar, #ag-panel-fondo').on('click', function () { panelAyuda(false); });
+	$(document).on('keydown', function (e) {
+		if (e.which === 27 && !$('#ag-panel').prop('hidden')) { panelAyuda(false); }
+	});
+
 	// ------------------------------------------------------------------ arranque
 
 	pedir({ accion: 'contexto' }).done(function (c) {
@@ -56,8 +70,7 @@ $(document).ready(function () {
 		$.each(c.tiendas, function (i, t) { lista.append(el('option', null, t.nombre).val(t.idtienda)); });
 		if (c.tiendaSugerida > 0) { lista.val(String(c.tiendaSugerida)); }
 		if (c.tiendas.length === 0) {
-			mensaje('Todavía no sabemos de cuál tienda es usted (no hay marcación de hoy ni horas de la '
-				+ 'semana pasada). Avise a Sistemas.', 'error');
+			mensaje('No se pudo cargar la lista de tiendas. Recargue la página.', 'error');
 			$('#ag-consultar').prop('disabled', true);
 		} else {
 			$('#ag-numero').focus();
@@ -97,6 +110,7 @@ $(document).ready(function () {
 			ocultar('#ag-mensaje', true);
 			pintar(d);
 			ocultar('#ag-resultado', false);
+			ocultar('#ag-guia', true);
 			if (d.consultaPlataforma) { preguntarPlataforma(); }
 		}).fail(function (xhr) {
 			if (miTurno === turno) { mensaje(errorDe(xhr), 'error'); }
@@ -127,7 +141,7 @@ $(document).ready(function () {
 		});
 
 		var cobro = d.resumen.cobro;
-		ocultar('#ag-cobro', !cobro.texto);
+		ocultar('#ag-cobro', !cobro.texto || d.veredicto.nivel === 'rojo');
 		$('#ag-cobro').attr('class', 'ag-cobro ag-cobro-' + cobro.nivel).empty()
 			.append(icono('fa-money-bill-wave')).append(el('span', null, cobro.texto));
 
@@ -311,6 +325,7 @@ $(document).ready(function () {
 			}
 			if (p.cancelado) {
 				veredicto('rojo', 'CANCELADO en ' + nombre, p.descripcion + '. ' + d.consejoCancelado);
+				ocultar('#ag-cobro', true);
 			} else if (p.consultaOk && d.veredicto.titulo === 'CANCELADO') {
 				cuerpo.append(el('div', 'ag-aviso').append(icono('fa-exclamation-triangle')).append(el('span', null,
 					'El sistema lo tiene CANCELADO, pero ' + nombre + ' no lo reporta así. Confírmelo antes de actuar.')));

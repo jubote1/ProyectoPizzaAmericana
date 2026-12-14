@@ -8,9 +8,13 @@ consulta: no cambia pedidos, ni plataformas, ni la tienda.
 
 | Rol | Qué tiendas ve |
 |---|---|
-| Administrador de Tienda | La suya (la de los reportes) y la que tenga marcada en el ingreso de hoy |
-| Supervisor de Zona (Vivian, Dairon) | Todas |
+| Administrador de Tienda | Todas |
+| Líder de zona (Vivian, Dairon) | Todas |
 | Superadministrador | Todas |
+
+Decisión de operación (14-dic-2026): no se restringe a la tienda propia, porque la consulta es
+urgente y un administrador puede estar reemplazando en otra. La tienda donde marcó ingreso hoy (o
+la suya habitual) queda preseleccionada. El control es el permiso de la pantalla y la auditoría.
 
 Se cambia en "Asignar pantallas a rol" y "Asignar rol a usuario". El servicio valida el permiso
 por su cuenta, no basta con conocer la dirección.
@@ -34,42 +38,12 @@ No se muestran comisiones ni valores de contrato con las plataformas.
 2. Desplegar el WAR del central.
 3. La pantalla ya funciona; falta solo la parte de llamadas.
 
-### Grabaciones (en la central telefónica 172.19.0.180, como root)
+### Grabaciones (central telefónica)
 
-No cambia la configuración de Asterisk ni de Issabel: agrega una carpeta web y un archivo de
-configuración.
+Qué se desarrolló para Issabel y cómo instalarlo paso a paso: `docs/AUTOGESTION_ISSABEL.html` (y su PDF).
 
-1. Copiar `scripts_servidor/issabel/pa_llamadas.php` a `/var/www/html/pa_llamadas/index.php`.
-2. Crear la clave y el archivo de configuración (la clave no se pega en chats ni correos):
-
-   ```bash
-   printf 'token="%s"\nip_permitida="172.19.0.25"\n' "$(openssl rand -hex 32)" > /etc/pa_llamadas.conf
-   chown root:asterisk /etc/pa_llamadas.conf
-   chmod 640 /etc/pa_llamadas.conf
-   ```
-
-3. Poner esa misma clave en el central:
-
-   ```sql
-   UPDATE general.parametros SET valortexto = '<clave>' WHERE valorparametro = 'CENTRALTELEFONICATOKEN';
-   ```
-
-4. Comprobar desde el servidor central que sin clave no entrega nada (debe responder 403):
-
-   ```bash
-   curl -sk -o /dev/null -w '%{http_code}\n' https://172.19.0.180/pa_llamadas/index.php
-   ```
-
-Si el usuario de Apache de la central no es `asterisk` (`ps -o user= -C httpd | sort -u`), usar ese
-grupo en el `chown`.
-
-El central no apaga la verificación del certificado: **fija** el de la central por su huella
-(`CENTRALTELEFONICAHUELLA`). Si algún día se regenera (el actual vence el 2027-05-01), hay que
-actualizar la huella:
-
-```bash
-openssl x509 -in <certificado> -noout -fingerprint -sha256
-```
+El manual de usuario es `src/main/webapp/AyudaAutogestion.html` (se abre desde el botón Ayuda de la
+pantalla); copia en `docs/MANUAL_AUTOGESTION_PEDIDOS.pdf`.
 
 ## Límites conocidos
 

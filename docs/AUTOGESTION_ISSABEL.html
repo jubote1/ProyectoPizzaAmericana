@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Autogestión · Grabaciones desde Issabel: qué se desarrolló y cómo instalarlo</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #F4F6F8; color: #1F2430; font: 15px/1.55 "Segoe UI", Arial, sans-serif;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  main { max-width: 900px; margin: 0 auto; padding: 24px 18px 60px; }
+  .portada { background: #102F6F; color: #fff; border-radius: 14px; border-bottom: 6px solid #E42528; padding: 26px 30px; }
+  .portada small { color: #FDC806; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
+  .portada h1 { margin: 6px 0 8px; font-size: 28px; line-height: 1.2; }
+  .portada p { margin: 0; opacity: .9; }
+  section { background: #fff; border: 1px solid #E2E6EC; border-radius: 12px; padding: 22px 26px; margin-top: 16px; }
+  h2 { margin: 0 0 12px; color: #102F6F; font-size: 20px; break-after: avoid; }
+  h3 { margin: 18px 0 8px; color: #102F6F; font-size: 16px; break-after: avoid; }
+  p, ul, ol { margin: 0 0 10px; }
+  li { margin-bottom: 4px; }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; font-size: 14px; }
+  th { background: #102F6F; color: #fff; text-align: left; font-size: 12px; text-transform: uppercase; padding: 7px 10px; }
+  td { border-bottom: 1px solid #E2E6EC; padding: 8px 10px; vertical-align: top; }
+  tr { break-inside: avoid; }
+  pre { background: #0F1B33; color: #EAF0FB; border-radius: 8px; padding: 12px 14px; font: 12.5px/1.5 Consolas, monospace;
+    white-space: pre-wrap; word-break: break-all; break-inside: avoid; margin: 8px 0 10px; }
+  code { font-family: Consolas, monospace; font-size: .92em; background: #EEF1F6; border-radius: 4px; padding: 0 4px; }
+  pre code { background: none; padding: 0; }
+  .flujo { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; margin: 12px 0; break-inside: avoid; }
+  .nodo { flex: 1 1 170px; border: 2px solid #102F6F; border-radius: 10px; padding: 10px 12px; font-size: 13.5px; }
+  .nodo b { display: block; color: #102F6F; }
+  .flecha { align-self: center; font-size: 22px; color: #E42528; font-weight: 700; }
+  .ojo { background: #FFF5D6; border: 1px solid #F2D45C; border-radius: 8px; padding: 10px 14px; margin: 10px 0; break-inside: avoid; }
+  footer { text-align: center; color: #6C7482; font-size: 12.5px; margin-top: 20px; }
+  @media print {
+    @page { size: A4; margin: 12mm 11mm; }
+    body { background: #fff; font-size: 12px; line-height: 1.45; }
+    main { max-width: none; padding: 0; }
+    section { border: 0; padding: 4px 0 0; margin-top: 14px; }
+    .flecha { font-size: 16px; }
+    .nodo { flex-basis: 130px; }
+    pre { font-size: 11px; padding: 8px 10px; }
+    td { padding: 6px 10px; }
+    .portada { padding: 18px 22px; }
+  }
+</style>
+</head>
+<body>
+<main>
+
+  <header class="portada">
+    <small>Pizza Americana · Documento técnico (uso interno)</small>
+    <h1>Grabaciones en Autogestión: qué se desarrolló en Issabel y cómo instalarlo</h1>
+    <p>Para quien administra la central telefónica del Contact Center (172.19.0.180).</p>
+  </header>
+
+  <section>
+    <h2>1. Qué se desarrolló</h2>
+    <p>Un solo archivo, <code>scripts_servidor/issabel/pa_llamadas.php</code>, que se copia en la central. Es una
+      puerta pequeña y de <b>solo lectura</b> para que el sistema central pueda preguntar dos cosas:</p>
+    <ul>
+      <li><b>Listar:</b> ¿qué llamadas hubo en tal fecha con tal número de 10 dígitos?</li>
+      <li><b>Audio:</b> entrégueme la grabación de una de esas llamadas.</li>
+    </ul>
+    <p>No se cambia Asterisk, ni Issabel, ni las colas, ni el plan de marcado, ni la base de datos, y no hay
+      que reiniciar ningún servicio. Todavía <b>no está instalado</b>.</p>
+
+    <div class="flujo">
+      <div class="nodo"><b>Pantalla Autogestión</b>El administrador pulsa “Buscar llamadas”.</div>
+      <div class="flecha">→</div>
+      <div class="nodo"><b>Sistema central</b>Valida el usuario y toma el teléfono <u>del pedido</u>.</div>
+      <div class="flecha">→</div>
+      <div class="nodo"><b>Issabel</b><code>pa_llamadas</code> lee el registro de llamadas y las grabaciones.</div>
+    </div>
+    <p>El navegador nunca habla directamente con Issabel ni conoce la clave.</p>
+
+    <h3>De dónde lee</h3>
+    <table>
+      <tr><th style="width:40%">Qué</th><th>Dónde</th></tr>
+      <tr><td>Registro de llamadas</td><td>Base <code>asteriskcdrdb</code>, tabla <code>cdr</code>, con el usuario que la propia central tiene en <code>/etc/amportal.conf</code> o <code>/etc/issabelpbx.conf</code></td></tr>
+      <tr><td>Grabaciones</td><td><code>/var/spool/asterisk/monitor/AAAA/MM/DD</code></td></tr>
+      <tr><td>Su configuración</td><td><code>/etc/pa_llamadas.conf</code> (clave e IP permitida)</td></tr>
+    </table>
+    <p>Si una grabación no está en un formato que el navegador entienda, la convierte con <code>sox</code> a un
+      archivo temporal, lo entrega y lo borra.</p>
+
+    <h3>Protecciones</h3>
+    <table>
+      <tr><th style="width:40%">Protección</th><th>Qué hace</th></tr>
+      <tr><td>Solo el servidor central</td><td>Rechaza cualquier IP que no esté en <code>ip_permitida</code>.</td></tr>
+      <tr><td>Clave secreta</td><td>Exige el encabezado <code>X-PA-Token</code> (mínimo 32 caracteres).</td></tr>
+      <tr><td>Canal cifrado</td><td>El central entra por HTTPS y solo acepta el certificado de esta central (lo fija por su huella).</td></tr>
+      <tr><td>Parámetros estrictos</td><td>Teléfono de 10 dígitos y fecha; solo entrega grabaciones que salgan en la lista de ese número y ese día, dentro de la carpeta de grabaciones.</td></tr>
+      <tr><td>En el central</td><td>Exige sesión y permiso de la pantalla, el teléfono sale del pedido (no se puede escribir uno cualquiera) y cada búsqueda y audio queda registrado.</td></tr>
+    </table>
+    <div class="ojo"><b>Lo que no está probado:</b> el archivo PHP no se ha ejecutado en ningún equipo (no hay PHP
+      en el computador de desarrollo). Los pasos 3 y 5 son su primera prueba real. Si algo falla ahí, no se
+      afecta la telefonía: basta con borrar la carpeta.</div>
+  </section>
+
+  <section>
+    <h2>2. Antes de empezar</h2>
+    <ul>
+      <li>Acceso de administrador (root) a la central por SSH.</li>
+      <li>El script de base de datos <code>sql/2026_12_14_01_autogestion_pedidos.sql</code> corrido en el central, y el WAR desplegado.</li>
+    </ul>
+    <p>En la central, compruebe (no cambia nada):</p>
+<pre>php -v
+which sox
+ps -o user= -C httpd | sort -u
+ls /var/spool/asterisk/monitor/$(date +%Y/%m/%d) | head -3</pre>
+    <p>Se espera: PHP 5.4 o superior, una ruta para <code>sox</code>, el usuario <code>asterisk</code> (si sale
+      otro, úselo en lugar de <code>asterisk</code> en los pasos siguientes) y algunas grabaciones de hoy.</p>
+  </section>
+
+  <section>
+    <h2>3. Instalación</h2>
+
+    <h3>Paso 1. Copiar el archivo a la central</h3>
+    <p>Desde el computador donde tenga el repositorio (rama <code>JuanDavidClaude</code> actualizada), en
+      PowerShell. Pide la contraseña de la central:</p>
+<pre>scp "D:\PIZZA AMERICANA\DESARROLLO\ProyectoPizzaAmericana\scripts_servidor\issabel\pa_llamadas.php" root@172.19.0.180:/tmp/pa_llamadas.php</pre>
+    <p>Si la central es antigua y <code>scp</code> no logra conectarse, use <code>pscp</code> (PuTTY) o WinSCP.</p>
+
+    <h3>Paso 2. Ubicarlo (en la central)</h3>
+<pre>mkdir -p /var/www/html/pa_llamadas
+cp /tmp/pa_llamadas.php /var/www/html/pa_llamadas/index.php
+chown -R root:asterisk /var/www/html/pa_llamadas
+chmod 750 /var/www/html/pa_llamadas
+chmod 640 /var/www/html/pa_llamadas/index.php
+rm /tmp/pa_llamadas.php</pre>
+
+    <h3>Paso 3. Revisar que el PHP no tenga errores</h3>
+<pre>php -l /var/www/html/pa_llamadas/index.php</pre>
+    <p>Debe responder <code>No syntax errors detected</code>. Si no, deténgase aquí.</p>
+
+    <h3>Paso 4. Crear la clave</h3>
+    <p>La genera la misma central; no hay que inventarla ni escribirla.</p>
+<pre>( umask 027; printf 'token="%s"\nip_permitida="172.19.0.25"\n' "$(openssl rand -hex 32)" &gt; /etc/pa_llamadas.conf )
+chown root:asterisk /etc/pa_llamadas.conf
+chmod 640 /etc/pa_llamadas.conf</pre>
+
+    <h3>Paso 5. Probar dentro de la central</h3>
+    <p>Sin clave y sin estar permitido, debe rechazar:</p>
+<pre>curl -sk -o /dev/null -w '%{http_code}\n' https://127.0.0.1/pa_llamadas/index.php</pre>
+    <p>Respuesta esperada: <code>403</code>. Ahora permita un momento la propia central, pruebe con la clave y
+      <b>vuelva a quitarla</b>:</p>
+<pre>sed -i 's/^ip_permitida=.*/ip_permitida="172.19.0.25,127.0.0.1"/' /etc/pa_llamadas.conf
+T=$(sed -n 's/^token="\(.*\)"$/\1/p' /etc/pa_llamadas.conf)
+curl -sk -H "X-PA-Token: $T" "https://127.0.0.1/pa_llamadas/index.php?accion=listar&amp;telefono=3001234567&amp;fecha=$(date +%F)"; echo</pre>
+    <p>Respuesta esperada: <code>{"llamadas":[],"registro":true}</code>. Repítalo cambiando
+      <code>3001234567</code> por un número que haya llamado hoy: deben salir sus llamadas.
+      <code>"registro":false</code> significa que no pudo leer la base de llamadas.</p>
+<pre>sed -i 's/^ip_permitida=.*/ip_permitida="172.19.0.25"/' /etc/pa_llamadas.conf
+unset T
+ls -l /etc/pa_llamadas.conf</pre>
+    <p>El archivo debe quedar <code>-rw-r-----</code> y de <code>root asterisk</code>.</p>
+
+    <h3>Paso 6. Comprobar la huella del certificado</h3>
+<pre>openssl s_client -connect 127.0.0.1:443 &lt;/dev/null 2&gt;/dev/null | openssl x509 -noout -fingerprint -sha256 -enddate</pre>
+    <p>La huella debe ser la que dejó el script de base de datos (medida el 14-dic-2026; la central la muestra
+      en mayúsculas y con dos puntos, es la misma):</p>
+<pre>baeda0b4e227583acc8be2663bf93a75d59279bc4effc0cfeafcbe8d0d287d6c</pre>
+    <p>Si es distinta, actualice el parámetro <code>CENTRALTELEFONICAHUELLA</code> con lo que va después del
+      signo <code>=</code> (solo eso).</p>
+
+    <h3>Paso 7. Poner la clave en el sistema central</h3>
+    <p>En la central telefónica, <code>cat /etc/pa_llamadas.conf</code> muestra la clave. Cópiela y en HeidiSQL,
+      contra el servidor central, ejecute:</p>
+<pre>UPDATE general.parametros SET valortexto = 'PEGUE_AQUI_LA_CLAVE'
+ WHERE valorparametro = 'CENTRALTELEFONICATOKEN';</pre>
+    <div class="ojo">La clave no se envía por chat ni por correo, no se guarda en el repositorio y no se deja en
+      un archivo de texto. Vive solo en esos dos sitios.</div>
+
+    <h3>Paso 8. Probar desde la pantalla</h3>
+    <ol>
+      <li>En el servidor central, compruebe que alcanza a la central telefónica:
+<pre>curl -k -i https://172.19.0.180/pa_llamadas/index.php</pre>
+        Debe responder <code>403</code> (llegó y fue rechazado por no llevar clave).</li>
+      <li>En Autogestión, consulte un pedido de hoy tomado por el Contact Center, pulse <b>Buscar llamadas en la
+        central</b> y luego <b>Escuchar</b>.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>4. Si algo falla</h2>
+    <table>
+      <tr><th style="width:42%">Síntoma</th><th>Causa probable</th></tr>
+      <tr><td>La pantalla dice “todavía no está configurada”</td><td>El parámetro de la dirección o el de la clave está vacío.</td></tr>
+      <tr><td>“La central telefónica no respondió”</td><td>El central no alcanza el puerto 443, la clave no coincide, la IP con la que llega el central no es 172.19.0.25, o cambió el certificado. El log del central dice el código; en la central mire <code>/var/log/httpd/</code> (allí se ve la IP que llega).</td></tr>
+      <tr><td>Responde <code>503</code></td><td>No pudo leer <code>/etc/pa_llamadas.conf</code> (permisos) o le falta la clave o la IP.</td></tr>
+      <tr><td>Responde <code>404</code> o muestra el código PHP</td><td>El archivo no está en la ruta, o Apache no está ejecutando PHP allí.</td></tr>
+      <tr><td>Nunca encuentra llamadas</td><td>Pruebe el paso 5 con un número real y revise <code>"registro"</code>.</td></tr>
+      <tr><td>La llamada sale sin grabación</td><td>No se grabó o el archivo ya no está en la carpeta.</td></tr>
+      <tr><td>Aparece la llamada pero no suena</td><td>Revise que <code>sox</code> exista. Las grabaciones de más de 40 MB no se entregan.</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>5. Mantenimiento y retiro</h2>
+    <ul>
+      <li><b>El certificado vence el 1 de mayo de 2027.</b> Al renovarlo, repita el paso 6 y actualice la huella.</li>
+      <li><b>Cambiar la clave:</b> repita el paso 4 y el 7.</li>
+      <li><b>Si el servidor central cambia de IP:</b> ajuste <code>ip_permitida</code>.</li>
+      <li><b>Quitarlo:</b> <code>rm -rf /var/www/html/pa_llamadas /etc/pa_llamadas.conf</code> y deje vacío el parámetro <code>CENTRALTELEFONICATOKEN</code>.</li>
+    </ul>
+    <p>Alcance: solo cubre las llamadas que pasan por esta central. Las hechas a números propios de las tiendas
+      por otra ruta pueden no aparecer.</p>
+  </section>
+
+  <footer>Pizza Americana · Autogestión de pedidos · Diciembre de 2026</footer>
+</main>
+</body>
+</html>

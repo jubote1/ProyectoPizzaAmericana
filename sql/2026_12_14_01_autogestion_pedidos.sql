@@ -8,7 +8,7 @@
 --   1. Crea la tabla de auditoria autogestion_consulta.
 --   2. Registra la pantalla en Pedidos > Consulta de pedidos.
 --   3. La asigna a "Administrador de Tienda", a "Superadministrador" y a un rol
---      nuevo "Supervisor de Zona", que se le da a vpsalazar y ddmirandap.
+--      nuevo "Lider de Zona", que se le da a vpsalazar y ddmirandap.
 --   4. Clasifica el servicio en servicio_acceso (exige sesion).
 --   5. Deja los tres parametros de la central telefonica. La CLAVE queda vacia:
 --      se pone a mano y NO va en el repositorio (ver docs/AUTOGESTION.md).
@@ -34,16 +34,16 @@ INSERT IGNORE INTO pantalla (nombre, idmodulo, url_html, orden, activo)
 VALUES (CONCAT('Autogesti', CHAR(243 USING latin1), 'n de Pedidos'), 14, 'Autogestion.html', 5, 'S');
 
 INSERT IGNORE INTO rol (nombre, descripcion, activo)
-VALUES ('Supervisor de Zona', 'Supervisores de operaciones de zona', 'S');
+VALUES ('Lider de Zona', 'Lideres de zona (supervisores de operaciones)', 'S');
 
 INSERT IGNORE INTO rol_pantalla (idrol, idpantalla)
 SELECT r.idrol, p.idpantalla
 FROM rol r JOIN pantalla p ON p.url_html = 'Autogestion.html'
-WHERE r.nombre IN ('Administrador de Tienda', 'Superadministrador', 'Supervisor de Zona');
+WHERE r.nombre IN ('Administrador de Tienda', 'Superadministrador', 'Lider de Zona');
 
 INSERT IGNORE INTO usuario_rol (idusuario, idrol)
 SELECT u.id, r.idrol
-FROM usuario u JOIN rol r ON r.nombre = 'Supervisor de Zona'
+FROM usuario u JOIN rol r ON r.nombre = 'Lider de Zona'
 WHERE u.nombre IN ('vpsalazar', 'ddmirandap');
 
 INSERT IGNORE INTO servicio_acceso (patron_url, clase, modo, riesgo, nota)

@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Manual de usuario · Autogestión de pedidos</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #F4F6F8; color: #1F2430; font: 15px/1.55 "Segoe UI", Arial, sans-serif;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  main { max-width: 900px; margin: 0 auto; padding: 24px 18px 60px; }
+  .portada { background: #102F6F; color: #fff; border-radius: 14px; border-bottom: 6px solid #E42528; padding: 28px 30px; }
+  .portada small { color: #FDC806; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
+  .portada h1 { margin: 6px 0 8px; font-size: 32px; line-height: 1.15; }
+  .portada p { margin: 0; opacity: .9; }
+  nav { background: #fff; border: 1px solid #E2E6EC; border-radius: 10px; padding: 14px 22px; margin-top: 16px; }
+  nav ol { margin: 0; padding-left: 20px; columns: 2; }
+  nav a { color: #102F6F; text-decoration: none; }
+  section { background: #fff; border: 1px solid #E2E6EC; border-radius: 12px; padding: 22px 26px; margin-top: 16px; }
+  h2 { margin: 0 0 12px; color: #102F6F; font-size: 21px; break-after: avoid; }
+  h3 { margin: 18px 0 8px; color: #102F6F; font-size: 16px; break-after: avoid; }
+  p, ul, ol { margin: 0 0 10px; }
+  li { margin-bottom: 4px; }
+  figure { margin: 14px 0 4px; break-inside: avoid; }
+  figure img { width: 100%; border: 1px solid #D5DAE3; border-radius: 8px; }
+  figure.angosta img { width: 80%; display: block; margin: 0 auto; }
+  figcaption { font-size: 12.5px; color: #6C7482; text-align: center; margin-top: 4px; }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; font-size: 14px; }
+  th { background: #102F6F; color: #fff; text-align: left; font-size: 12px; text-transform: uppercase; padding: 7px 10px; }
+  td { border-bottom: 1px solid #E2E6EC; padding: 8px 10px; vertical-align: top; }
+  tr { break-inside: avoid; }
+  .ficha { display: inline-block; border-radius: 6px; padding: 2px 9px; font-weight: 700; font-size: 12.5px; color: #fff; }
+  .rojo { background: #C4161C; } .verde { background: #1E824C; } .azul { background: #102F6F; }
+  .amarillo { background: #FDC806; color: #1F2430; } .gris { background: #596273; }
+  .ojo { background: #FFF5D6; border: 1px solid #F2D45C; border-radius: 8px; padding: 10px 14px; margin: 10px 0; break-inside: avoid; }
+  .alto { background: #FDECEC; border: 1px solid #F1B4B6; border-radius: 8px; padding: 10px 14px; margin: 10px 0; break-inside: avoid; }
+  footer { text-align: center; color: #6C7482; font-size: 12.5px; margin-top: 20px; }
+  @media (max-width: 640px) { nav ol { columns: 1; } section, .portada { padding: 18px; } figure.angosta img { width: 100%; } }
+  @media print {
+    @page { size: A4; margin: 12mm 11mm; }
+    body { background: #fff; font-size: 12.5px; }
+    main { max-width: none; padding: 0; }
+    section { border: 0; padding: 4px 0 0; margin-top: 14px; }
+    nav { break-inside: avoid; }
+    figure img { width: 84%; display: block; margin: 0 auto; }
+    figure.angosta img { width: 52%; }
+    table { break-inside: avoid; }
+    nav { padding: 8px 18px; }
+  }
+</style>
+</head>
+<body>
+<main>
+
+  <header class="portada">
+    <small>Pizza Americana · Manual de usuario</small>
+    <h1>Autogestión de pedidos</h1>
+    <p>Cómo saber qué pasó con un pedido de hoy cuando no puede comunicarse con el Contact Center.
+      Para administradores de tienda y líderes de zona.</p>
+  </header>
+
+  <nav>
+    <ol>
+      <li><a href="#sirve">Para qué sirve</a></li>
+      <li><a href="#entrar">Quién entra y cómo</a></li>
+      <li><a href="#consultar">Consultar un pedido</a></li>
+      <li><a href="#franja">La franja de color</a></li>
+      <li><a href="#cobro">El cobro</a></li>
+      <li><a href="#canal">Por dónde llegó</a></li>
+      <li><a href="#plataforma">DiDi y Rappi en vivo</a></li>
+      <li><a href="#recorrido">Recorrido y cliente</a></li>
+      <li><a href="#llamadas">Llamadas y grabaciones</a></li>
+      <li><a href="#comparar">Cómo llegó y cómo quedó</a></li>
+      <li><a href="#avisos">Avisos amarillos</a></li>
+      <li><a href="#casos">Casos frecuentes</a></li>
+      <li><a href="#mensajes">Mensajes de error</a></li>
+      <li><a href="#cuidados">Privacidad y límites</a></li>
+    </ol>
+  </nav>
+
+  <section id="sirve">
+    <h2>1. Para qué sirve</h2>
+    <p>Úsela cuando necesite respuesta sobre un pedido y el Contact Center no conteste: el cliente llama a
+      preguntar, el domiciliario de una plataforma no llega, hay duda de si se canceló, o no está claro qué
+      pidió o si hay que cobrar.</p>
+    <p>Con el número del pedido le muestra: en qué va, por dónde llegó, qué pidió el cliente, si hay que
+      cobrar, cómo va en DiDi o Rappi y las llamadas de hoy del teléfono del pedido.</p>
+    <div class="ojo"><b>Esta pantalla solo consulta.</b> No cambia, no anula, no reenvía y no despacha ningún
+      pedido, ni avisa nada a las plataformas. Lo que haya que corregir se hace por el proceso de siempre.</div>
+  </section>
+
+  <section id="entrar">
+    <h2>2. Quién entra y cómo</h2>
+    <table>
+      <tr><th>Quién</th><th>Qué puede consultar</th></tr>
+      <tr><td><b>Administrador de tienda</b></td><td>Cualquier tienda. La suya sale escogida.</td></tr>
+      <tr><td><b>Líder de zona</b></td><td>Cualquier tienda.</td></tr>
+      <tr><td><b>Superadministrador</b></td><td>Cualquier tienda.</td></tr>
+    </table>
+    <p>Se puede consultar cualquier tienda porque es un asunto de operación y urgencia, y un administrador
+      puede estar reemplazando en otra. Quien no tenga la pantalla asignada no puede entrar; el permiso lo
+      da Sistemas.</p>
+    <p><b>Cómo entrar:</b> ingrese al sistema con su usuario y abra en el menú
+      <b>Pedidos › Consulta de pedidos › Autogestión de Pedidos</b>.</p>
+  </section>
+
+  <section id="consultar">
+    <h2>3. Consultar un pedido</h2>
+    <ol>
+      <li><b>Revise la tienda.</b> Sale escogida la tienda donde marcó ingreso hoy (o la suya habitual). Si
+        está cubriendo otra, cámbiela.</li>
+      <li><b>Escriba el número del pedido en la tienda</b>: el de la comanda o el de la pantalla de pedidos.
+        <u>No</u> es el número de orden de DiDi ni de Rappi.</li>
+      <li>Pulse <b>Consultar pedido</b> (o Enter).</li>
+    </ol>
+    <div class="ojo">Solo aparecen pedidos de <b>hoy</b>. La fecha está en el recuadro amarillo de arriba.
+      Después de la medianoche, los pedidos del día anterior ya no salen.</div>
+    <figure><img src="img/autogestion/inicio.png" alt="Pantalla de inicio con la tienda, el número del pedido y la guía de tres pasos"><figcaption>Al entrar: tienda, número y la guía rápida.</figcaption></figure>
+    <p>El botón <b>Ayuda</b> abre un resumen a la derecha, sin salir del pedido que esté mirando.</p>
+    <figure class="angosta"><img src="img/autogestion/ayuda.png" alt="Panel de ayuda abierto a la derecha de la pantalla"><figcaption>El panel de ayuda.</figcaption></figure>
+  </section>
+
+  <section id="franja">
+    <h2>4. La franja de color</h2>
+    <p>Es la respuesta corta. Arriba dice el número y la tienda; a la derecha, el canal, la hora de la
+      consulta y el botón <b>Actualizar</b> para volver a preguntar.</p>
+    <figure><img src="img/autogestion/prep.png" alt="Franja amarilla de un pedido en el horno, con el cobro en efectivo"><figcaption>Un pedido en el horno, con lo que hay que cobrar.</figcaption></figure>
+    <figure><img src="img/autogestion/canc.png" alt="Franja roja de un pedido cancelado en DiDi, con un aviso amarillo"><figcaption>Un pedido cancelado en DiDi, con un aviso.</figcaption></figure>
+
+    <table>
+      <tr><th style="width:38%">Lo que dice</th><th>Qué significa y qué hacer</th></tr>
+      <tr><td><span class="ficha rojo">CANCELADO</span></td><td>El cliente o la plataforma lo canceló. Dice desde qué hora y en qué va en la tienda. <b>No lo preparen ni lo despachen sin confirmarlo.</b> Si dice que está en ruta, avisen al domiciliario antes de que entregue. Si dice que ya figura entregado, repórtelo a su líder de zona para conciliarlo.</td></tr>
+      <tr><td><span class="ficha rojo">ANULADO en la tienda</span></td><td>Se anuló en el computador de la tienda. Muestra el motivo y quién autorizó.</td></tr>
+      <tr><td><span class="ficha amarillo">EN PREPARACIÓN</span> <span class="ficha amarillo">EN EL HORNO</span></td><td>Está en cocina.</td></tr>
+      <tr><td><span class="ficha amarillo">LISTO, ESPERANDO SALIR</span></td><td>Está hecho y no ha salido. Revise el despacho.</td></tr>
+      <tr><td><span class="ficha amarillo">LISTO, SIN ENTREGAR</span></td><td>Es para recoger, llevar o punto de venta y aún no se ha entregado.</td></tr>
+      <tr><td><span class="ficha azul">EN CAMINO</span></td><td>Ya salió. Dice con qué domiciliario.</td></tr>
+      <tr><td><span class="ficha azul">PROGRAMADO</span></td><td>Es para más tarde. Mire la hora.</td></tr>
+      <tr><td><span class="ficha verde">ENTREGADO</span></td><td>La tienda lo tiene como entregado.</td></tr>
+      <tr><td><span class="ficha amarillo">La tienda no tiene este pedido</span></td><td>Está en el sistema central pero no en la tienda. Revíselo con Sistemas <b>antes</b> de prepararlo, para no hacerlo dos veces.</td></tr>
+      <tr><td><span class="ficha gris">No pudimos consultar la tienda</span></td><td>No hubo conexión con la tienda. Guíese por la comanda e intente con <b>Actualizar</b>.</td></tr>
+    </table>
+    <p>Debajo están los datos principales: por dónde llegó, hora de ingreso, tiempo prometido (y para qué
+      hora), total, forma de pago y tipo. Si el total del central y el de la tienda no coinciden, lo dice
+      debajo del total.</p>
+  </section>
+
+  <section id="cobro">
+    <h2>5. El cobro</h2>
+    <p>Debajo de la franja principal sale qué hacer con la plata. En un pedido cancelado o anulado no sale.</p>
+    <table>
+      <tr><th style="width:50%">Lo que dice</th><th>Qué hacer</th></tr>
+      <tr><td>Cobrar en EFECTIVO $…</td><td>El domiciliario cobra ese valor.</td></tr>
+      <tr><td>Cobrar con TARJETA (llevar datáfono) $…</td><td>Debe salir con datáfono.</td></tr>
+      <tr><td>Pago virtual recibido a las …</td><td>Ya está pago. No cobrar.</td></tr>
+      <tr><td><b>Pago virtual SIN CONFIRMAR</b></td><td><b>No lo entreguen sin revisar el pago.</b></td></tr>
+      <tr><td>Ya está pagado en línea</td><td>No cobrar.</td></tr>
+      <tr><td>No se cobra: el cliente paga en la plataforma</td><td>Lo lleva el repartidor de la plataforma.</td></tr>
+      <tr><td>Pago dividido: revise los valores en la comanda</td><td>Tiene más de una forma de pago.</td></tr>
+    </table>
+  </section>
+
+  <section id="canal">
+    <h2>6. Por dónde llegó</h2>
+    <p>La pantalla lo reconoce sola; no hay que decirle si es de DiDi o de Rappi.</p>
+    <table>
+      <tr><th style="width:28%">Canal</th><th>Qué es</th><th style="width:30%">¿Muestra cómo llegó?</th></tr>
+      <tr><td><b>Contact Center</b></td><td>Lo tomó un asesor por teléfono o chat. Dice quién.</td><td>No: se revisa con las llamadas.</td></tr>
+      <tr><td><b>DiDi Food</b></td><td>Entró desde DiDi.</td><td>Sí.</td></tr>
+      <tr><td><b>Rappi</b></td><td>Entró desde Rappi.</td><td>Sí.</td></tr>
+      <tr><td><b>Tienda virtual</b></td><td>Lo hizo el cliente en la página.</td><td>Sí.</td></tr>
+      <tr><td><b>App Pizza Americana</b></td><td>Lo hizo el cliente en la aplicación.</td><td>Sí.</td></tr>
+      <tr><td><b>WhatsApp (bot)</b></td><td>Lo armó el bot con el cliente.</td><td>Sí, los datos que recogió el bot.</td></tr>
+      <tr><td><b>Tomado en la tienda</b></td><td>No pasó por el Contact Center.</td><td>No. Se muestra la comanda.</td></tr>
+    </table>
+  </section>
+
+  <section id="plataforma">
+    <h2>7. DiDi y Rappi en vivo</h2>
+    <p>En los pedidos de estas dos plataformas, además de lo que tiene el sistema, se les pregunta en ese
+      momento cómo va. Aparece el bloque <b>Cómo va en … ahora</b>, con la respuesta, el número de orden en la
+      plataforma y la hora. En Rappi salen además los avisos del repartidor.</p>
+    <figure><img src="img/autogestion/plataforma.png" alt="Bloque que muestra la respuesta de DiDi: cancelado por servicio al cliente"><figcaption>La respuesta de la plataforma.</figcaption></figure>
+    <ul>
+      <li>Si la plataforma responde que está cancelado, la franja principal cambia a <b>CANCELADO</b>, aunque
+        la tienda diga otra cosa.</li>
+      <li>Si el sistema lo tiene cancelado y la plataforma no, sale un aviso para que lo confirme antes de
+        actuar.</li>
+      <li><b>Volver a preguntar</b> consulta otra vez. Si la plataforma no responde, espere un momento e
+        intente de nuevo.</li>
+    </ul>
+  </section>
+
+  <section id="recorrido">
+    <h2>8. Recorrido y cliente</h2>
+    <p>A la izquierda, el pedido hora por hora. La etiqueta dice quién registró cada paso: la plataforma, el
+      <b>Sistema</b> (central) o la <b>Tienda</b>. Lo que está en rojo es lo que requiere atención.</p>
+    <p>A la derecha, nombre, teléfono, dirección, barrio, las observaciones y el domiciliario.</p>
+    <figure><img src="img/autogestion/recorrido.png" alt="Recorrido del pedido con las horas y datos del cliente y la entrega"><figcaption>Recorrido y datos de entrega (datos inventados).</figcaption></figure>
+  </section>
+
+  <section id="llamadas">
+    <h2>9. Llamadas y grabaciones</h2>
+    <ol>
+      <li>En <b>Llamadas de hoy</b> pulse <b>Buscar llamadas en la central</b>.</li>
+      <li>Verá la hora, si el cliente llamó o se le llamó, si la contestaron y cuánto duró.</li>
+      <li>Pulse <b>Escuchar</b> para oír la grabación. Aparece un reproductor debajo.</li>
+    </ol>
+    <figure><img src="img/autogestion/llamadas.png" alt="Lista de llamadas del día con el botón Escuchar"><figcaption>Las llamadas del teléfono del pedido (datos inventados).</figcaption></figure>
+    <ul>
+      <li>Busca solo el teléfono <b>del pedido</b>. Si el cliente llamó desde otro número, no aparece.</li>
+      <li>Son las llamadas que pasan por la central del Contact Center. Las hechas al número propio de una
+        tienda pueden no salir.</li>
+      <li>Una llamada sin contestar dice <b>Sin grabación</b>.</li>
+    </ul>
+  </section>
+
+  <section id="comparar">
+    <h2>10. Cómo llegó y cómo quedó</h2>
+    <p>Sirve para resolver un “yo no pedí eso” o “me cobraron distinto”. Primero compara el valor, el
+      descuento y la forma de pago; si una fila sale en amarillo con <b>Revisar</b>, no coinciden. Debajo
+      quedan los productos: a la izquierda como los mandó el canal, a la derecha como quedaron en el sistema.
+      Los nombres pueden ser distintos porque cada canal llama las cosas a su manera.</p>
+    <figure><img src="img/autogestion/comparacion.png" alt="Comparación entre lo que mandó DiDi y lo que quedó en el sistema"><figcaption>Comparación de un pedido de DiDi.</figcaption></figure>
+    <p>Al final, <b>Lo que tiene la tienda en la comanda</b> se despliega y muestra los renglones del
+      computador de la tienda. Lo tachado está anulado.</p>
+  </section>
+
+  <section id="avisos">
+    <h2>11. Avisos amarillos</h2>
+    <table>
+      <tr><th style="width:55%">Aviso</th><th>Qué hacer</th></tr>
+      <tr><td>No pudimos conectarnos con la tienda…</td><td>El estado de cocina y domicilio no está. Guíese por la comanda.</td></tr>
+      <tr><td>…la tienda no lo tiene hoy</td><td>Revíselo con Sistemas antes de prepararlo.</td></tr>
+      <tr><td>El pedido está RETENIDO en el sistema central</td><td>No ha pasado a la tienda por el motivo que indica.</td></tr>
+      <tr><td>Hay varios registros centrales con este número</td><td>Se muestra el último. Confirme que es el que busca.</td></tr>
+      <tr><td>El pedido fue reenviado a la tienda por…</td><td>Verifique que no esté repetido en la comanda.</td></tr>
+      <tr><td>El mismo cliente tiene otro pedido hoy…</td><td>Confirme que no sea un doble pedido.</td></tr>
+      <tr><td>Ojo: ese teléfono tiene en el Contact Center el pedido número…</td><td>El de la tienda puede estar duplicado con ese.</td></tr>
+    </table>
+  </section>
+
+  <section id="casos">
+    <h2>12. Casos frecuentes</h2>
+    <h3>“El cliente dice que canceló”</h3>
+    <p>Consulte el pedido. Si la franja es roja, no lo despachen. Si no, pulse <b>Actualizar</b> y, si el
+      pedido tiene llamadas, escuche la última.</p>
+    <h3>“No llega el repartidor de DiDi o de Rappi”</h3>
+    <p>Mire <b>Cómo va en la plataforma ahora</b>: puede que esté cancelado. En Rappi, los avisos dicen si un
+      repartidor tomó el pedido.</p>
+    <h3>“El cliente dice que pidió otra cosa”</h3>
+    <p>Vea <b>Cómo llegó y cómo quedó</b>. En pedidos tomados por el Contact Center, escuche la grabación.</p>
+    <h3>“No sé si hay que cobrar”</h3>
+    <p>Mire la franja de cobro. Si dice que el pago virtual no está confirmado, no entreguen todavía.</p>
+    <h3>“El número no aparece”</h3>
+    <p>Revise la tienda escogida y que sea el número de la tienda, no el de la plataforma. Si el pedido es de
+      ayer, esta pantalla no lo muestra.</p>
+  </section>
+
+  <section id="mensajes">
+    <h2>13. Mensajes de error</h2>
+    <table>
+      <tr><th style="width:55%">Mensaje</th><th>Qué hacer</th></tr>
+      <tr><td>No hay ningún pedido de HOY con el número…</td><td>Revise el número y la tienda.</td></tr>
+      <tr><td>No aparece en el contact center y no pudimos conectarnos con la tienda</td><td>Revise internet de la tienda e intente de nuevo.</td></tr>
+      <tr><td>Su sesión se venció</td><td>Vuelva a ingresar con su usuario.</td></tr>
+      <tr><td>Su usuario no tiene acceso a Autogestión</td><td>Pida el permiso a Sistemas.</td></tr>
+      <tr><td>La conexión con la central telefónica todavía no está configurada</td><td>Avise a Sistemas. Lo demás funciona.</td></tr>
+      <tr><td>La central telefónica no respondió</td><td>Espere un momento y vuelva a buscar.</td></tr>
+      <tr><td>La central no registra llamadas de hoy con…</td><td>No hay llamadas con ese teléfono.</td></tr>
+    </table>
+  </section>
+
+  <section id="cuidados">
+    <h2>14. Privacidad y límites</h2>
+    <div class="alto"><b>Cada consulta y cada grabación escuchada queda registrada con su usuario y la hora.</b>
+      Los datos del cliente y las grabaciones son solo para atender su pedido: no los copie, no los grabe con
+      el celular y no los comparta. No preste su usuario.</div>
+    <ul>
+      <li>Solo pedidos de hoy.</li>
+      <li>Los pedidos tomados en la tienda no están en el sistema central: se muestra lo que tiene la tienda.</li>
+      <li>No reemplaza al Contact Center: es para no quedarse sin respuesta mientras logra comunicarse.</li>
+    </ul>
+  </section>
+
+  <footer>Pizza Americana · Autogestión de pedidos · Diciembre de 2026</footer>
+</main>
+</body>
+</html>

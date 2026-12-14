@@ -35,11 +35,15 @@ import capaModeloCC.Usuario;
  * Acceso: exige sesion Y que un rol del usuario tenga la pantalla Autogestion.html. Se
  *   valida aqui, no solo en el menu: la respuesta trae datos del cliente y grabaciones.
  * Parametro accion:
- *   contexto     fecha de hoy y las tiendas que puede consultar
+ *   contexto     fecha de hoy, las tiendas y cual dejar preseleccionada
  *   pedido       idtienda, numero
  *   plataforma   idtienda, numero (pregunta a DiDi o Rappi en ese momento)
  *   llamadas     idtienda, numero (llamadas de hoy del telefono DEL PEDIDO)
  *   audio        idtienda, numero, id (una de esas llamadas)
+ *
+ * Quien tiene la pantalla consulta CUALQUIER tienda (decision de operacion, 14-dic-2026): es
+ * un tema urgente y un administrador puede estar reemplazando en otra tienda. La suya solo
+ * queda preseleccionada. El control es el permiso de la pantalla y la auditoria.
  *
  * El telefono nunca llega desde el navegador: sale del pedido consultado, asi nadie puede
  * usar la pantalla para escuchar las llamadas de un numero cualquiera.
@@ -76,13 +80,13 @@ public class AutogestionPedidos extends HttpServlet {
 				return;
 			}
 			Map<String, String> tienda = null;
-			for (final Map<String, String> t : tiendasPermitidas(request, usuario)) {
+			for (final Map<String, String> t : AutogestionDAO.tiendas()) {
 				if (entero(t.get("idtienda")) == idTienda) {
 					tienda = t;
 				}
 			}
 			if (tienda == null) {
-				error(response, HttpServletResponse.SC_FORBIDDEN, "Solo puede consultar pedidos de su tienda.");
+				error(response, HttpServletResponse.SC_BAD_REQUEST, "Esa tienda no existe o no est\u00e1 activa.");
 				return;
 			}
 			if ("pedido".equals(accion)) {
@@ -113,35 +117,11 @@ public class AutogestionPedidos extends HttpServlet {
 		}
 	}
 
-	/**
-	 * Un administrador de tienda ve la suya (la regla de los reportes) y ademas aquella donde
-	 * marco ingreso hoy, para que pueda usarla el dia que esta cubriendo otra.
-	 */
-	private ArrayList<Map<String, String>> tiendasPermitidas(final HttpServletRequest request,
-			final Usuario usuario) {
-		final ArrayList<Map<String, String>> todas = AutogestionDAO.tiendas();
-		final RestriccionTiendaCtrl.Restriccion restriccion = RestriccionTiendaCtrl.de(request);
-		if (!restriccion.restringido) {
-			return todas;
-		}
-		final List<Integer> propias = AutogestionDAO.tiendasDondeMarcoHoy(usuario.getId());
-		if (restriccion.idTienda > 0) {
-			propias.add(Integer.valueOf(restriccion.idTienda));
-		}
-		final ArrayList<Map<String, String>> permitidas = new ArrayList<Map<String, String>>();
-		for (final Map<String, String> t : todas) {
-			if (propias.contains(Integer.valueOf(entero(t.get("idtienda"))))) {
-				permitidas.add(t);
-			}
-		}
-		return permitidas;
-	}
-
 	private JSONObject contexto(final HttpServletRequest request, final Usuario usuario) {
 		final JSONObject r = new JSONObject();
 		r.put("fecha", new SimpleDateFormat("EEEE d 'de' MMMM 'de' yyyy", new Locale("es", "CO")).format(new Date()));
 		final JSONArray tiendas = new JSONArray();
-		for (final Map<String, String> t : tiendasPermitidas(request, usuario)) {
+		for (final Map<String, String> t : AutogestionDAO.tiendas()) {
 			final JSONObject o = new JSONObject();
 			o.put("idtienda", Integer.valueOf(entero(t.get("idtienda"))));
 			o.put("nombre", t.get("nombre"));

@@ -45,9 +45,12 @@
 					<h1><i class="fas fa-search-location"></i> Autogestión de pedidos</h1>
 					<p>Revise qué pasó con un pedido cuando no puede comunicarse con el Contact Center.</p>
 				</div>
+				<div class="ag-encabezado-lado">
 				<div class="ag-hoy">
 					<span>Vamos a consultar pedidos de HOY</span>
 					<strong id="ag-fecha">&hellip;</strong>
+				</div>
+					<button type="button" id="ag-ayuda-abrir" class="btn ag-boton-ayuda"><i class="fas fa-question-circle"></i> Ayuda</button>
 				</div>
 			</header>
 
@@ -66,23 +69,20 @@
 				</button>
 			</form>
 
-			<details class="ag-ayuda">
-				<summary>¿Cómo se usa esta pantalla?</summary>
-				<ul>
-					<li>Escriba el <b>número del pedido en la tienda</b> (el de la comanda o el de la pantalla de
-						pedidos) y consulte. Solo muestra pedidos de <b>hoy</b>.</li>
-					<li>La franja de color dice en qué va: <b class="ag-t-rojo">rojo</b> cancelado o anulado (no
-						prepararlo ni despacharlo), <b class="ag-t-verde">verde</b> entregado,
-						<b class="ag-t-amarillo">amarillo</b> en preparación o esperando, <b class="ag-t-azul">azul</b>
-						en camino o programado.</li>
-					<li>Si es de <b>DiDi</b> o <b>Rappi</b>, se le pregunta a la plataforma en ese momento cómo va.</li>
-					<li>Puede ver cómo <b>llegó</b> el pedido desde el canal y compararlo con lo que quedó registrado.</li>
-					<li>Puede buscar las <b>llamadas de hoy</b> del teléfono del pedido y escuchar la grabación.</li>
-					<li>Cada consulta y cada grabación escuchada quedan registradas con su usuario. La información
-						del cliente es solo para atender su pedido.</li>
-					<li>Esta pantalla <b>no cambia nada</b>: ni el pedido, ni la plataforma, ni la tienda.</li>
-				</ul>
-			</details>
+			<section id="ag-guia" class="ag-guia-inicio">
+				<div class="ag-pasos">
+					<div class="ag-paso"><b>1</b><div><strong>Busque el número</strong><span>Es el número del pedido <u>en la tienda</u>: el de la comanda o el de la pantalla de pedidos. No sirve el número de orden de DiDi ni de Rappi.</span></div></div>
+					<div class="ag-paso"><b>2</b><div><strong>Escríbalo y consulte</strong><span>Su tienda sale escogida; si está cubriendo otra, cámbiela. Solo aparecen pedidos de <u>hoy</u>.</span></div></div>
+					<div class="ag-paso"><b>3</b><div><strong>Lea la franja de color</strong><span>Le dice en qué va el pedido y qué hacer. Debajo está el detalle: cobro, recorrido, cliente, llamadas y productos.</span></div></div>
+				</div>
+				<div class="ag-leyenda">
+					<span><i class="ag-punto ag-rojo"></i><b>Rojo:</b> cancelado o anulado</span>
+					<span><i class="ag-punto ag-amarillo"></i><b>Amarillo:</b> en preparación o esperando</span>
+					<span><i class="ag-punto ag-azul"></i><b>Azul:</b> en camino o programado</span>
+					<span><i class="ag-punto ag-verde"></i><b>Verde:</b> entregado</span>
+					<span><i class="ag-punto ag-gris"></i><b>Gris:</b> no se pudo saber</span>
+				</div>
+			</section>
 
 			<div id="ag-mensaje" class="ag-mensaje" hidden></div>
 
@@ -112,6 +112,7 @@
 
 				<div id="ag-plataforma" class="ag-tarjeta ag-plataforma" hidden>
 					<h2><i class="fas fa-satellite-dish"></i> <span id="ag-plataforma-titulo"></span></h2>
+					<p class="ag-explica">Lo que responde la plataforma en este momento. Si aquí dice cancelado, manda sobre lo que muestre la tienda.</p>
 					<div id="ag-plataforma-cuerpo"></div>
 					<button type="button" id="ag-plataforma-boton" class="btn ag-boton-claro">
 						<i class="fas fa-sync-alt"></i> Volver a preguntar
@@ -121,16 +122,19 @@
 				<div class="ag-columnas">
 					<div class="ag-tarjeta">
 						<h2><i class="fas fa-route"></i> Recorrido del pedido</h2>
+						<p class="ag-explica">Hora por hora. La etiqueta dice quién lo registró: la plataforma, el sistema central o la tienda.</p>
 						<ol id="ag-recorrido" class="ag-recorrido"></ol>
 					</div>
 					<div class="ag-tarjeta">
 						<h2><i class="fas fa-user"></i> Cliente y entrega</h2>
+						<p class="ag-explica">Datos con los que quedó el pedido. Úselos solo para atenderlo.</p>
 						<dl id="ag-cliente" class="ag-datos"></dl>
 					</div>
 				</div>
 
 				<div id="ag-llamadas" class="ag-tarjeta" hidden>
 					<h2><i class="fas fa-phone-volume"></i> Llamadas de hoy</h2>
+					<p class="ag-explica">Llamadas entre la central y el teléfono del pedido. Pulse Buscar y luego Escuchar.</p>
 					<p id="ag-llamadas-telefono" class="ag-suave"></p>
 					<button type="button" id="ag-llamadas-boton" class="btn ag-boton">
 						<i class="fas fa-phone"></i> Buscar llamadas en la central
@@ -141,6 +145,7 @@
 
 				<div id="ag-comparacion" class="ag-tarjeta">
 					<h2><i class="fas fa-balance-scale"></i> <span id="ag-comparacion-titulo"></span></h2>
+					<p class="ag-explica">Izquierda: lo que mandó el canal. Derecha: lo que quedó en el sistema. Una fila amarilla con “Revisar” significa que no coinciden.</p>
 					<div id="ag-contraste"></div>
 					<div class="ag-columnas ag-columnas-productos">
 						<div id="ag-original"></div>
@@ -150,11 +155,58 @@
 
 				<details id="ag-comanda" class="ag-tarjeta">
 					<summary><i class="fas fa-receipt"></i> Lo que tiene la tienda en la comanda</summary>
+					<p class="ag-explica">Los renglones tal como están en el computador de la tienda. Lo tachado está anulado.</p>
 					<div id="ag-comanda-cuerpo"></div>
 				</details>
 
 			</section>
 		</main>
+
+		<div id="ag-panel-fondo" class="ag-panel-fondo" hidden></div>
+		<aside id="ag-panel" class="ag-panel" role="dialog" aria-label="Ayuda de Autogestión" hidden>
+			<header>
+				<h2><i class="fas fa-question-circle"></i> Ayuda</h2>
+				<button type="button" id="ag-ayuda-cerrar" class="btn ag-boton-claro">Cerrar</button>
+			</header>
+			<div class="ag-panel-cuerpo">
+				<a class="btn ag-boton ag-ancho" href="AyudaAutogestion.html" target="_blank" rel="noopener"><i class="fas fa-book"></i> Ver el manual completo, con imágenes</a>
+
+				<h3>Para qué sirve</h3>
+				<p>Para saber qué pasó con un pedido de <b>hoy</b> cuando no puede comunicarse con el Contact Center.
+					Solo consulta: <b>no cambia, no anula y no despacha nada</b>.</p>
+
+				<h3>Qué hacer según la franja</h3>
+				<table class="ag-tabla-ayuda">
+					<tr><td><b class="ag-t-rojo">CANCELADO / ANULADO</b></td><td>No lo preparen ni lo despachen. Si ya salió, avisen al domiciliario. Si figura entregado, repórtelo.</td></tr>
+					<tr><td><b class="ag-t-amarillo">EN PREPARACIÓN, EN EL HORNO</b></td><td>Está en cocina. Siga el proceso normal.</td></tr>
+					<tr><td><b class="ag-t-amarillo">LISTO, ESPERANDO SALIR / SIN ENTREGAR</b></td><td>Está hecho y no ha salido. Revise el despacho.</td></tr>
+					<tr><td><b class="ag-t-azul">EN CAMINO</b></td><td>Dice con qué domiciliario salió.</td></tr>
+					<tr><td><b class="ag-t-azul">PROGRAMADO</b></td><td>Es para más tarde; mire la hora.</td></tr>
+					<tr><td><b class="ag-t-verde">ENTREGADO</b></td><td>La tienda lo tiene como entregado.</td></tr>
+					<tr><td><b class="ag-t-amarillo">La tienda no tiene este pedido</b></td><td>Está en el central pero no llegó. Revíselo con Sistemas antes de prepararlo.</td></tr>
+					<tr><td><b>No pudimos consultar la tienda</b></td><td>No hay conexión con la tienda. Guíese por la comanda.</td></tr>
+				</table>
+
+				<h3>El cobro</h3>
+				<p>La franja de cobro dice si hay que cobrar, cuánto y cómo. Si dice <b>Pago virtual SIN CONFIRMAR</b>,
+					no lo entreguen sin revisar el pago.</p>
+
+				<h3>DiDi y Rappi</h3>
+				<p>Al consultar se le pregunta a la plataforma cómo va. <b>Volver a preguntar</b> lo actualiza.</p>
+
+				<h3>Llamadas</h3>
+				<p>Salen las de hoy con el teléfono del pedido. Si el cliente llamó desde otro número, no aparecen.</p>
+
+				<h3>Quién puede ver qué</h3>
+				<p>Los <b>administradores de tienda</b>, los <b>líderes de zona</b> y el <b>superadministrador</b> pueden
+					consultar <b>cualquier tienda</b>. La suya sale escogida para ir más rápido.</p>
+				<p>Quien no tenga la pantalla asignada no puede entrar. Si la necesita, pida el permiso a Sistemas.</p>
+
+				<h3>Privacidad</h3>
+				<p>Cada consulta y cada grabación escuchada <b>queda registrada con su usuario</b>. Los datos del cliente
+					y las grabaciones son solo para atender su pedido: no los comparta ni los copie.</p>
+			</div>
+		</aside>
 
 		<script type="text/javascript" src="js/autogestion.js" charset="utf-8"></script>
 	</body>
