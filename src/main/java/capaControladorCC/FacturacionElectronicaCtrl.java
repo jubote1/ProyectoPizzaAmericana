@@ -129,6 +129,90 @@ public class FacturacionElectronicaCtrl {
 		return respuesta.toJSONString();
 	}
 
+	/** El orden en que el contador recibe las tiendas; las que no esten aqui van al final. */
+	private static final int[] ORDEN_CONTADOR = { 1, 7, 2, 5, 8, 4, 3, 9, 10, 11, 13 };
+
+	/** Nombre del archivo que se descarga, sin extension. */
+	public static String nombreResumenContador(final String mes, final int idTienda) {
+		if (!mesValido(mes)) {
+			return "RESUMEN VENTAS";
+		}
+		String nombre = "RESUMEN VENTAS " + nombreMes(mes).toUpperCase() + " " + mes.substring(0, 4);
+		if (idTienda > 0) {
+			nombre += " - " + nombreTienda(TiendaDAO.obtenerTiendas(), idTienda).replaceAll("[^A-Za-z0-9 ]", "");
+		}
+		return nombre;
+	}
+
+	/**
+	 * El Excel para el contador: el neto facturado (facturas aceptadas menos notas credito) de cada tienda.
+	 *
+	 * @param idTienda 0 para todas las tiendas con total
+	 * @return el xlsx, o null si no hay nada que exportar o no se pudo consultar
+	 */
+	public static byte[] resumenContador(final String mes, final int idTienda) {
+		if (!mesValido(mes)) {
+			return null;
+		}
+		final Map<Integer, ResumenTienda> resumen = FacturacionElectronicaDAO.resumen(mes + "-01",
+				mes + "-" + diasDelMes(mes));
+		if (resumen == null) {
+			return null;
+		}
+		final ArrayList<Tienda> tiendas = TiendaDAO.obtenerTiendas();
+		final java.util.LinkedHashSet<Integer> orden = new java.util.LinkedHashSet<Integer>();
+		for (final int id : ORDEN_CONTADOR) {
+			orden.add(Integer.valueOf(id));
+		}
+		for (final Tienda t : tiendas) {
+			orden.add(Integer.valueOf(t.getIdTienda()));
+		}
+		final ArrayList<ResumenContadorXlsx.Cuadro> cuadros = new ArrayList<ResumenContadorXlsx.Cuadro>();
+		for (final Integer id : orden) {
+			final ResumenTienda r = resumen.get(id);
+			if (r == null || (idTienda > 0 && id.intValue() != idTienda)
+					|| (r.facturas.cantidad == 0 && r.notas.cantidad == 0)) {
+				continue;
+			}
+			cuadros.add(new ResumenContadorXlsx.Cuadro(nombreParaContador(tiendas, id.intValue()),
+					r.facturas.total - r.notas.total));
+		}
+		if (cuadros.isEmpty()) {
+			return null;
+		}
+		// Del mes en curso solo hay datos hasta ayer, y el encabezado lo dice.
+		final java.time.LocalDate ayer = java.time.LocalDate.now().minusDays(1);
+		final boolean enCurso = java.time.YearMonth.parse(mes).equals(java.time.YearMonth.from(ayer));
+		final int ultimo = enCurso ? ayer.getDayOfMonth() : diasDelMes(mes);
+		final String etiqueta = " " + nombreMes(mes) + " " + mes.substring(0, 4);
+		try {
+			return ResumenContadorXlsx.generar(cuadros, "1" + etiqueta + " - " + ultimo + etiqueta, idTienda <= 0);
+		} catch (final java.io.IOException e) {
+			org.apache.log4j.Logger.getLogger("log_file").error("resumenContador: " + e);
+			return null;
+		}
+	}
+
+	/** El contador conoce tres tiendas por otro nombre del que tienen en el sistema. */
+	private static String nombreParaContador(final ArrayList<Tienda> tiendas, final int idTienda) {
+		if (idTienda == 4) {
+			return "La 80";
+		}
+		if (idTienda == 3) {
+			return "La America";
+		}
+		if (idTienda == 11) {
+			return "Piloto";
+		}
+		return nombreTienda(tiendas, idTienda);
+	}
+
+	private static String nombreMes(final String mes) {
+		final String[] meses = { "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto",
+				"Septiembre", "Octubre", "Noviembre", "Diciembre" };
+		return meses[Integer.parseInt(mes.substring(5, 7)) - 1];
+	}
+
 	/** El CSV del mes con todos los documentos, separado por punto y coma para que Excel en espanol lo abra bien. */
 	public static String csv(final String mes) {
 		if (!mesValido(mes)) {

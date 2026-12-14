@@ -20,7 +20,25 @@ $(document).ready(function () {
 		}
 		window.location = server + 'ConsultarFacturacionElectronica?formato=csv&mes=' + encodeURIComponent(mes);
 	});
+	$('#feContador').click(function () {
+		feExcelContador($('#feMes').val(), 0);
+	});
+	//El enlace de cada tienda usa el mes que se consulto, no el que haya quedado escrito arriba.
+	$('#feTabla').on('click', '.fe-excel', function (e) {
+		e.preventDefault();
+		feExcelContador($(this).attr('data-mes'), $(this).attr('data-tienda'));
+	});
 });
+
+/** Descarga el Excel de ventas para el contador; idtienda 0 trae todas las tiendas. */
+function feExcelContador(mes, idtienda) {
+	if (!mes) {
+		$('#feMensaje').html('<div class="alert alert-warning">Elija un mes.</div>');
+		return;
+	}
+	window.location = server + 'ConsultarFacturacionElectronica?formato=contador&mes=' + encodeURIComponent(mes) +
+		'&idtienda=' + encodeURIComponent(idtienda);
+}
 
 function feMesISO(fecha) {
 	var mes = fecha.getMonth() + 1;
@@ -124,7 +142,9 @@ function fePintar(d) {
 		if (f.facturas.sin_valor + f.notas.sin_valor > 0) {
 			alertas.push((f.facturas.sin_valor + f.notas.sin_valor) + ' sin valor');
 		}
-		cuerpo += '<tr><td>' + feEscapar(f.nombre) + '</td>' +
+		var excel = (f.facturas.cantidad + f.notas.cantidad) > 0 ?
+			'<br><a href="#" class="fe-excel small" data-mes="' + feEscapar(d.mes) + '" data-tienda="' + Number(f.idtienda) + '">Excel</a>' : '';
+		cuerpo += '<tr><td>' + feEscapar(f.nombre) + excel + '</td>' +
 			'<td class="fe-der">' + f.facturas.cantidad + '</td>' +
 			'<td class="fe-der">' + fePesos(f.facturas.total) + '</td>' +
 			'<td class="fe-der">' + (f.otros_meses.cantidad > 0 ? fePesos(f.otros_meses.total) + ' <small>(' + f.otros_meses.cantidad + ')</small>' : '$ 0') + '</td>' +
