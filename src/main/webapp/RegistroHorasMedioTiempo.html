@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1">
+		<title>Registrar mis horas</title>
+		<link href="css/bootstrap.min.css" rel="stylesheet" type="text/css" />
+		<link href="css/marca.css" rel="stylesheet" type="text/css" />
+		<script type="text/javascript" src="js/jquery-1.11.0.min.js"></script>
+		<script type="text/javascript" src="js/bootstrap.min.js"></script>
+	</head>
+	<body>
+		<div id="cargarMenu"></div>
+
+		<div class="container">
+			<h3>Registrar mis horas</h3>
+			<p class="text-muted">Al terminar cada turno, escriba a qué hora entró y a qué hora salió. Queda por
+				aprobar; mientras nadie lo revise puede borrarlo y volverlo a registrar. Se puede registrar hasta
+				7 días atrás.</p>
+			<div id="aviso" class="alert" style="display:none"></div>
+			<form id="formTurno" class="row">
+				<div class="form-group col-sm-3"><label for="fecha">Día</label><input type="date" id="fecha" class="form-control" required></div>
+				<div class="form-group col-sm-2"><label for="ingreso">Ingreso</label><input type="time" id="ingreso" class="form-control" required></div>
+				<div class="form-group col-sm-2"><label for="salida">Salida</label><input type="time" id="salida" class="form-control" required></div>
+				<div class="form-group col-sm-3"><label for="observacion">Nota (opcional)</label><input type="text" id="observacion" class="form-control" maxlength="200"></div>
+				<div class="form-group col-sm-2"><label>&nbsp;</label><button type="submit" id="guardar" class="btn btn-primary btn-block">Guardar</button></div>
+			</form>
+
+			<h4>Mis turnos de los últimos 45 días</h4>
+			<div class="table-responsive">
+				<table class="table table-condensed table-striped table-bordered">
+					<thead><tr><th>Día</th><th>Ingreso</th><th>Salida</th><th>Tiempo</th><th>Estado</th><th>Nota</th><th></th></tr></thead>
+					<tbody id="turnos"></tbody>
+				</table>
+			</div>
+		</div>
+		<script type="text/javascript" src="js/horasmt.js?v=20261214_01"></script>
+		<script type="text/javascript" src="js/registrohorasmt.js?v=20261214_01"></script>
+	</body>
+</html>

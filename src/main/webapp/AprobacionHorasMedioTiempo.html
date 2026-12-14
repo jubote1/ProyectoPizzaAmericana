@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1">
+		<title>Aprobar horas de medio tiempo</title>
+		<link href="css/bootstrap.min.css" rel="stylesheet" type="text/css" />
+		<link href="css/marca.css" rel="stylesheet" type="text/css" />
+		<script type="text/javascript" src="js/jquery-1.11.0.min.js"></script>
+		<script type="text/javascript" src="js/bootstrap.min.js"></script>
+	</head>
+	<body>
+		<div id="cargarMenu"></div>
+
+		<div class="container">
+			<h3>Aprobar horas de medio tiempo</h3>
+			<div id="aviso" class="alert" style="display:none"></div>
+
+			<h4>Por aprobar</h4>
+			<div class="table-responsive">
+				<table class="table table-condensed table-striped table-bordered">
+					<thead><tr><th><input type="checkbox" id="todos" title="Marcar todos"></th><th>Persona</th><th>Día</th><th>Ingreso</th><th>Salida</th><th>Tiempo</th><th>Nota</th></tr></thead>
+					<tbody id="pendientes"></tbody>
+				</table>
+			</div>
+			<p>
+				<button type="button" id="aprobar" class="btn btn-success">Aprobar marcados</button>
+				<button type="button" id="rechazar" class="btn btn-danger">Rechazar marcados</button>
+			</p>
+
+			<h4>Semana</h4>
+			<div class="form-inline" style="margin-bottom:8px">
+				<button type="button" id="anterior" class="btn btn-default">&laquo; Anterior</button>
+				<strong id="titulosemana" style="margin:0 10px"></strong>
+				<button type="button" id="siguiente" class="btn btn-default">Siguiente &raquo;</button>
+			</div>
+			<p id="totales"></p>
+			<div class="table-responsive">
+				<table class="table table-condensed table-striped table-bordered">
+					<thead><tr><th>Persona</th><th>Día</th><th>Ingreso</th><th>Salida</th><th>Tiempo</th><th>Estado</th><th>Revisó</th><th>Nota</th><th>Corregir</th></tr></thead>
+					<tbody id="semana"></tbody>
+				</table>
+			</div>
+		</div>
+		<script type="text/javascript" src="js/horasmt.js?v=20261214_01"></script>
+		<script type="text/javascript" src="js/aprobacionhorasmt.js?v=20261214_01"></script>
+	</body>
+</html>
