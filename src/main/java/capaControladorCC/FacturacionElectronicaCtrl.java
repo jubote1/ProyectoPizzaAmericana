@@ -31,8 +31,10 @@ public class FacturacionElectronicaCtrl {
 			return respuesta.toJSONString();
 		}
 		final String desde = mes + "-01";
-		final String hasta = mes + "-31";
 		final int diasDelMes = diasDelMes(mes);
+		// El ultimo dia REAL del mes: con un "-31" fijo, en los meses de 30 MySQL rechaza la comparacion contra
+		// replica_log.fecha_datos (DATE) y el reporte marcaba todos los dias "sin datos".
+		final String hasta = mes + "-" + diasDelMes;
 		// Dias que se esperan ya replicados: el mes completo, o hasta AYER si es el mes en curso (el de hoy
 		// se copia esta noche, no es un hueco).
 		final java.time.YearMonth ym = java.time.YearMonth.of(Integer.parseInt(mes.substring(0, 4)),
