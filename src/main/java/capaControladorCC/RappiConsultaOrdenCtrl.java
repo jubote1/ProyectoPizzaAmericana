@@ -57,6 +57,11 @@ public class RappiConsultaOrdenCtrl {
 	 * se puede caer porque una consulta falle.
 	 */
 	public static EstadoOrdenPlataforma consultarEstadoOrden(final String idOrdenComercio) {
+		return consultar(idOrdenComercio, null);
+	}
+
+	private static EstadoOrdenPlataforma consultar(final String idOrdenComercio,
+			final java.util.ArrayList<String[]> avisos) {
 		final EstadoOrdenPlataforma resultado = new EstadoOrdenPlataforma(idOrdenComercio);
 		if (idOrdenComercio == null || idOrdenComercio.trim().isEmpty()) {
 			resultado.setError("Sin numero de orden de Rappi");
@@ -91,6 +96,9 @@ public class RappiConsultaOrdenCtrl {
 			}
 
 			interpretarEventos(cuerpo, resultado);
+			if (avisos != null && resultado.isConsultaOk()) {
+				juntarAvisos(cuerpo, avisos);
+			}
 		} catch (Exception exc) {
 			resultado.setConsultaOk(false);
 			resultado.setError(exc.toString());
@@ -98,6 +106,26 @@ public class RappiConsultaOrdenCtrl {
 		return resultado;
 	}
 
+
+	/** {hora, texto, "S" si es cancelacion}, ordenados del mas viejo al mas nuevo. */
+	private static void juntarAvisos(final String cuerpo, final java.util.ArrayList<String[]> avisos) throws Exception {
+		for (final Object x : (org.json.simple.JSONArray) new org.json.simple.parser.JSONParser().parse(cuerpo)) {
+			final org.json.simple.JSONObject ev = (org.json.simple.JSONObject) x;
+			if (ev.get("event") == null) {
+				continue;
+			}
+			final String nombre = ev.get("event").toString();
+			final boolean cancelacion = nombre.startsWith("cancel");
+			avisos.add(new String[] { ev.get("event_time") == null ? "" : ev.get("event_time").toString(),
+					cancelacion ? describirCancelacionRappi(nombre) : describirEventoRappi(nombre),
+					cancelacion ? "S" : "N" });
+		}
+		java.util.Collections.sort(avisos, new java.util.Comparator<String[]>() {
+			public int compare(final String[] a, final String[] b) {
+				return a[0].compareTo(b[0]);
+			}
+		});
+	}
 
 	/**
 	 * Lee la lista de eventos que devuelve Rappi y decide como quedo el pedido.
@@ -156,6 +184,36 @@ public class RappiConsultaOrdenCtrl {
 					+ ((org.json.simple.JSONObject) eventos.get(0)).get("event") + ")");
 		}
 	}
+	/** Traduce un evento de avance de Rappi; el que no se conozca sale con su nombre. */
+	public static String describirEventoRappi(final String evento) {
+		if (evento == null || evento.isEmpty()) {
+			return "Aviso de Rappi";
+		}
+		if ("close_order".equals(evento)) {
+			return "Rappi lo cerr\u00f3 como entregado";
+		}
+		if ("taken_visible_order".equals(evento)) {
+			return "Un repartidor de Rappi tom\u00f3 el pedido";
+		}
+		if ("replace_storekeeper".equals(evento)) {
+			return "Rappi cambi\u00f3 de repartidor";
+		}
+		if ("ready_for_pick_up".equals(evento)) {
+			return "Marcado como listo para recoger";
+		}
+		return "Rappi: " + evento.replace('_', ' ');
+	}
+
+	/**
+	 * Los avisos de la lista que devuelve Rappi, del mas viejo al mas nuevo, para mostrar el
+	 * recorrido y no solo el resultado. Lista vacia si la consulta falla.
+	 */
+	public static java.util.ArrayList<String[]> eventosDeLaOrden(final String idOrdenComercio) {
+		final java.util.ArrayList<String[]> lista = new java.util.ArrayList<String[]>();
+		consultar(idOrdenComercio, lista);
+		return lista;
+	}
+
 	/**
 	 * Traduce el evento de cancelacion. Se deja el nombre crudo entre parentesis cuando no es
 	 * uno de los conocidos, por lo mismo que con DiDi: el dato con el que se reclama es el

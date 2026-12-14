@@ -1,0 +1,144 @@
+/* Autogestión de pedidos. Paleta del manual de marca: rojo #E42528, amarillo #FDC806, azul #102F6F. */
+
+.ag { max-width: 1180px; margin: 20px auto 48px; padding: 0 16px; }
+.ag [hidden] { display: none !important; }
+.ag h1, .ag h2, .ag h3 { margin: 0; color: #102F6F; }
+.ag h1 { font-size: 26px; }
+.ag h2 { font-size: 17px; margin-bottom: 14px; }
+.ag h2 i { color: #E42528; margin-right: 6px; }
+.ag h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; margin-bottom: 8px; }
+.ag-suave { color: #6C7482; }
+
+/* Encabezado */
+.ag-encabezado { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px;
+	background: linear-gradient(120deg, #102F6F, #0B2354); color: #fff; border-radius: 14px; padding: 22px 26px;
+	border-bottom: 5px solid #E42528; }
+.ag-encabezado h1 { color: #fff; }
+.ag-encabezado h1 i { color: #FDC806; }
+.ag-encabezado p { margin: 6px 0 0; opacity: .85; }
+.ag-hoy { background: #FDC806; color: #102F6F; border-radius: 10px; padding: 10px 18px; text-align: center; }
+.ag-hoy span { display: block; font-size: 12px; font-weight: 700; text-transform: uppercase; }
+.ag-hoy strong { display: block; font-size: 18px; }
+.ag-hoy strong::first-letter { text-transform: uppercase; }
+
+/* Búsqueda */
+.ag-buscar { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; background: #fff;
+	border: 1px solid #E2E6EC; border-radius: 12px; padding: 18px 22px; margin-top: 16px;
+	box-shadow: 0 2px 10px rgba(16, 47, 111, .07); }
+.ag-campo label { display: block; margin-bottom: 4px; font-size: 13px; }
+.ag-campo-tienda { flex: 1 1 220px; }
+.ag-campo-numero { flex: 1 1 260px; }
+.ag-campo .form-control { height: 46px; font-size: 16px; }
+.ag-campo-numero .form-control { font-size: 22px; font-weight: 700; letter-spacing: .06em; }
+.ag-boton { background: #E42528; color: #fff; font-weight: 700; border: 0; border-radius: 8px; padding: 11px 22px; }
+.ag-boton:hover, .ag-boton:focus { background: #c11b1e; color: #fff; }
+.ag-boton:disabled { opacity: .55; }
+.ag-boton-claro { background: #fff; color: #102F6F; border: 1px solid #C7D6EF; border-radius: 8px; font-weight: 600; }
+.ag-boton-claro:hover { background: #EAF0FB; color: #102F6F; }
+
+.ag-ayuda { margin-top: 10px; font-size: 14px; }
+.ag-ayuda summary { cursor: pointer; color: #102F6F; font-weight: 600; }
+.ag-ayuda ul { background: #fff; border: 1px solid #E2E6EC; border-radius: 10px; padding: 14px 18px 14px 34px; margin-top: 8px; }
+
+.ag-mensaje { margin-top: 18px; padding: 16px 20px; border-radius: 10px; font-size: 16px; }
+.ag-mensaje-info, .ag-mensaje-cargando { background: #EAF0FB; color: #102F6F; }
+.ag-mensaje-error { background: #FDE9E9; color: #B3171A; font-weight: 600; }
+
+/* Veredicto */
+.ag-veredicto { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; margin-top: 18px; padding: 20px 24px;
+	border-radius: 14px; color: #fff; box-shadow: 0 4px 16px rgba(0, 0, 0, .12); }
+.ag-veredicto-icono { font-size: 46px; width: 60px; text-align: center; }
+.ag-veredicto-texto { flex: 1 1 320px; }
+.ag-veredicto-pedido { font-size: 13px; font-weight: 700; text-transform: uppercase; opacity: .85; }
+.ag-veredicto-titulo { font-size: 32px; font-weight: 800; line-height: 1.15; }
+.ag-veredicto-detalle { font-size: 15px; margin-top: 4px; }
+.ag-veredicto-lado { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.ag-veredicto-lado small { opacity: .85; }
+.ag-rojo { background: #C4161C; }
+.ag-verde { background: #1E824C; }
+.ag-azul { background: #102F6F; }
+.ag-amarillo { background: #FDC806; color: #1F2430; }
+.ag-gris { background: #596273; }
+
+.ag-canal { display: inline-block; border-radius: 30px; padding: 6px 16px; font-weight: 800; color: #fff;
+	background: #596273; border: 2px solid rgba(255, 255, 255, .9); }
+.ag-canal-DIDI { background: #FF7A00; }
+.ag-canal-RAPPI { background: #FF441F; }
+.ag-canal-CONTACT { background: #102F6F; }
+.ag-canal-BOT { background: #128C4A; }
+.ag-canal-VIRTUAL, .ag-canal-VIRTUAL_ANTIGUA { background: #E42528; }
+.ag-canal-APP { background: #6B2FB3; }
+
+.ag-aviso { display: flex; gap: 10px; align-items: baseline; margin-top: 10px; padding: 11px 16px;
+	background: #FFF5CC; border: 1px solid #F2D45C; border-radius: 8px; color: #5C4A00; }
+
+.ag-cobro { display: flex; gap: 12px; align-items: center; margin-top: 12px; padding: 14px 20px; border-radius: 10px;
+	font-size: 18px; font-weight: 700; border: 2px solid; }
+.ag-cobro-rojo { background: #FDE9E9; border-color: #C4161C; color: #9E1215; }
+.ag-cobro-verde { background: #E4F1E9; border-color: #1E824C; color: #15603A; }
+.ag-cobro-amarillo { background: #FFF7D6; border-color: #E0AF00; color: #5C4A00; }
+.ag-cobro-gris { background: #F1F3F6; border-color: #B9C0CC; color: #3B4252; }
+
+.ag-resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-top: 12px; }
+.ag-dato { background: #fff; border: 1px solid #E2E6EC; border-radius: 10px; padding: 12px 14px; }
+.ag-dato span { display: block; font-size: 11px; font-weight: 700; text-transform: uppercase; color: #6C7482; }
+.ag-dato strong { display: block; font-size: 18px; color: #102F6F; margin-top: 2px; word-break: break-word; }
+.ag-dato small { display: block; color: #6C7482; line-height: 1.3; }
+
+.ag-tarjeta { background: #fff; border: 1px solid #E2E6EC; border-radius: 12px; padding: 18px 22px; margin-top: 16px;
+	box-shadow: 0 2px 10px rgba(16, 47, 111, .05); }
+.ag-columnas { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
+.ag-columnas > .ag-tarjeta { margin-bottom: 0; }
+.ag-columnas-productos { gap: 28px; }
+details.ag-tarjeta summary { cursor: pointer; font-weight: 700; color: #102F6F; }
+
+/* Recorrido */
+.ag-recorrido { list-style: none; margin: 0; padding: 0; }
+.ag-recorrido li { display: flex; gap: 14px; position: relative; padding-bottom: 14px; }
+.ag-recorrido li time { flex: 0 0 46px; font-weight: 700; color: #102F6F; font-variant-numeric: tabular-nums; }
+.ag-recorrido li > div { border-left: 3px solid #E2E6EC; padding-left: 14px; margin-top: -2px; flex: 1; }
+.ag-recorrido li.ag-grave > div { border-left-color: #C4161C; color: #9E1215; font-weight: 700; }
+.ag-quien { display: inline-block; font-size: 10px; font-weight: 800; text-transform: uppercase; border-radius: 4px;
+	padding: 1px 6px; margin-right: 8px; vertical-align: 2px; }
+.ag-quien-sistema { background: #EAF0FB; color: #102F6F; }
+.ag-quien-tienda { background: #FFF0B8; color: #5C4A00; }
+.ag-quien-canal { background: #FDE9E9; color: #9E1215; }
+
+.ag-datos { display: grid; grid-template-columns: minmax(110px, max-content) 1fr; gap: 6px 14px; margin: 0; }
+.ag-datos dt { font-size: 12px; text-transform: uppercase; color: #6C7482; padding-top: 2px; }
+.ag-datos dd { margin: 0; word-break: break-word; }
+
+/* Comparación */
+.ag-contraste th { font-size: 12px; text-transform: uppercase; }
+.ag-contraste .fa-check { color: #1E824C; }
+.ag-contraste tr.ag-difiere td { background: #FFF7D6; font-weight: 600; }
+.ag-productos { list-style: none; margin: 0 0 12px; padding: 0; }
+.ag-productos li { border-bottom: 1px dashed #E2E6EC; padding: 8px 0; }
+.ag-linea { display: flex; gap: 8px; }
+.ag-linea span { flex: 1; }
+.ag-linea em { font-style: normal; font-weight: 600; white-space: nowrap; }
+.ag-parte, .ag-nota { padding-left: 28px; font-size: 13px; color: #6C7482; }
+.ag-nota { color: #9E1215; }
+.ag-anulado .ag-linea { text-decoration: line-through; color: #9E1215; }
+.ag-adicional .ag-linea { padding-left: 22px; font-size: 13px; }
+
+/* Plataforma y llamadas */
+.ag-estado-plataforma { font-size: 22px; font-weight: 800; margin-bottom: 4px; }
+.ag-avisos-plataforma { padding-left: 18px; }
+.ag-t-rojo { color: #C4161C; }
+.ag-t-verde { color: #1E824C; }
+.ag-t-amarillo { color: #8A6A00; }
+.ag-t-azul { color: #102F6F; }
+.ag-llamada { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; padding: 10px 0; border-bottom: 1px solid #EEF0F4; }
+.ag-llamada time { font-weight: 800; color: #102F6F; }
+.ag-llamada-sentido { min-width: 150px; }
+.ag-llamada .btn { margin-left: auto; }
+#ag-llamadas-lista { margin-top: 10px; }
+#ag-reproductor audio { width: 100%; max-width: 620px; }
+
+@media (max-width: 720px) {
+	.ag-columnas { grid-template-columns: 1fr; }
+	.ag-veredicto-titulo { font-size: 24px; }
+	.ag-veredicto-lado { align-items: flex-start; }
+	.ag-boton { width: 100%; }
+}
