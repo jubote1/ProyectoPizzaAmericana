@@ -56,7 +56,7 @@
 
   <section>
     <h2>1. Qué se desarrolló</h2>
-    <p>Un solo archivo, <code>scripts_servidor/issabel/pa_llamadas.php</code>, que se copia en la central. Es una
+    <p>Un solo programa, <code>scripts_servidor/issabel/pa_llamadas.php</code>, con un instalador (<code>instalar.sh</code>). Es una
       puerta pequeña y de <b>solo lectura</b> para que el sistema central pueda preguntar dos cosas:</p>
     <ul>
       <li><b>Listar:</b> ¿qué llamadas hubo en tal fecha con tal número de 10 dígitos?</li>
@@ -94,90 +94,66 @@
       <tr><td>En el central</td><td>Exige sesión y permiso de la pantalla, el teléfono sale del pedido (no se puede escribir uno cualquiera) y cada búsqueda y audio queda registrado.</td></tr>
     </table>
     <div class="ojo"><b>Lo que no está probado:</b> el archivo PHP no se ha ejecutado en ningún equipo (no hay PHP
-      en el computador de desarrollo). Los pasos 3 y 5 son su primera prueba real. Si algo falla ahí, no se
-      afecta la telefonía: basta con borrar la carpeta.</div>
+      en el computador de desarrollo). El instalador solo se ha probado en una simulación;
+      su primera prueba real será en la central. Si algo falla, no se afecta la telefonía: basta con correr
+      <code>desinstalar.sh</code>.</div>
   </section>
 
   <section>
     <h2>2. Antes de empezar</h2>
     <ul>
-      <li>Acceso de administrador (root) a la central por SSH.</li>
-      <li>El script de base de datos <code>sql/2026_12_14_01_autogestion_pedidos.sql</code> corrido en el central, y el WAR desplegado.</li>
+      <li>Acceso de administrador (<code>root</code>) a la central por SSH.</li>
+      <li>El script de base de datos del sistema central <b>ya se corri&oacute; el 14-dic-2026</b>. Falta desplegar el WAR.</li>
+      <li>Los archivos, en la carpeta del escritorio <code>Autogestion de pedidos\Issabel</code>.</li>
     </ul>
-    <p>En la central, compruebe (no cambia nada):</p>
-<pre>php -v
-which sox
-ps -o user= -C httpd | sort -u
-ls /var/spool/asterisk/monitor/$(date +%Y/%m/%d) | head -3</pre>
-    <p>Se espera: PHP 5.4 o superior, una ruta para <code>sox</code>, el usuario <code>asterisk</code> (si sale
-      otro, úselo en lugar de <code>asterisk</code> en los pasos siguientes) y algunas grabaciones de hoy.</p>
+    <h3>Qu&eacute; archivo va en cada parte</h3>
+    <table>
+      <tr><th style="width:28%">Archivo</th><th>Qu&eacute; es</th><th style="width:26%">&iquest;Se ejecuta?</th></tr>
+      <tr><td><code>instalar.sh</code></td><td>El instalador. Hace todo lo de la central.</td><td><b>S&iacute;, en Issabel.</b> Es lo &uacute;nico que hay que correr.</td></tr>
+      <tr><td><code>pa_llamadas.php</code></td><td>El programa que responde al sistema central.</td><td>No: el instalador lo pone en su sitio.</td></tr>
+      <tr><td><code>desinstalar.sh</code></td><td>Retira todo.</td><td>Solo si quiere quitarlo.</td></tr>
+      <tr><td><code>LEEME.txt</code></td><td>Resumen de los pasos.</td><td>No.</td></tr>
+    </table>
+    <p>No hay scripts de Asterisk, de Issabel ni de base de datos para correr en la central telef&oacute;nica.</p>
   </section>
 
   <section>
-    <h2>3. Instalación</h2>
+    <h2>3. Instalaci&oacute;n</h2>
 
-    <h3>Paso 1. Copiar el archivo a la central</h3>
-    <p>Desde el computador donde tenga el repositorio (rama <code>JuanDavidClaude</code> actualizada), en
-      PowerShell. Pide la contraseña de la central:</p>
-<pre>scp "D:\PIZZA AMERICANA\DESARROLLO\ProyectoPizzaAmericana\scripts_servidor\issabel\pa_llamadas.php" root@172.19.0.180:/tmp/pa_llamadas.php</pre>
-    <p>Si la central es antigua y <code>scp</code> no logra conectarse, use <code>pscp</code> (PuTTY) o WinSCP.</p>
+    <h3>Paso 1. Copiar la carpeta a la central (desde su computador, en PowerShell)</h3>
+<pre>scp -r "C:\Users\JuanDavid\Desktop\Autogestion de pedidos\Issabel" root@172.19.0.180:/root/</pre>
+    <p>Pide la contrase&ntilde;a de la central. Si es antigua y <code>scp</code> no logra conectarse, copie la carpeta con WinSCP.</p>
 
-    <h3>Paso 2. Ubicarlo (en la central)</h3>
-<pre>mkdir -p /var/www/html/pa_llamadas
-cp /tmp/pa_llamadas.php /var/www/html/pa_llamadas/index.php
-chown -R root:asterisk /var/www/html/pa_llamadas
-chmod 750 /var/www/html/pa_llamadas
-chmod 640 /var/www/html/pa_llamadas/index.php
-rm /tmp/pa_llamadas.php</pre>
+    <h3>Paso 2. Correr el instalador (en la central)</h3>
+<pre>cd /root/Issabel
+bash instalar.sh</pre>
+    <p>Para probar de una vez con un n&uacute;mero que haya llamado hoy:</p>
+<pre>bash instalar.sh 3001234567</pre>
+    <p>Debe terminar con <code>== LISTO</code>. Si algo no cuadra, se detiene y dice <code>ERROR:</code> con la causa.
+      Se puede correr varias veces.</p>
+    <table>
+      <tr><th style="width:30%">Lo que hace</th><th>Detalle</th></tr>
+      <tr><td>1. Revisa la central</td><td>Root, PHP, <code>openssl</code>, <code>curl</code>, <code>sox</code>, usuario de Apache y que el PHP no tenga errores. Si algo falta, no instala nada.</td></tr>
+      <tr><td>2. Copia el programa</td><td>A <code>/var/www/html/pa_llamadas/index.php</code>, legible solo por root y Apache.</td></tr>
+      <tr><td>3. Crea la clave</td><td>En <code>/etc/pa_llamadas.conf</code>, permitiendo solo a 172.19.0.25. No la muestra.</td></tr>
+      <tr><td>4. Prueba</td><td>Sin clave debe rechazar; con clave debe leer el registro de llamadas. Permite la propia central solo durante la prueba.</td></tr>
+      <tr><td>5. Comprueba el certificado</td><td>Que sea el mismo que ya conoce el sistema central; si no, muestra la huella nueva.</td></tr>
+    </table>
 
-    <h3>Paso 3. Revisar que el PHP no tenga errores</h3>
-<pre>php -l /var/www/html/pa_llamadas/index.php</pre>
-    <p>Debe responder <code>No syntax errors detected</code>. Si no, deténgase aquí.</p>
-
-    <h3>Paso 4. Crear la clave</h3>
-    <p>La genera la misma central; no hay que inventarla ni escribirla.</p>
-<pre>( umask 027; printf 'token="%s"\nip_permitida="172.19.0.25"\n' "$(openssl rand -hex 32)" &gt; /etc/pa_llamadas.conf )
-chown root:asterisk /etc/pa_llamadas.conf
-chmod 640 /etc/pa_llamadas.conf</pre>
-
-    <h3>Paso 5. Probar dentro de la central</h3>
-    <p>Sin clave y sin estar permitido, debe rechazar:</p>
-<pre>curl -sk -o /dev/null -w '%{http_code}\n' https://127.0.0.1/pa_llamadas/index.php</pre>
-    <p>Respuesta esperada: <code>403</code>. Ahora permita un momento la propia central, pruebe con la clave y
-      <b>vuelva a quitarla</b>:</p>
-<pre>sed -i 's/^ip_permitida=.*/ip_permitida="172.19.0.25,127.0.0.1"/' /etc/pa_llamadas.conf
-T=$(sed -n 's/^token="\(.*\)"$/\1/p' /etc/pa_llamadas.conf)
-curl -sk -H "X-PA-Token: $T" "https://127.0.0.1/pa_llamadas/index.php?accion=listar&amp;telefono=3001234567&amp;fecha=$(date +%F)"; echo</pre>
-    <p>Respuesta esperada: <code>{"llamadas":[],"registro":true}</code>. Repítalo cambiando
-      <code>3001234567</code> por un número que haya llamado hoy: deben salir sus llamadas.
-      <code>"registro":false</code> significa que no pudo leer la base de llamadas.</p>
-<pre>sed -i 's/^ip_permitida=.*/ip_permitida="172.19.0.25"/' /etc/pa_llamadas.conf
-unset T
-ls -l /etc/pa_llamadas.conf</pre>
-    <p>El archivo debe quedar <code>-rw-r-----</code> y de <code>root asterisk</code>.</p>
-
-    <h3>Paso 6. Comprobar la huella del certificado</h3>
-<pre>openssl s_client -connect 127.0.0.1:443 &lt;/dev/null 2&gt;/dev/null | openssl x509 -noout -fingerprint -sha256 -enddate</pre>
-    <p>La huella debe ser la que dejó el script de base de datos (medida el 14-dic-2026; la central la muestra
-      en mayúsculas y con dos puntos, es la misma):</p>
-<pre>baeda0b4e227583acc8be2663bf93a75d59279bc4effc0cfeafcbe8d0d287d6c</pre>
-    <p>Si es distinta, actualice el parámetro <code>CENTRALTELEFONICAHUELLA</code> con lo que va después del
-      signo <code>=</code> (solo eso).</p>
-
-    <h3>Paso 7. Poner la clave en el sistema central</h3>
-    <p>En la central telefónica, <code>cat /etc/pa_llamadas.conf</code> muestra la clave. Cópiela y en HeidiSQL,
-      contra el servidor central, ejecute:</p>
+    <h3>Paso 3. Poner la clave en el sistema central</h3>
+    <p>En la central telef&oacute;nica, <code>cat /etc/pa_llamadas.conf</code> muestra la clave. C&oacute;piela y en HeidiSQL,
+      <b>contra el servidor central</b> (no en Issabel), ejecute:</p>
 <pre>UPDATE general.parametros SET valortexto = 'PEGUE_AQUI_LA_CLAVE'
  WHERE valorparametro = 'CENTRALTELEFONICATOKEN';</pre>
-    <div class="ojo">La clave no se envía por chat ni por correo, no se guarda en el repositorio y no se deja en
+    <div class="ojo">La clave no se env&iacute;a por chat ni por correo, no se guarda en el repositorio y no se deja en
       un archivo de texto. Vive solo en esos dos sitios.</div>
 
-    <h3>Paso 8. Probar desde la pantalla</h3>
+    <h3>Paso 4. Probar desde la pantalla</h3>
     <ol>
-      <li>En el servidor central, compruebe que alcanza a la central telefónica:
+      <li>En el servidor central, compruebe que alcanza a la central telef&oacute;nica:
 <pre>curl -k -i https://172.19.0.180/pa_llamadas/index.php</pre>
-        Debe responder <code>403</code> (llegó y fue rechazado por no llevar clave).</li>
-      <li>En Autogestión, consulte un pedido de hoy tomado por el Contact Center, pulse <b>Buscar llamadas en la
+        Debe responder <code>403</code> (lleg&oacute; y fue rechazado por no llevar clave).</li>
+      <li>En Autogesti&oacute;n, consulte un pedido de hoy tomado por el Contact Center, pulse <b>Buscar llamadas en la
         central</b> y luego <b>Escuchar</b>.</li>
     </ol>
   </section>
@@ -190,7 +166,7 @@ ls -l /etc/pa_llamadas.conf</pre>
       <tr><td>“La central telefónica no respondió”</td><td>El central no alcanza el puerto 443, la clave no coincide, la IP con la que llega el central no es 172.19.0.25, o cambió el certificado. El log del central dice el código; en la central mire <code>/var/log/httpd/</code> (allí se ve la IP que llega).</td></tr>
       <tr><td>Responde <code>503</code></td><td>No pudo leer <code>/etc/pa_llamadas.conf</code> (permisos) o le falta la clave o la IP.</td></tr>
       <tr><td>Responde <code>404</code> o muestra el código PHP</td><td>El archivo no está en la ruta, o Apache no está ejecutando PHP allí.</td></tr>
-      <tr><td>Nunca encuentra llamadas</td><td>Pruebe el paso 5 con un número real y revise <code>"registro"</code>.</td></tr>
+      <tr><td>Nunca encuentra llamadas</td><td>Corra <code>bash instalar.sh</code> con un número real y revise <code>"registro"</code>.</td></tr>
       <tr><td>La llamada sale sin grabación</td><td>No se grabó o el archivo ya no está en la carpeta.</td></tr>
       <tr><td>Aparece la llamada pero no suena</td><td>Revise que <code>sox</code> exista. Las grabaciones de más de 40 MB no se entregan.</td></tr>
     </table>
@@ -199,10 +175,10 @@ ls -l /etc/pa_llamadas.conf</pre>
   <section>
     <h2>5. Mantenimiento y retiro</h2>
     <ul>
-      <li><b>El certificado vence el 1 de mayo de 2027.</b> Al renovarlo, repita el paso 6 y actualice la huella.</li>
-      <li><b>Cambiar la clave:</b> repita el paso 4 y el 7.</li>
+      <li><b>El certificado vence el 1 de mayo de 2027.</b> Al renovarlo, corra otra vez <code>instalar.sh</code> y actualice la huella.</li>
+      <li><b>Cambiar la clave:</b> borre <code>/etc/pa_llamadas.conf</code>, corra <code>instalar.sh</code> y repita el paso 3.</li>
       <li><b>Si el servidor central cambia de IP:</b> ajuste <code>ip_permitida</code>.</li>
-      <li><b>Quitarlo:</b> <code>rm -rf /var/www/html/pa_llamadas /etc/pa_llamadas.conf</code> y deje vacío el parámetro <code>CENTRALTELEFONICATOKEN</code>.</li>
+      <li><b>Quitarlo:</b> <code>bash desinstalar.sh</code> y deje vacío el parámetro <code>CENTRALTELEFONICATOKEN</code>.</li>
     </ul>
     <p>Alcance: solo cubre las llamadas que pasan por esta central. Las hechas a números propios de las tiendas
       por otra ruta pueden no aparecer.</p>
