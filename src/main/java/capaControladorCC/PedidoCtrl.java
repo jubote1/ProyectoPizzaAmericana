@@ -6415,8 +6415,18 @@ public class PedidoCtrl {
 	public String loginAPIMatias(String usuario, String contrasena) {
 		String accessToken = "";
 		try {
-			String strBody = "{\r\n" + "    \"email\": \"tecnologia@pizzaamericana.com.co\",\r\n"
-					+ "    \"password\": \"americana.Pzz19005\",\r\n" + "    \"remember_me\": 0\r\n" + "}";
+			// Las credenciales NO van en el codigo: vienen de la fila MATIAS de
+			// integracion_crm (fresh_token = correo, client_id = clave). Quien llama las lee
+			// de ahi (IntegracionCRMDAO.obtenerInformacionIntegracion("MATIAS")).
+			if (usuario == null || usuario.trim().isEmpty() || contrasena == null || contrasena.isEmpty()) {
+				System.out.println("Error: login a Matias sin credenciales (revise la fila MATIAS de integracion_crm)");
+				return "";
+			}
+			JSONObject cuerpo = new JSONObject();
+			cuerpo.put("email", usuario.trim());
+			cuerpo.put("password", contrasena);
+			cuerpo.put("remember_me", 0);
+			String strBody = cuerpo.toJSONString();
 			OkHttpClient client = utilidadesCC.ClientesHttp.ok();
 			okhttp3.MediaType mediaType = okhttp3.MediaType.parse("application/json");
 			RequestBody body = RequestBody.create(mediaType, strBody);
