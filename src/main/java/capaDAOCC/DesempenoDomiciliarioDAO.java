@@ -350,20 +350,16 @@ public class DesempenoDomiciliarioDAO {
 		//asi que no es suyo. Son pocos -una fila en noviembre de 2026 en las once tiendas- y se
 		//reconocen solos: en ese caso la salida duro 81 segundos entre que abrio y cerro.
 		//
-		//NO se filtra por idtipopedido, aunque a primera vista parezca que habria que hacerlo. Hay
-		//pedidos en estado "Entregado PV" o "Entregado - Llevar" dentro de viajes reales, y NO son
-		//tiquetes de mostrador: son domicilios que el domiciliario SI llevo y que despues, en la
-		//tienda, reabrieron y pasaron a punto de venta. cambios_estado_pedido lo muestra sin
-		//ninguna duda; por ejemplo el pedido 360468 de la tienda 3 el 30 de noviembre de 2026:
-		//
-		//  18:52  En Espera -> En Ruta     (sale el domiciliario)
-		//  19:54  En Ruta   -> Entregado   (62 minutos de calle)
-		//  19:58  -> Entregado PV          (otro usuario, ya en la tienda)
-		//
-		//De las 46 filas que no son tipo domicilio en noviembre, 29 tienen hora de entrega, con
-		//27,5 minutos de calle en promedio y 23 viajes de mas de diez minutos. Filtrarlas le
-		//borraria al domiciliario trabajo que si hizo. Si algun dia se decide que esos no se le
-		//abonan, es una regla de negocio y va aparte, no escondida en esta consulta.
+		//SOLO PEDIDOS DE TIPO DOMICILIO (decision de Juan David, 15-dic-2026). Hay pedidos que el
+		//domiciliario si llevo y que despues, en la tienda, reabrieron y pasaron a punto de venta
+		//("Entregado PV" / "Entregado - Llevar"); por ejemplo el 360468 de la tienda 3, 30-nov:
+		//  18:52 En Espera -> En Ruta, 19:54 En Ruta -> Entregado, 19:58 -> Entregado PV.
+		//La hoja de liquidacion no los abona (solo cuenta tipo_pedido.esdomicilio = 1, que es el
+		//idtipopedido 1), y la app los contaba, asi que al domiciliario le sobraban entregas
+		//frente a su hoja (24 al mes, 15 domiciliarios; 29 filas en noviembre). Se decidio que la
+		//app se ajuste a la liquidacion y NO se cuenten. Si algun dia se les abonan, es una regla
+		//de negocio: se cambia aqui y en la liquidacion a la vez.
+		//Un pedido sin fila en pedido pasa (ifnull): mejor contarlo de mas que perder una real.
 		//
 		//El ifnull deja pasar la fila si por alguna razon no aparece el pedido, para no perder una
 		//entrega real por un dato que falta. Hoy no hay ninguna huerfana, pero el dia que la haya
@@ -386,6 +382,7 @@ public class DesempenoDomiciliarioDAO {
 				+ "r.id_domiciliario = ? and r.fecha >= ? and r.fecha <= ? "
 				+ "and d.hora_entrega is not null "
 				+ "and ifnull(p.domicilio_tercerizado, 'N') <> 'S' "
+				+ "and ifnull(p.idtipopedido, 1) = 1 "
 				+ "order by r.fecha, r.id, d.orden_planificada";
 		final PreparedStatement ps = cn.prepareStatement(sql);
 		int k = 1;
@@ -426,7 +423,7 @@ public class DesempenoDomiciliarioDAO {
 		//Los pedidos del viaje se cuentan DISTINTOS y sin los tercerizados, con el mismo criterio
 		//de cargarEntregas: count(d.id) contaba filas, asi que un pedido repetido dentro del mismo
 		//viaje sumaba dos, y los que se llevo Rappi Cargo sumaban como si los hubiera llevado el
-		//domiciliario. Aqui tampoco se filtra por idtipopedido: ver la explicacion en cargarEntregas.
+		//domiciliario. Aqui tambien se cuentan solo los de tipo domicilio: ver cargarEntregas.
 		//
 		//El cruce con pedido va como LEFT JOIN y el filtro dentro del count, NO en el where: una
 		//salida sin ningun pedido propio tiene que seguir apareciendo como salida (con cero
@@ -437,6 +434,7 @@ public class DesempenoDomiciliarioDAO {
 		//antes de devolverse, y para eso sirve la ultima entrega del viaje sea del tipo que sea.
 		final String sql = "select r.id, r.fecha, "
 				+ "count(distinct case when ifnull(p.domicilio_tercerizado, 'N') <> 'S' "
+				+ "and ifnull(p.idtipopedido, 1) = 1 "
 				+ "then d.id_pedido end) as pedidos, "
 				+ "(r.hora_regreso is null) as sin_regreso, "
 				+ "timestampdiff(minute, max(d.hora_entrega), r.hora_regreso) as min_regreso "
