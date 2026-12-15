@@ -4,19 +4,24 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.SocketTimeoutException;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.Timestamp;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -42,7 +47,8 @@ public class ConectorTiendaPos {
 
 	private static final Gson GSON = new Gson();
 	private static final int TIMEOUT_CONEXION_MS = 12_000;
-	private static final int TIMEOUT_LECTURA_MS = 25_000;
+	private static final int TIMEOUT_LECTURA_MS = 45_000;
+	private static final int TIMEOUT_CONSULTA_COMANDA_MS = 8_000;
 
 	public static class DespachoResultado {
 		public boolean exito = false;
@@ -72,13 +78,12 @@ public class ConectorTiendaPos {
 			String usuario, double tiempoPedido, String origen, String idPedidoAlt, String plataforma, int idPedidoPos) {
 
 		DespachoResultado dr = new DespachoResultado();
+		String urlTienda = "";
+		String dsnTienda = "PixelServicio";
+		int pos = 1;
 
 		try {
 			// 1. Obtener URL y configuracion de la tienda
-			String urlTienda = "";
-			String dsnTienda = "PixelServicio";
-			int pos = 1;
-
 			String sqlT = "select url, dsn, pos from pizzaamericana.tienda where idtienda = ?";
 			try (PreparedStatement ps = con.prepareStatement(sqlT)) {
 				ps.setInt(1, idTienda);
@@ -115,6 +120,7 @@ public class ConectorTiendaPos {
 			String endpoint = urlTienda + "FinalizarPedidoPixel";
 			String postData = "datos=" + URLEncoder.encode(payloadJson, "UTF-8");
 
+			long inicioIntentoMs = System.currentTimeMillis();
 			URL url = new URL(endpoint);
 			HttpURLConnection http = (HttpURLConnection) url.openConnection();
 			http.setRequestMethod("POST");
@@ -158,8 +164,20 @@ public class ConectorTiendaPos {
 						// Actualizar estado en central: enviadopixel = 1, numposheader = numeroFactura
 						actualizarEstadoCentral(con, idPedidoCentral, dr.numeroFactura, idPedidoPos);
 					} else {
-						dr.exito = false;
-						dr.mensaje = "La tienda respondio pero no genero numero de factura/comanda.";
+						int comandaRecuperada = verificarComandaExistenteEnTienda(
+								con, idPedidoCentral, idTienda, urlTienda, dsnTienda, pos, cliente, inicioIntentoMs);
+						if (comandaRecuperada > 0) {
+							dr.numeroFactura = comandaRecuperada;
+							dr.exito = true;
+							dr.mensaje = "Pedido confirmado en tienda con comanda #" + dr.numeroFactura
+									+ " (había ingresado en el intento previo).";
+							actualizarEstadoCentral(con, idPedidoCentral, dr.numeroFactura, idPedidoPos);
+						} else {
+							dr.exito = false;
+							dr.mensaje = "La tienda respondió sin generar número de comanda (numerofactura="
+									+ dr.numeroFactura
+									+ "). Puede deberse a que el pedido ya había entrado en un intento previo por timeout o a un fallo local en POS al crear el encabezado.";
+						}
 					}
 				} else {
 					dr.exito = false;
@@ -170,6 +188,20 @@ public class ConectorTiendaPos {
 				dr.mensaje = "Error HTTP " + dr.codigoHttp + " comunicandose con tienda: " + dr.respuestaCruda;
 			}
 
+		} catch (SocketTimeoutException ste) {
+			int comandaRecuperada = verificarComandaExistenteEnTienda(
+					con, idPedidoCentral, idTienda, urlTienda, dsnTienda, pos, cliente, System.currentTimeMillis() - TIMEOUT_LECTURA_MS);
+			if (comandaRecuperada > 0) {
+				dr.numeroFactura = comandaRecuperada;
+				dr.exito = true;
+				dr.mensaje = "Pedido confirmado en tienda con comanda #" + dr.numeroFactura
+						+ " (recuperado tras respuesta lenta de la tienda).";
+				actualizarEstadoCentral(con, idPedidoCentral, dr.numeroFactura, idPedidoPos);
+			} else {
+				dr.exito = false;
+				dr.mensaje = "Excepcion en despacho directo a tienda (Read timed out tras "
+						+ (TIMEOUT_LECTURA_MS / 1000) + "s): " + ste.getMessage();
+			}
 		} catch (Throwable t) {
 			dr.exito = false;
 			dr.mensaje = "Excepcion en despacho directo a tienda: " + t.getMessage();
@@ -231,6 +263,174 @@ public class ConectorTiendaPos {
 			}
 		} catch (Exception ignorada) {
 		}
+	}
+
+	/**
+	 * Cuando el despacho a tienda sufre timeout de lectura o la tienda devuelve numerofactura=0
+	 * (tipicamente por proteccion anti-duplicados tras un timeout previo), consulta de solo lectura
+	 * el listado actual de la tienda para verificar si la comanda si fue grabada e identificar su numero.
+	 */
+	public static int verificarComandaExistenteEnTienda(Connection con, int idPedidoCentral, int idTienda,
+			String urlTienda, String dsnTienda, int pos, Cliente cliente, long inicioIntentoMs) {
+		if (con == null || idPedidoCentral <= 0 || urlTienda == null || urlTienda.trim().isEmpty()) {
+			return 0;
+		}
+		try {
+			String telFijo = cliente != null ? normalizarDigitosTelefono(cliente.getTelefono()) : "";
+			String telCel = cliente != null ? normalizarDigitosTelefono(cliente.getTelefonoCelular()) : "";
+			long fechaInsercionMs = 0L;
+
+			String sqlInfo = "SELECT p.fechainsercion, c.telefono, c.telefono_celular "
+					+ "FROM pizzaamericana.pedido p "
+					+ "LEFT JOIN pizzaamericana.cliente c ON c.idcliente = p.idcliente "
+					+ "WHERE p.idpedido = ? LIMIT 1";
+			try (PreparedStatement ps = con.prepareStatement(sqlInfo)) {
+				ps.setInt(1, idPedidoCentral);
+				try (ResultSet rs = ps.executeQuery()) {
+					if (rs.next()) {
+						Timestamp ts = rs.getTimestamp("fechainsercion");
+						if (ts != null) {
+							fechaInsercionMs = ts.getTime();
+						}
+						if (telFijo.length() < 7) {
+							telFijo = normalizarDigitosTelefono(rs.getString("telefono"));
+						}
+						if (telCel.length() < 7) {
+							telCel = normalizarDigitosTelefono(rs.getString("telefono_celular"));
+						}
+					}
+				}
+			}
+
+			if (telFijo.length() < 7 && telCel.length() < 7) {
+				return 0;
+			}
+
+			String baseUrl = urlTienda.trim();
+			if (!baseUrl.endsWith("/")) {
+				baseUrl += "/";
+			}
+			String dsn = (dsnTienda != null && !dsnTienda.trim().isEmpty()) ? dsnTienda.trim() : "PixelServicio";
+			int posVal = pos > 0 ? pos : 1;
+			String consultaUrl = baseUrl + "ConsultarEstadosPedidoTienda?dsnodbc="
+					+ URLEncoder.encode(dsn, "UTF-8") + "&pos=" + posVal;
+
+			HttpURLConnection http = (HttpURLConnection) new URL(consultaUrl).openConnection();
+			http.setRequestMethod("GET");
+			http.setConnectTimeout(5_000);
+			http.setReadTimeout(TIMEOUT_CONSULTA_COMANDA_MS);
+			http.setRequestProperty("Accept", "application/json");
+			if (http.getResponseCode() < 200 || http.getResponseCode() >= 300) {
+				http.disconnect();
+				return 0;
+			}
+
+			StringBuilder sb = new StringBuilder();
+			try (BufferedReader br = new BufferedReader(
+					new InputStreamReader(http.getInputStream(), StandardCharsets.UTF_8))) {
+				String l;
+				while ((l = br.readLine()) != null) {
+					sb.append(l);
+				}
+			}
+			http.disconnect();
+
+			String crudo = sb.toString().trim();
+			if (crudo.isEmpty()) {
+				return 0;
+			}
+			JsonElement root = JsonParser.parseString(crudo);
+			if (!root.isJsonArray()) {
+				return 0;
+			}
+
+			long refTiempoMs = fechaInsercionMs > 0 ? fechaInsercionMs : inicioIntentoMs;
+			long ahoraMs = System.currentTimeMillis();
+			SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+			int mejorTransaccion = 0;
+			long mejorDelta = Long.MAX_VALUE;
+
+			JsonArray arr = root.getAsJsonArray();
+			for (JsonElement el : arr) {
+				if (!el.isJsonObject()) {
+					continue;
+				}
+				JsonObject obj = el.getAsJsonObject();
+				int transaccion = obj.has("transaccion") && !obj.get("transaccion").isJsonNull()
+						? obj.get("transaccion").getAsInt()
+						: 0;
+				if (transaccion <= 0) {
+					continue;
+				}
+				String tomador = obj.has("tomadordepedido") && !obj.get("tomadordepedido").isJsonNull()
+						? obj.get("tomadordepedido").getAsString().trim().toUpperCase()
+						: "";
+				boolean esContact = tomador.contains("CONTACT") || (posVal == 2 && tomador.isEmpty());
+				if (!esContact) {
+					continue;
+				}
+				String telItem = obj.has("telefono") && !obj.get("telefono").isJsonNull()
+						? normalizarDigitosTelefono(obj.get("telefono").getAsString())
+						: "";
+				if (telItem.length() < 7 || (!telItem.equals(telFijo) && !telItem.equals(telCel))) {
+					continue;
+				}
+				String horaStr = obj.has("horapedido") && !obj.get("horapedido").isJsonNull()
+						? obj.get("horapedido").getAsString().trim()
+						: "";
+				if (horaStr.isEmpty()) {
+					continue;
+				}
+				Date dt = sdf.parse(horaStr);
+				long horaMs = dt.getTime();
+				boolean enVentanaCreacion = fechaInsercionMs > 0
+						&& horaMs >= (fechaInsercionMs - 15_000L)
+						&& horaMs <= (fechaInsercionMs + 180_000L);
+				boolean enVentanaIntento = inicioIntentoMs > 0
+						&& horaMs >= (inicioIntentoMs - 15_000L)
+						&& horaMs <= (ahoraMs + 60_000L);
+				if (!enVentanaCreacion && !enVentanaIntento) {
+					continue;
+				}
+				if (comandaYaAsociadaAOtroPedido(con, idTienda, transaccion, idPedidoCentral)) {
+					continue;
+				}
+				long delta = Math.abs(horaMs - refTiempoMs);
+				if (delta < mejorDelta) {
+					mejorDelta = delta;
+					mejorTransaccion = transaccion;
+				}
+			}
+			return mejorTransaccion;
+		} catch (Exception e) {
+			System.err.println("Advertencia verificando comanda existente en tienda para #"
+					+ idPedidoCentral + ": " + e.getMessage());
+			return 0;
+		}
+	}
+
+	private static boolean comandaYaAsociadaAOtroPedido(Connection con, int idTienda, int numComanda,
+			int idPedidoCentralActual) {
+		String sql = "SELECT COUNT(*) FROM pizzaamericana.pedido "
+				+ "WHERE idtienda = ? AND fechapedido = current_date() "
+				+ "AND numposheader = ? AND idpedido <> ?";
+		try (PreparedStatement ps = con.prepareStatement(sql)) {
+			ps.setInt(1, idTienda);
+			ps.setInt(2, numComanda);
+			ps.setInt(3, idPedidoCentralActual);
+			try (ResultSet rs = ps.executeQuery()) {
+				return rs.next() && rs.getInt(1) > 0;
+			}
+		} catch (Exception e) {
+			return false;
+		}
+	}
+
+	private static String normalizarDigitosTelefono(String raw) {
+		if (raw == null) {
+			return "";
+		}
+		return raw.replaceAll("\\D", "");
 	}
 
 	/**
