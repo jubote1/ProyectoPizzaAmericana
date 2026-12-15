@@ -1,0 +1,170 @@
+/* Tablero de tareas del equipo. Colores de marca: #E42528 rojo, #FDC806
+   amarillo, #102F6F azul (ver el manual de marca). */
+
+.tablero {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    overflow-x: auto;
+    padding-bottom: 12px;
+}
+
+.columna {
+    flex: 1 1 0;
+    min-width: 260px;
+    background: #f2f4f7;
+    border: 1px solid #dfe3e8;
+    border-radius: 6px;
+    display: flex;
+    flex-direction: column;
+}
+
+.columna-titulo {
+    padding: 10px 12px;
+    font-weight: 600;
+    color: #102F6F;
+    border-bottom: 2px solid #102F6F;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+/* La ultima columna es la de lo terminado: se marca en verde para que de un
+   vistazo se vea que ahi no hay nada pendiente. */
+.columna.final .columna-titulo {
+    color: #1b7a3d;
+    border-bottom-color: #1b7a3d;
+}
+
+.cuenta {
+    background: #102F6F;
+    color: #fff;
+    border-radius: 10px;
+    padding: 1px 9px;
+    font-size: 12px;
+}
+
+.columna.final .cuenta {
+    background: #1b7a3d;
+}
+
+/* min-height para que una columna vacia siga siendo un sitio donde soltar.
+   Sin esto no se puede mover la primera tarjeta a una columna vacia. */
+.lista {
+    list-style: none;
+    margin: 0;
+    padding: 8px;
+    min-height: 90px;
+    flex: 1 1 auto;
+}
+
+.tarjeta {
+    background: #fff;
+    border: 1px solid #dfe3e8;
+    border-left: 4px solid #102F6F;
+    border-radius: 4px;
+    padding: 8px 10px;
+    margin-bottom: 8px;
+    cursor: pointer;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .08);
+}
+
+.tarjeta:hover {
+    border-color: #E42528;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, .15);
+}
+
+.tarjeta.mercadeo {
+    border-left-color: #FDC806;
+}
+
+.tarjeta.sin-asignar {
+    border-left-color: #b6bcc4;
+}
+
+.tarjeta-titulo {
+    font-weight: 600;
+    margin-bottom: 6px;
+    word-wrap: break-word;
+}
+
+.tarjeta-pie {
+    font-size: 12px;
+    color: #5a6470;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+}
+
+.quien {
+    background: #e7ecf5;
+    color: #102F6F;
+    border-radius: 10px;
+    padding: 1px 8px;
+}
+
+.quien.sin {
+    background: #eceff1;
+    color: #78828e;
+}
+
+/* El compromiso cambia de color solo: vencido en rojo, hoy o manana en
+   amarillo. Es el dato por el que se mira el tablero de afan. */
+.compromiso {
+    border-radius: 3px;
+    padding: 1px 6px;
+}
+
+.compromiso.vencido {
+    background: #E42528;
+    color: #fff;
+    font-weight: 600;
+}
+
+.compromiso.pronto {
+    background: #FDC806;
+    color: #4a3b00;
+    font-weight: 600;
+}
+
+.compromiso.lejos {
+    background: #eceff1;
+}
+
+.notas-marca {
+    color: #78828e;
+}
+
+/* El hueco punteado que deja jQuery UI mientras se arrastra. */
+.hueco {
+    border: 2px dashed #102F6F;
+    background: #e7ecf5;
+    border-radius: 4px;
+    height: 54px;
+    margin-bottom: 8px;
+    list-style: none;
+}
+
+.nota {
+    border-left: 3px solid #dfe3e8;
+    padding: 4px 0 4px 10px;
+    margin-bottom: 8px;
+}
+
+.nota-quien {
+    font-size: 12px;
+    color: #78828e;
+}
+
+.vacio {
+    color: #8a929c;
+    font-style: italic;
+    padding: 6px 2px;
+}
+
+@media (max-width: 991px) {
+    .tablero {
+        flex-wrap: nowrap;
+    }
+}

@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Manual de usuario · Tablero de tareas</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #F4F6F8; color: #1F2430; font: 15px/1.55 "Segoe UI", Arial, sans-serif;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  main { max-width: 900px; margin: 0 auto; padding: 24px 18px 60px; }
+  .portada { background: #102F6F; color: #fff; border-radius: 14px; border-bottom: 6px solid #E42528; padding: 28px 30px; }
+  .portada small { color: #FDC806; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
+  .portada h1 { margin: 6px 0 8px; font-size: 32px; line-height: 1.15; }
+  .portada p { margin: 0; opacity: .9; }
+  nav { background: #fff; border: 1px solid #E2E6EC; border-radius: 10px; padding: 14px 22px; margin-top: 16px; }
+  nav ol { margin: 0; padding-left: 20px; columns: 2; }
+  nav a { color: #102F6F; text-decoration: none; }
+  section { background: #fff; border: 1px solid #E2E6EC; border-radius: 12px; padding: 22px 26px; margin-top: 16px; }
+  h2 { margin: 0 0 12px; color: #102F6F; font-size: 21px; break-after: avoid; }
+  h3 { margin: 18px 0 8px; color: #102F6F; font-size: 16px; break-after: avoid; }
+  p, ul, ol { margin: 0 0 10px; }
+  li { margin-bottom: 4px; }
+  table { border-collapse: collapse; width: 100%; margin: 10px 0; }
+  th, td { border: 1px solid #D5DAE3; padding: 7px 10px; text-align: left; vertical-align: top; }
+  th { background: #EEF1F6; color: #102F6F; }
+  .nota { background: #FFF8E1; border-left: 4px solid #FDC806; padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 12px 0; }
+  .ojo { background: #FDECEC; border-left: 4px solid #E42528; padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 12px 0; }
+  .pastilla { display: inline-block; border-radius: 10px; padding: 1px 9px; font-size: 13px; }
+  .roja { background: #E42528; color: #fff; font-weight: 700; }
+  .amarilla { background: #FDC806; color: #4a3b00; font-weight: 700; }
+  .gris { background: #ECEFF1; }
+</style>
+</head>
+<body>
+<main>
+  <div class="portada">
+    <small>Pizza Americana · Tecnología</small>
+    <h1>Tablero de tareas</h1>
+    <p>Para saber qué tenemos pendiente, quién lo tiene y para cuándo quedó.</p>
+  </div>
+
+  <nav>
+    <ol>
+      <li><a href="#para-que">Para qué sirve</a></li>
+      <li><a href="#columnas">Las columnas</a></li>
+      <li><a href="#crear">Crear una tarea</a></li>
+      <li><a href="#mover">Mover una tarea</a></li>
+      <li><a href="#fechas">Los colores de la fecha</a></li>
+      <li><a href="#anotaciones">Anotaciones</a></li>
+      <li><a href="#filtros">Filtros</a></li>
+      <li><a href="#dudas">Dudas frecuentes</a></li>
+    </ol>
+  </nav>
+
+  <section id="para-que">
+    <h2>1. Para qué sirve</h2>
+    <p>Es un tablero al estilo de Jira, pero reducido a lo que de verdad usamos. Cada tarea es una tarjeta,
+      y cada tarjeta está en una columna según cómo vaya. Sirve para dos cosas concretas:</p>
+    <ul>
+      <li><strong>Que nada se pierda.</strong> Cuando alguien de operación o del contact pide algo, se escribe
+        ahí mismo y queda con nombre propio, en vez de quedar en un mensaje que después nadie encuentra.</li>
+      <li><strong>Saber quién tiene qué.</strong> De un vistazo se ve la carga de cada quien y qué está a punto
+        de pasarse de fecha.</li>
+    </ul>
+  </section>
+
+  <section id="columnas">
+    <h2>2. Las columnas</h2>
+    <table>
+      <tr><th>Columna</th><th>Qué va ahí</th></tr>
+      <tr><td>Nuevas</td><td>Lo que acaba de llegar y todavía nadie ha priorizado.</td></tr>
+      <tr><td>En cola</td><td>Ya se decidió que se hace, pero aún no se ha empezado.</td></tr>
+      <tr><td>En proceso</td><td>Alguien está trabajando en eso ahora.</td></tr>
+      <tr><td>Finalizada</td><td>Terminado. La columna se pinta en verde.</td></tr>
+    </table>
+    <div class="nota">
+      <strong>Las columnas no están quemadas en el programa.</strong> Si mañana quieren otra —por ejemplo
+      "En pruebas" o "Esperando a un tercero"— se agrega con una línea en la tabla
+      <code>tablero_estado</code> y aparece sola, sin necesidad de instalar nada.
+    </div>
+  </section>
+
+  <section id="crear">
+    <h2>3. Crear una tarea</h2>
+    <p>Botón <strong>Nueva tarea</strong>, arriba a la derecha. Lo único obligatorio es el título.</p>
+    <table>
+      <tr><th>Campo</th><th>Para qué</th></tr>
+      <tr><td>Título</td><td>Lo que se ve en la tarjeta. Corto y que se entienda solo.</td></tr>
+      <tr><td>Descripción</td><td>El detalle: qué pidieron exactamente, con qué condiciones.</td></tr>
+      <tr><td>Responsable</td><td>Quién la tiene. Puede quedar <em>Sin asignar</em> y asignarse después.</td></tr>
+      <tr><td>Quién la pidió</td><td>Texto libre: Ana, Vivian, Dairon, Contact Center… Al escribir le sugiere
+        los nombres que ya se han usado, para que no queden tres formas de escribir el mismo.</td></tr>
+      <tr><td>Fecha de compromiso</td><td>Opcional. Si no hay fecha prometida, se deja vacía.</td></tr>
+      <tr><td>Columna</td><td>Dónde nace la tarea. Solo aparece al crearla.</td></tr>
+    </table>
+  </section>
+
+  <section id="mover">
+    <h2>4. Mover una tarea</h2>
+    <p>Se arrastra la tarjeta con el mouse y se suelta en la columna que corresponda. Se guarda sola, no hay
+      que darle a ningún botón.</p>
+    <p>Dentro de una misma columna también se puede arrastrar arriba o abajo para ordenar por prioridad: lo
+      más importante de primero. Ese orden lo ven todos.</p>
+    <div class="nota">
+      La columna se cambia <strong>solo arrastrando</strong>. Por eso al abrir una tarea que ya existe no
+      aparece el campo "Columna": si se pudiera por los dos lados habría que decidir cuál manda.
+    </div>
+  </section>
+
+  <section id="fechas">
+    <h2>5. Los colores de la fecha</h2>
+    <p>La fecha de compromiso se pinta sola según qué tan cerca esté:</p>
+    <ul>
+      <li><span class="pastilla roja">Hace 3 días</span> — rojo: ya se pasó de la fecha.</li>
+      <li><span class="pastilla amarilla">Hoy</span> <span class="pastilla amarilla">Mañana</span> — amarillo: se vence hoy o mañana.</li>
+      <li><span class="pastilla gris">23/12</span> — gris: todavía hay tiempo.</li>
+    </ul>
+    <p>El borde izquierdo de la tarjeta también dice algo: azul si es de tecnología, amarillo si es de
+      mercadeo, y gris si no tiene responsable.</p>
+  </section>
+
+  <section id="anotaciones">
+    <h2>6. Anotaciones</h2>
+    <p>Se abre la tarea con un clic y abajo está el espacio para anotar. Cada anotación queda con el nombre de
+      quien la escribió y la fecha. Sirve para dejar el avance, lo que se respondió, o por qué se frenó.</p>
+    <div class="ojo">
+      <strong>Una anotación no se edita ni se borra.</strong> Es a propósito: una anotación es lo que alguien
+      dijo en un momento, y poder corregirla después borraría justamente el rastro que uno quiere tener.
+      Si se escribió algo mal, se agrega otra aclarando.
+    </div>
+    <p>En la tarjeta aparece <strong>✎ 3</strong> cuando tiene anotaciones, para saber cuáles tienen historia
+      sin tener que abrirlas una por una.</p>
+  </section>
+
+  <section id="filtros">
+    <h2>7. Filtros</h2>
+    <ul>
+      <li><strong>Responsable:</strong> deja solo las tareas de una persona.</li>
+      <li><strong>Buscar:</strong> busca en el título, la descripción, el responsable y quién la pidió.</li>
+      <li><strong>Solo las que ya se pasaron de fecha:</strong> la lista de lo que está en deuda.</li>
+    </ul>
+    <p>El número en el título de cada columna cuenta las tarjetas que se están viendo, no el total. Así, con el
+      filtro de una persona puesto, ese número es la carga de esa persona.</p>
+  </section>
+
+  <section id="dudas">
+    <h2>8. Dudas frecuentes</h2>
+    <h3>¿Quién puede entrar?</h3>
+    <p>Hoy entran los líderes de zona, los líderes del contact center, Ana María Foronda, el equipo de
+      tecnología y los superadministradores.</p>
+    <p>El acceso va por <strong>rol</strong>, no por persona: quien sea líder de zona o líder del contact ve el
+      tablero por serlo. Así, cuando alguien entre o salga del cargo, no hay que acordarse de esta pantalla.</p>
+    <p>Todo el que entra puede crear, mover y anotar: no hay permisos distintos por persona. La idea es
+      justamente que quien necesita algo lo escriba él mismo, en vez de pedirlo por un mensaje que después
+      nadie encuentra.</p>
+
+    <h3>¿Puedo asignarle a alguien que no está en la lista?</h3>
+    <p>Hoy la lista son las cinco personas del equipo. Agregar a alguien es una fila en la tabla
+      <code>tablero_persona</code>; no hay que instalar nada.</p>
+
+    <h3>Borré una tarea sin querer</h3>
+    <p>No se puede recuperar desde la pantalla: borrar elimina también sus anotaciones. Por eso pregunta antes.
+      Si hace falta, se puede buscar en el respaldo de la base.</p>
+
+    <h3>¿Se le avisa por correo al responsable?</h3>
+    <p>No. El tablero hoy no manda correos: hay que entrar a mirarlo. Si eso hace falta, se puede agregar
+      después.</p>
+  </section>
+</main>
+</body>
+</html>
