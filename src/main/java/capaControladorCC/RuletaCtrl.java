@@ -89,7 +89,7 @@ public class RuletaCtrl {
 		int sospechosos = 0;
 		int sospechososDispersables = 0;
 
-		final List<JSONObject> premios = RuletaDAO.obtenerPremiosParaDispersion(fechaDesde, fechaHasta);
+		final List<JSONObject> premios = RuletaDAO.obtenerPremiosCompletandoDatos(fechaDesde, fechaHasta);
 		for (final JSONObject premio : premios) {
 			final String estado = texto(premio.get("estado"));
 			if (PENDIENTE.equals(estado)) {
@@ -173,7 +173,7 @@ public class RuletaCtrl {
 		int pendientesSinProcesar = 0;
 
 		final PromocionesCtrl promoCtrl = new PromocionesCtrl();
-		final List<JSONObject> premios = RuletaDAO.obtenerPremiosParaDispersion(fechaDesde, fechaHasta);
+		final List<JSONObject> premios = RuletaDAO.obtenerPremiosCompletandoDatos(fechaDesde, fechaHasta);
 
 		for (final JSONObject premio : premios) {
 
@@ -335,7 +335,7 @@ public class RuletaCtrl {
 		int conError = 0;
 		int sinProcesar = 0;
 
-		final List<JSONObject> premios = RuletaDAO.obtenerPremiosParaDispersion(fechaDesde, fechaHasta);
+		final List<JSONObject> premios = RuletaDAO.obtenerPremiosCompletandoDatos(fechaDesde, fechaHasta);
 
 		for (final JSONObject premio : premios) {
 

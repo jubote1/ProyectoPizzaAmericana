@@ -6,12 +6,15 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.json.simple.JSONObject;
 
 import capaConexionPOS.ConexionBaseDatos;
 import capaModeloCC.EncuestaServicio;
+import capaModeloCC.Tienda;
 import capaSeguridad.TokenRoulette;
 
 public class RuletaDAO {
@@ -216,7 +219,9 @@ public class RuletaDAO {
                 // El correo propio manda; si no tiene forma de correo, se usa el del
                 // cliente del pedido central.
                 + " IFNULL(COALESCE(CASE WHEN r.correo LIKE '%@%' THEN TRIM(r.correo) END,"
-                + "   CASE WHEN c.email LIKE '%@%' THEN TRIM(c.email) END),'') AS correo,"
+                // El correo generico de las plataformas no es del cliente.
+                + "   CASE WHEN c.email LIKE '%@%' AND c.email NOT LIKE '%@rappi.com'"
+                + "        THEN TRIM(c.email) END),'') AS correo,"
                 + " IFNULL(COALESCE(NULLIF(TRIM(r.nombre_cliente),''),"
                 + "   (SELECT MAX(l.nombre_cliente) FROM log_encuesta_servicio l"
                 + "     WHERE l.numero_pedido = r.idpedido AND l.idtienda = r.idtienda),"
@@ -322,6 +327,205 @@ public class RuletaDAO {
             try { if (con1 != null) { con1.close(); } } catch (Exception e1) { }
         }
         return premios;
+    }
+
+    /**
+     * Los premios de un rango, despues de rebuscar en la tienda los datos de los
+     * ganadores que no tienen correo. Es la consulta que deben usar la pantalla,
+     * la dispersion y el reenvio, para que los tres vean lo mismo.
+     */
+    public static List<JSONObject> obtenerPremiosCompletandoDatos(String fechaDesde, String fechaHasta) {
+        final List<JSONObject> premios = obtenerPremiosParaDispersion(fechaDesde, fechaHasta);
+        if (completarDatosDesdeTienda(premios) == 0) {
+            return premios;
+        }
+        return obtenerPremiosParaDispersion(fechaDesde, fechaHasta);
+    }
+
+    /**
+     * El central no tiene los pedidos de punto de venta ni de recoger en tienda,
+     * asi que de esos ganadores no sale correo por ningun lado aunque la tienda si
+     * lo tenga. Aqui se busca el cliente del pedido en la base de la tienda y, si
+     * alli no tiene correo, en el central por el telefono.
+     *
+     * Lo que se encuentra queda guardado en resultado_ruleta: la siguiente
+     * consulta ya no depende de que la tienda este encendida.
+     *
+     * Una tienda apagada no dana nada: sus premios quedan como estaban y se
+     * reintentan en la siguiente consulta.
+     *
+     * @return cuantos premios quedaron con algun dato nuevo
+     */
+    private static int completarDatosDesdeTienda(final List<JSONObject> premios) {
+
+        // Solo los que todavia se pueden avisar (los negativos son entregas a mano
+        // o bloqueos), agrupados por tienda para abrir una sola conexion a cada una.
+        final Map<Integer, List<JSONObject>> porTienda = new LinkedHashMap<>();
+        for (final JSONObject premio : premios) {
+            if (((Number) premio.get("idofertacliente")).intValue() < 0
+                    || correoValido((String) premio.get("correo"))) {
+                continue;
+            }
+            final Integer idTienda = ((Number) premio.get("idtienda")).intValue();
+            porTienda.computeIfAbsent(idTienda, k -> new ArrayList<JSONObject>()).add(premio);
+        }
+        if (porTienda.isEmpty()) {
+            return 0;
+        }
+
+        int completados = 0;
+        Connection central = null;
+        try {
+            central = new ConexionBaseDatos().obtenerConexionBDPrincipal();
+            for (final Map.Entry<Integer, List<JSONObject>> grupo : porTienda.entrySet()) {
+                Connection tienda = null;
+                try {
+                    final Tienda datos = TiendaDAO.obtenerTienda(grupo.getKey());
+                    if (datos != null && datos.getHosbd() != null && datos.getHosbd().trim().length() > 0) {
+                        tienda = new conexionCC.ConexionBaseDatos().obtenerConexionBDTiendaRemota(datos.getHosbd());
+                    }
+                    for (final JSONObject premio : grupo.getValue()) {
+                        try {
+                            if (completarPremio(central, tienda, premio)) {
+                                completados++;
+                            }
+                        } catch (final Exception e) {
+                            System.out.println("No se pudieron completar los datos del premio "
+                                    + premio.get("idresultado") + ": " + e.toString());
+                        }
+                    }
+                } finally {
+                    try { if (tienda != null) { tienda.close(); } } catch (final Exception e1) { }
+                }
+            }
+        } catch (final Exception e) {
+            System.out.println("Error completando datos de premios desde la tienda: " + e.toString());
+        } finally {
+            try { if (central != null) { central.close(); } } catch (final Exception e1) { }
+        }
+        return completados;
+    }
+
+    /**
+     * Completa un premio sin correo.
+     *
+     * @param central conexion a la base principal
+     * @param tienda  conexion a la base de la tienda del premio; null si no responde
+     * @return true si se guardo algun dato que no estaba
+     */
+    private static boolean completarPremio(final Connection central, final Connection tienda,
+            final JSONObject premio) throws SQLException {
+
+        final String nombreActual = (String) premio.get("nombre_cliente");
+        final String telefonoActual = (String) premio.get("telefono");
+        String nombre = "";
+        String telefono = "";
+        String correo = "";
+
+        if (tienda != null) {
+            // En la tienda el numero del pedido es la llave, pero se acota la fecha
+            // igual que en el central: un numero mal digitado no debe traer al
+            // cliente de un pedido viejo.
+            final String fecha = ((String) premio.get("fecha")).substring(0, 10);
+            try (PreparedStatement pst = tienda.prepareStatement(
+                    "SELECT IFNULL(c.nombre,'') AS nombre, IFNULL(c.apellido,'') AS apellido,"
+                    + " IFNULL(c.email,'') AS email, IFNULL(c.telefono_celular,'') AS celular,"
+                    + " IFNULL(c.telefono,'') AS telefono"
+                    + " FROM pedido p JOIN cliente c ON c.idcliente = p.idcliente"
+                    + " WHERE p.idpedidotienda = ? AND p.idcliente > 0"
+                    + " AND p.fechapedido BETWEEN DATE_SUB(?, INTERVAL 15 DAY) AND ?")) {
+                pst.setQueryTimeout(10);
+                pst.setInt(1, ((Number) premio.get("idpedido")).intValue());
+                pst.setString(2, fecha);
+                pst.setString(3, fecha);
+                try (ResultSet rs = pst.executeQuery()) {
+                    if (rs.next()) {
+                        nombre = (rs.getString("nombre").trim() + " " + rs.getString("apellido").trim()).trim();
+                        // Los pedidos de plataforma traen un cliente ficticio.
+                        if (nombre.toLowerCase().contains("privacy protection")) {
+                            return false;
+                        }
+                        telefono = rs.getString("celular").trim();
+                        if (telefono.length() < 7) {
+                            telefono = rs.getString("telefono").trim();
+                        }
+                        final String email = rs.getString("email").trim();
+                        if (correoDeCliente(email)) {
+                            correo = email;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (correo.length() == 0) {
+            correo = buscarCorreoPorTelefono(central,
+                    telefonoActual.trim().length() >= 10 ? telefonoActual.trim() : telefono);
+        }
+
+        // Lo que ya se conocia del cliente manda sobre lo de la tienda.
+        if (nombreActual.trim().length() > 0) {
+            nombre = nombreActual.trim();
+        }
+        if (telefonoActual.trim().length() > 0) {
+            telefono = telefonoActual.trim();
+        }
+        final boolean hayNuevo = correo.length() > 0
+                || (nombreActual.trim().length() == 0 && nombre.length() > 0)
+                || (telefonoActual.trim().length() == 0 && telefono.length() > 0);
+        if (!hayNuevo) {
+            return false;
+        }
+
+        try (PreparedStatement pst = central.prepareStatement(
+                "UPDATE resultado_ruleta SET correo = IF(? <> '', ?, correo),"
+                + " nombre_cliente = IF(TRIM(IFNULL(nombre_cliente,'')) = '', ?, nombre_cliente),"
+                + " telefono = IF(TRIM(IFNULL(telefono,'')) = '', ?, telefono)"
+                + " WHERE idresultado = ? AND idofertacliente >= 0")) {
+            pst.setString(1, correo);
+            pst.setString(2, correo);
+            pst.setString(3, nombre.length() > 100 ? nombre.substring(0, 100) : nombre);
+            pst.setString(4, telefono.length() > 12 ? telefono.substring(0, 12) : telefono);
+            pst.setInt(5, ((Number) premio.get("idresultado")).intValue());
+            return pst.executeUpdate() == 1;
+        }
+    }
+
+    /**
+     * El correo que el central tiene para un celular, solo si es uno solo. Con dos
+     * correos distintos no hay como saber de quien es, y el premio lleva un codigo
+     * canjeable.
+     */
+    private static String buscarCorreoPorTelefono(final Connection central, final String telefono)
+            throws SQLException {
+        if (telefono == null || !telefono.matches("3[0-9]{9}")) {
+            return "";
+        }
+        String encontrado = "";
+        try (PreparedStatement pst = central.prepareStatement(
+                "SELECT LOWER(TRIM(email)) AS email FROM cliente WHERE telefono = ?"
+                + " UNION SELECT LOWER(TRIM(email)) FROM cliente WHERE telefono_celular = ?")) {
+            pst.setString(1, telefono);
+            pst.setString(2, telefono);
+            try (ResultSet rs = pst.executeQuery()) {
+                while (rs.next()) {
+                    final String email = rs.getString(1);
+                    if (!correoDeCliente(email)) {
+                        continue;
+                    }
+                    if (encontrado.length() > 0) {
+                        return "";
+                    }
+                    encontrado = email;
+                }
+            }
+        }
+        return encontrado;
+    }
+
+    /** Un correo bien formado y que no sea el generico de una plataforma. */
+    private static boolean correoDeCliente(final String correo) {
+        return correoValido(correo) && !correo.trim().toLowerCase().endsWith("@rappi.com");
     }
 
     /**
