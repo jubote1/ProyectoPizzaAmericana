@@ -25,15 +25,19 @@ import com.google.gson.JsonParser;
 
 import org.json.simple.JSONObject;
 
+import capaControladorCC.ClienteMarcaCtrl;
 import capaControladorCC.PedidoCtrl;
 import capaDAOCC.AcumulacionPromoDAO;
 import capaDAOCC.ClienteDAO;
+import capaDAOCC.ParametrosDAO;
+import capaDAOCC.TiendaBloqueadaDAO;
 import capaControladorCC.motor.CatalogoPos;
 import capaControladorCC.motor.ConectorTiendaPos;
 import capaControladorCC.motor.EnrutadorDespachoTienda;
 import capaControladorCC.motor.MotorPedidoV1;
 import capaControladorCC.motor.ProyectorPedidoLegacy;
 import capaModeloCC.Cliente;
+import capaModeloCC.TiendaBloqueada;
 import capaModeloCC.motor.MotorResultado;
 import capaModeloCC.motor.MotorSolicitud;
 import conexionCC.ConexionBaseDatos;
@@ -176,6 +180,39 @@ public class MotorFinalizarPedido extends HttpServlet {
 				solicitud.contexto.fechaHora = CatalogoPos.fechaHoraAhoraColombia();
 			}
 
+			String nivelUsuario = "";
+			try {
+				nivelUsuario = capaDAOCC.UsuarioDAO.validarAutenticacion(new Usuario(usuario));
+			} catch (Exception exRol) {
+				nivelUsuario = "";
+			}
+
+			// Validación #1 (Contact Center): bloquear despacho a tiendas inhabilitadas operativamente (salvo administrador/líder)
+			if (esCanalContactCenter && !"S".equalsIgnoreCase(nivelUsuario)) {
+				TiendaBloqueada bloqueo = obtenerTiendaBloqueadaActiva(idTienda);
+				if (bloqueo != null) {
+					String com = bloqueo.getComentario() != null ? bloqueo.getComentario().trim() : "";
+					enviarErrorValidacion(response, out, "TIENDA_BLOQUEADA",
+							"La tienda elegida está deshabilitada en este momento"
+									+ (com.isEmpty() ? "." : (": " + com)));
+					return;
+				}
+			}
+
+			// Validación #4: si hay marcación de plataforma activa, exigir observación / número externo
+			if (esCanalContactCenter && root.has("marcacion") && root.get("marcacion").isJsonObject()) {
+				JsonObject marcChk = root.getAsJsonObject("marcacion");
+				int idMarcChk = marcChk.has("idmarcacion") ? marcChk.get("idmarcacion").getAsInt() : 0;
+				String obsMarcChk = (marcChk.has("observacion") && !marcChk.get("observacion").isJsonNull())
+						? marcChk.get("observacion").getAsString().trim()
+						: "";
+				if (idMarcChk > 0 && obsMarcChk.isEmpty()) {
+					enviarErrorValidacion(response, out, "MARCACION_SIN_OBSERVACION",
+							"La marcación de plataforma seleccionada exige ingresar la observación o número de pedido externo.");
+					return;
+				}
+			}
+
 			// 1. Cotizar con el motor
 			CatalogoPos cat = CatalogoPos.obtenerVigente(con);
 			MotorPedidoV1 motor = new MotorPedidoV1(cat);
@@ -253,12 +290,6 @@ public class MotorFinalizarPedido extends HttpServlet {
 			// de ValidarUsuarioAplicacion. Asi no hay dos reglas distintas que se puedan separar.
 			boolean descuentoManualAutorizado = false;
 			if (solicitud.descuentos != null && solicitud.descuentos.descuentoManual > 0) {
-				String nivelUsuario = "";
-				try {
-					nivelUsuario = capaDAOCC.UsuarioDAO.validarAutenticacion(new Usuario(usuario));
-				} catch (Exception exRol) {
-					nivelUsuario = "";
-				}
 				if (!"S".equalsIgnoreCase(nivelUsuario)) {
 					utilidadesCC.RegistroUsoServicio.anotar("MotorFinalizarPedido-DESCUENTO-SIN-ROL", request,
 							"usuario=" + usuario + " valor=" + (int) solicitud.descuentos.descuentoManual);
@@ -287,6 +318,17 @@ public class MotorFinalizarPedido extends HttpServlet {
 				respError.put("resultado", res);
 				out.write(GSON.toJson(respError));
 				return;
+			}
+
+			// Validación #8: evitar que un descuento manual supere el subtotal del pedido
+			if (esCanalContactCenter && solicitud.descuentos != null && solicitud.descuentos.descuentoManual > 0) {
+				double totalSinDescuento = res.subtotal > 0 ? res.subtotal : (res.total + res.descuento);
+				if (solicitud.descuentos.descuentoManual > totalSinDescuento + 0.01) {
+					enviarErrorValidacion(response, out, "DESCUENTO_MAYOR_TOTAL",
+							"El descuento manual ($" + Math.round(solicitud.descuentos.descuentoManual)
+									+ ") no puede superar el valor del pedido ($" + Math.round(totalSinDescuento) + ").");
+					return;
+				}
 			}
 
 			if (esCanalContactCenter && res.advertencias != null && !res.advertencias.isEmpty()) {
@@ -505,6 +547,12 @@ public class MotorFinalizarPedido extends HttpServlet {
 						if (clJson.has("emailfact")) {
 							cli.setEmailFacturacion(clJson.get("emailfact").getAsString());
 						}
+						if (clJson.has("fechanacimiento") && !clJson.get("fechanacimiento").isJsonNull()) {
+							String fnacNorm = normalizarFechaNacimientoParaDAO(clJson.get("fechanacimiento").getAsString());
+							if (!fnacNorm.isEmpty()) {
+								cli.setFechaNacimiento(fnacNorm);
+							}
+						}
 						if (clJson.has("clientesiniden")) {
 							cli.setClienteSinIden(clJson.get("clientesiniden").getAsString());
 						}
@@ -563,20 +611,57 @@ public class MotorFinalizarPedido extends HttpServlet {
 						}
 						cli.setIdMunicipio(idMuniRes);
 
-						// Validación obligatoria en Contact Center: el teléfono debe tener exactamente 10 dígitos numéricos
+						// Validaciones obligatorias de cliente en Contact Center (#teléfono 10d, #2 nombre, #3 dirección domicilio, #5 DIAN)
 						if (esCanalContactCenter) {
 							String telRawVal = (cli.getTelefonoCelular() != null && !cli.getTelefonoCelular().trim().isEmpty())
 									? cli.getTelefonoCelular().trim()
 									: (cli.getTelefono() != null ? cli.getTelefono().trim() : "");
 							String telSoloDig = telRawVal.replaceAll("\\D", "");
 							if (!telRawVal.equals(telSoloDig) || telSoloDig.length() != 10 || "3000000000".equals(telSoloDig)) {
-								response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-								Map<String, Object> respTel = new HashMap<String, Object>();
-								respTel.put("exito", false);
-								respTel.put("codigo", "TELEFONO_INVALIDO");
-								respTel.put("mensaje", "El teléfono del cliente debe tener exactamente 10 dígitos numéricos (ej: 3001234567 o 604xxxxxxx). Recibido: " + telRawVal);
-								out.write(GSON.toJson(respTel));
+								enviarErrorValidacion(response, out, "TELEFONO_INVALIDO",
+										"El teléfono del cliente debe tener exactamente 10 dígitos numéricos (ej: 3001234567 o 604xxxxxxx). Recibido: " + telRawVal);
 								return;
+							}
+
+							String nomValidar = cli.getNombres() != null ? cli.getNombres().trim() : "";
+							if (nomValidar.isEmpty() || "Cliente Mostrador".equalsIgnoreCase(nomValidar)) {
+								enviarErrorValidacion(response, out, "NOMBRE_REQUERIDO",
+										"Debe ingresar el nombre del cliente antes de despachar.");
+								return;
+							}
+
+							int idTipoPedVal = solicitud.contexto.idtipopedido > 0 ? solicitud.contexto.idtipopedido : 1;
+							if (idTipoPedVal == 1) {
+								String dirValidar = cli.getDireccion() != null ? cli.getDireccion().trim() : "";
+								String munValidar = cli.getMunicipio() != null ? cli.getMunicipio().trim() : "";
+								if (dirValidar.isEmpty()
+										|| "Mostrador Directo".equalsIgnoreCase(dirValidar)
+										|| "Recoger en Tienda".equalsIgnoreCase(dirValidar)) {
+									enviarErrorValidacion(response, out, "DIRECCION_REQUERIDA",
+											"Debe ingresar y ubicar la dirección de entrega para pedidos a domicilio.");
+									return;
+								}
+								if (munValidar.isEmpty() && idMuniRes <= 0) {
+									enviarErrorValidacion(response, out, "MUNICIPIO_REQUERIDO",
+											"Debe seleccionar el municipio del cliente para pedidos a domicilio.");
+									return;
+								}
+							}
+
+							if ("N".equalsIgnoreCase(cli.getClienteSinIden())) {
+								String idenVal = cli.getIdentificacion() != null ? cli.getIdentificacion().trim() : "";
+								String razVal = cli.getNombreCompania() != null ? cli.getNombreCompania().trim() : "";
+								String emFactVal = cli.getEmailFacturacion() != null ? cli.getEmailFacturacion().trim() : "";
+								if (idenVal.isEmpty() || "222222222222".equals(idenVal) || !idenVal.matches("^[A-Za-z0-9]+$")) {
+									enviarErrorValidacion(response, out, "FACTURACION_INCOMPLETA",
+											"Para factura electrónica DIAN debe ingresar una identificación alfanumérica sin puntos ni guiones.");
+									return;
+								}
+								if (razVal.isEmpty() || !esCorreoBasicoValido(emFactVal)) {
+									enviarErrorValidacion(response, out, "FACTURACION_INCOMPLETA",
+											"Para factura electrónica DIAN debe ingresar razón social y un correo electrónico válido.");
+									return;
+								}
 							}
 						}
 
@@ -636,7 +721,8 @@ public class MotorFinalizarPedido extends HttpServlet {
 									+ "email_facturacion = CASE WHEN ? = 'N' THEN COALESCE(NULLIF(?, ''), email_facturacion) ELSE email_facturacion END, "
 									+ "idtipopersona = CASE WHEN ? = 'N' AND ? > 0 THEN ? ELSE idtipopersona END, "
 									+ "identificacion = CASE WHEN ? = 'N' THEN COALESCE(NULLIF(?, ''), identificacion) ELSE identificacion END, "
-									+ "nombrecompania = CASE WHEN ? = 'N' THEN COALESCE(NULLIF(?, ''), nombrecompania) ELSE nombrecompania END "
+									+ "nombrecompania = CASE WHEN ? = 'N' THEN COALESCE(NULLIF(?, ''), nombrecompania) ELSE nombrecompania END, "
+									+ "fecha_nacimiento = COALESCE(?, fecha_nacimiento) "
 									+ "where idcliente = ?")) {
 								String celUpd = cli.getTelefonoCelular() != null ? cli.getTelefonoCelular() : "";
 								String factSin = (cli.getClienteSinIden() != null && !cli.getClienteSinIden().trim().isEmpty())
@@ -694,7 +780,8 @@ public class MotorFinalizarPedido extends HttpServlet {
 								psUpdCli.setString(40, idenUpd);
 								psUpdCli.setString(41, factSin);
 								psUpdCli.setString(42, cli.getNombreCompania() != null ? cli.getNombreCompania().trim() : "");
-								psUpdCli.setInt(43, cli.getIdcliente());
+								psUpdCli.setDate(43, convertirFechaNacimientoSql(cli.getFechaNacimiento()));
+								psUpdCli.setInt(44, cli.getIdcliente());
 								psUpdCli.executeUpdate();
 							} catch (Exception exUpdCli) {
 								System.err.println("Advertencia actualizando datos de cliente " + cli.getIdcliente() + ": " + exUpdCli.getMessage());
@@ -704,6 +791,11 @@ public class MotorFinalizarPedido extends HttpServlet {
 				} catch (Exception exCli) {
 					// Ignorado si no viene estructura completa
 				}
+			}
+			if (esCanalContactCenter && cli == null) {
+				enviarErrorValidacion(response, out, "CLIENTE_REQUERIDO",
+						"Los datos del cliente (teléfono de 10 dígitos y nombre) son obligatorios en Contact Center.");
+				return;
 			}
 
 			// 1.2 Regla Paramétrica: Si la forma de pago es Virtual (virtual = 'S'), exige política de datos aceptada
@@ -799,6 +891,19 @@ public class MotorFinalizarPedido extends HttpServlet {
 				response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
 				out.write("{\"exito\":false,\"mensaje\":\"No fue posible generar el numero de pedido central.\"}");
 				return;
+			}
+
+			// Marcar venta corporativa si se confirmó en modal de Venta Empresarial (> $200.000)
+			if (root.has("ventaEmpresarial") && !root.get("ventaEmpresarial").isJsonNull()
+					&& root.get("ventaEmpresarial").getAsBoolean()) {
+				try (PreparedStatement psEmp = con.prepareStatement(
+						"UPDATE pizzaamericana.pedido SET venta_corporativa = 'S' WHERE idpedido = ?")) {
+					psEmp.setInt(1, idPedidoCentral);
+					psEmp.executeUpdate();
+				} catch (Exception exEmp) {
+					System.err.println("Advertencia marcando venta_corporativa para pedido "
+							+ idPedidoCentral + ": " + exEmp.getMessage());
+				}
 			}
 
 			// 2.035 Dejar rastro del descuento manual: quien lo dio, por que y cuanto.
@@ -1106,6 +1211,23 @@ public class MotorFinalizarPedido extends HttpServlet {
 						+ " Avise a sistemas antes de prometerle el pedido al cliente.");
 			}
 			respFinal.put("resultadoMotor", res);
+			if (esCanalContactCenter && solicitud.contexto != null && solicitud.contexto.esDomicilio) {
+				String pilotoRappi = "";
+				try {
+					pilotoRappi = ParametrosDAO.retornarValorAlfanumerico("PILOTODOMICILIOTERCERIZADO");
+				} catch (Exception ignorada) {
+				}
+				respFinal.put("pilotoDomicilioTercerizado", "S".equalsIgnoreCase(pilotoRappi) ? "S" : "N");
+				if (idCliente > 0) {
+					try {
+						String motBloqCargo = ClienteMarcaCtrl.motivoBloqueoCargo(idCliente, "");
+						if (motBloqCargo != null && !motBloqCargo.trim().isEmpty()) {
+							respFinal.put("bloqueoRappiCargo", motBloqCargo.trim());
+						}
+					} catch (Exception ignorada) {
+					}
+				}
+			}
 
 			response.setStatus(HttpServletResponse.SC_OK);
 			out.write(GSON.toJson(respFinal));
@@ -1138,5 +1260,76 @@ public class MotorFinalizarPedido extends HttpServlet {
 		response.setHeader("Access-Control-Allow-Origin", "*");
 		response.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
 		response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With");
+	}
+
+	private void enviarErrorValidacion(HttpServletResponse response, PrintWriter out, String codigo, String mensaje) {
+		response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+		Map<String, Object> resp = new HashMap<String, Object>();
+		resp.put("exito", false);
+		resp.put("codigo", codigo);
+		resp.put("mensaje", mensaje);
+		out.write(GSON.toJson(resp));
+	}
+
+	private TiendaBloqueada obtenerTiendaBloqueadaActiva(int idTienda) {
+		if (idTienda <= 0) {
+			return null;
+		}
+		try {
+			java.util.ArrayList<TiendaBloqueada> bloqueadas = TiendaBloqueadaDAO.retornarTiendasBloqueadas();
+			if (bloqueadas == null) {
+				return null;
+			}
+			for (TiendaBloqueada tb : bloqueadas) {
+				if (tb != null && tb.getIdtienda() == idTienda) {
+					String canal = tb.getCanal() != null ? tb.getCanal().trim().toUpperCase() : "TODOS";
+					if (canal.isEmpty() || "TODOS".equals(canal) || "C".equals(canal)) {
+						return tb;
+					}
+				}
+			}
+		} catch (Exception e) {
+			System.err.println("Advertencia consultando tiendas bloqueadas: " + e.getMessage());
+		}
+		return null;
+	}
+
+	private String normalizarFechaNacimientoParaDAO(String raw) {
+		if (raw == null) {
+			return "";
+		}
+		String t = raw.trim();
+		if (t.isEmpty()) {
+			return "";
+		}
+		if (t.matches("^\\d{4}-\\d{2}-\\d{2}$")) {
+			String[] p = t.split("-");
+			return p[2] + "/" + p[1] + "/" + p[0];
+		}
+		if (t.matches("^\\d{2}/\\d{2}/\\d{4}$")) {
+			return t;
+		}
+		return "";
+	}
+
+	private java.sql.Date convertirFechaNacimientoSql(String ddMMyyyy) {
+		if (ddMMyyyy == null || ddMMyyyy.trim().isEmpty()) {
+			return null;
+		}
+		try {
+			java.util.Date parsed = new java.text.SimpleDateFormat("dd/MM/yyyy").parse(ddMMyyyy.trim());
+			return new java.sql.Date(parsed.getTime());
+		} catch (Exception e) {
+			return null;
+		}
+	}
+
+	private boolean esCorreoBasicoValido(String correo) {
+		if (correo == null) {
+			return false;
+		}
+		String c = correo.trim();
+		int arroba = c.indexOf('@');
+		return arroba > 0 && c.indexOf('.', arroba) > arroba + 1 && !c.endsWith(".") && !c.contains(" ");
 	}
 }

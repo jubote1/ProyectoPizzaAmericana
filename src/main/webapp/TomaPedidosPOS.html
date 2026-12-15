@@ -106,10 +106,10 @@
 
             <!-- Fila 1: Búsqueda por Teléfono Celular y Datos Principales -->
             <div class="form-row">
-                <div class="form-group col-md-3 mb-2">
-                    <label for="telcelular" class="label-campo"><i class="fas fa-mobile-alt text-success mr-1"></i>Teléfono Celular</label>
+                <div class="form-group col-md-2 mb-2">
+                    <label for="telcelular" class="label-campo"><i class="fas fa-mobile-alt text-success mr-1"></i>Teléfono (10 dígitos)</label>
                     <div class="input-group input-group-sm">
-                        <input type="text" id="telcelular" class="form-control font-weight-bold" placeholder="Ej: 3001234567" maxlength="10">
+                        <input type="text" id="telcelular" class="form-control font-weight-bold" placeholder="3001234567" maxlength="10" inputmode="numeric">
                         <div class="input-group-append">
                             <button class="btn btn-primary" type="button" id="btnBuscarTelefono" title="Buscar cliente">
                                 <i class="fas fa-search"></i>
@@ -119,18 +119,23 @@
                 </div>
 
                 <div class="form-group col-md-3 mb-2">
-                    <label for="cliNombres" class="label-campo">Nombres</label>
-                    <input type="text" id="cliNombres" class="form-control form-control-sm" placeholder="Nombres">
+                    <label for="cliNombres" class="label-campo">Nombres *</label>
+                    <input type="text" id="cliNombres" class="form-control form-control-sm" placeholder="Nombres del cliente" maxlength="40">
                 </div>
 
-                <div class="form-group col-md-3 mb-2">
+                <div class="form-group col-md-2 mb-2">
                     <label for="cliApellidos" class="label-campo">Apellidos</label>
-                    <input type="text" id="cliApellidos" class="form-control form-control-sm" placeholder="Apellidos">
+                    <input type="text" id="cliApellidos" class="form-control form-control-sm" placeholder="Apellidos" maxlength="40">
                 </div>
 
                 <div class="form-group col-md-3 mb-2">
                     <label for="cliEmail" class="label-campo">Correo Principal (Contacto)</label>
-                    <input type="email" id="cliEmail" class="form-control form-control-sm" placeholder="correo@ejemplo.com">
+                    <input type="email" id="cliEmail" class="form-control form-control-sm" placeholder="correo@ejemplo.com" maxlength="80">
+                </div>
+
+                <div class="form-group col-md-2 mb-2">
+                    <label for="cliFechaNacimiento" class="label-campo">Fecha Nacimiento</label>
+                    <input type="date" id="cliFechaNacimiento" class="form-control form-control-sm" title="Fecha de nacimiento del cliente">
                 </div>
             </div>
 
@@ -316,6 +321,7 @@
                         </div>
                         <div id="boxInfoClienteComanda" class="mt-2 pt-2 border-top" style="display: none; font-size: 0.78rem;">
                             <div id="resumenUltimoPedidoComanda" class="text-dark"></div>
+                            <div id="resumenMercadeoClienteComanda" class="mt-1" style="display: none; font-size: 0.73rem;"></div>
                             <div id="resumenBadgesClienteComanda" class="d-flex flex-wrap align-items-center justify-content-between mt-1" style="gap: 4px;">
                                 <div id="badgesClienteComanda" class="d-flex flex-wrap" style="gap: 4px;"></div>
                                 <button type="button" id="btnVerHistorialClientePOS" class="btn btn-xs btn-outline-primary py-0 px-2" style="font-size: 0.73rem;" onclick="abrirModalHistorialClientePOS()">
@@ -2030,6 +2036,50 @@
         </div>
     </div>
 
+    <!-- Modal Venta Empresarial (> $200.000) -->
+    <div class="modal fade" id="modalVentaEmpresarialPOS" tabindex="-1" role="dialog" data-backdrop="static" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered" role="document" style="max-width: 480px;">
+            <div class="modal-content border-primary shadow">
+                <div class="modal-header bg-primary text-white py-2">
+                    <h5 class="modal-title font-weight-bold" style="font-size: 1rem;">
+                        <i class="fas fa-briefcase mr-2 text-warning"></i>¿El Pedido Corresponde a Venta Empresarial?
+                    </h5>
+                </div>
+                <div class="modal-body py-3">
+                    <p class="mb-2 text-dark">
+                        El pedido supera los <b>$200.000</b> (Total actual: <b class="text-danger" id="txtMontoVentaEmpresarialPOS">$ 0</b>).
+                    </p>
+                    <p class="small text-muted mb-0">
+                        Confirme con el cliente si corresponde a un evento/venta corporativa para registrarlo correctamente antes del despacho.
+                    </p>
+                </div>
+                <div class="modal-footer py-2 bg-light d-flex justify-content-between">
+                    <button type="button" class="btn btn-outline-secondary btn-sm font-weight-bold" id="btnVentaEmpresarialNoPOS">
+                        No, pedido normal
+                    </button>
+                    <button type="button" class="btn btn-primary btn-sm font-weight-bold px-3" id="btnVentaEmpresarialSiPOS">
+                        <i class="fas fa-check mr-1"></i> Sí, es Venta Empresarial
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Campaña Promocional Activa (Boletas / Premios por Correo) -->
+    <div class="modal fade" id="modalCampanaPromoPOS" tabindex="-1" role="dialog" data-backdrop="static" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered" role="document" style="max-width: 500px;">
+            <div class="modal-content border-info shadow">
+                <div class="modal-header bg-info text-white py-2">
+                    <h5 class="modal-title font-weight-bold" style="font-size: 1rem;" id="titModalCampanaPromoPOS">
+                        <i class="fas fa-ticket-alt mr-2 text-warning"></i>Campaña Promocional Activa
+                    </h5>
+                </div>
+                <div class="modal-body py-3" id="cuerpoModalCampanaPromoPOS" style="font-size: 0.92rem;"></div>
+                <div class="modal-footer py-2 bg-light d-flex justify-content-between" id="footerModalCampanaPromoPOS"></div>
+            </div>
+        </div>
+    </div>
+
     <!-- jQuery va PRIMERO: lo necesitan Bootstrap y todo tomapedidospos.js.
          Se sirve desde el propio servidor, no desde un CDN, para que la pantalla
          de toma de pedidos no dependa de que haya internet. -->
@@ -2037,6 +2087,6 @@
     <script type="text/javascript" src="js/bootstrap.min.js"></script>
     <script type="text/javascript" src="js/jquery-confirm.min.js"></script>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <script type="text/javascript" src="js/tomapedidospos.js?v=20261214_03"></script>
+    <script type="text/javascript" src="js/tomapedidospos.js?v=20261215_01"></script>
 </body>
 </html>

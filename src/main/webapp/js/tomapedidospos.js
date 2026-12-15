@@ -76,6 +76,15 @@ var productosFueraHorarioActual = [];
 var offsetRelojServidorMs = 0;
 var timerHorariosMenu = null;
 
+// Validaciones Operativas y Campañas Promocionales (Paridad POS Central)
+var tiendasBloqueadasPOS = [];
+var montoFacturaUVT = 0;
+var avisoMontoFacturaDado = false;
+var pilotoDomicilioTercerizadoPOS = "N";
+var ventaEmpresarialConfirmada = null; // null = pendiente de preguntar si total > 200000, true/false = respondido
+var campanaPromoRespuestaPOS = null; // { aplico: bool, key: string, idcampana, nombre, correo, solicito, observacion }
+var timerValidacionSesionPOS = null;
+
 function sincronizarRelojServidor(servidorFechaHora) {
     if (!servidorFechaHora || typeof servidorFechaHora !== "string") return;
     var m = servidorFechaHora.trim().match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/);
@@ -209,6 +218,7 @@ var clienteActual = {
     numnomenclatura1: "",
     numnomenclatura2: "",
     num3: "",
+    fechanacimiento: "",
     politicaDatos: "S",
     // Facturación Electrónica DIAN
     emailfact: "",
@@ -220,6 +230,11 @@ var clienteActual = {
 
 $(document).ready(function () {
     verificarRolUsuario();
+    cargarParametrosOperativosPOS();
+    obtenerTiendasBloqueadasPOS();
+    if (!timerValidacionSesionPOS) {
+        timerValidacionSesionPOS = setInterval(validarVigenciaLogueoSilencioso, 600000);
+    }
     cargarTiendas();
     cargarTiposPedidoParametricos();
     cargarMunicipiosParametricos();
@@ -358,8 +373,20 @@ $(document).ready(function () {
     });
 
     // Sincronizar inputs del cliente con el estado y la comanda
-    $("#cliNombres, #cliApellidos, #cliZona, #cliObservacion, #cliEmail, #cliTipoPersona, #cliIdentificacion, #cliEmailFacturacion").on("input change", function () {
+    $("#cliNombres, #cliApellidos, #cliZona, #cliObservacion, #cliEmail, #cliFechaNacimiento, #cliTipoPersona, #cliIdentificacion, #cliEmailFacturacion").on("input change", function () {
         sincronizarDatosCliente();
+    });
+
+    // Botones de confirmación de Venta Empresarial (> $200.000)
+    $("#btnVentaEmpresarialSiPOS").on("click", function () {
+        ventaEmpresarialConfirmada = true;
+        $("#modalVentaEmpresarialPOS").modal("hide");
+        abrirModalConfirmacionPedido();
+    });
+    $("#btnVentaEmpresarialNoPOS").on("click", function () {
+        ventaEmpresarialConfirmada = false;
+        $("#modalVentaEmpresarialPOS").modal("hide");
+        abrirModalConfirmacionPedido();
     });
 
     // Eventos de Georreferenciación y Mapa Desacoplado
@@ -429,6 +456,24 @@ $(document).ready(function () {
             contingenciaTiendaForzada = false;
             actualizarEstadoUbicacionUI();
             actualizarCatalogoPorTienda();
+            return;
+        }
+
+        var blqTienda = obtenerBloqueoTienda(nuevoIdTienda);
+        if (blqTienda) {
+            alert(
+                "⛔ TIENDA TEMPORALMENTE BLOQUEADA\n\n" +
+                "La tienda «" + (nuevaTiendaNom || blqTienda.nombre || nuevoIdTienda) + "» se encuentra bloqueada para Contact Center.\n" +
+                (blqTienda.comentario ? ("Motivo/Observación: " + blqTienda.comentario + "\n") : "") +
+                "\nPor favor seleccione otra tienda habilitada."
+            );
+            $(this).val("");
+            contingenciaTiendaForzada = false;
+            verificarTiendaPiloto();
+            consultarTiempoTienda(0);
+            actualizarEstadoUbicacionUI();
+            actualizarCatalogoPorTienda();
+            cotizarEnVivo();
             return;
         }
 
@@ -748,10 +793,16 @@ function ejecutarBusquedaCliente() {
             $("#btnBuscarTelefono").html("<i class='fas fa-search'></i>");
 
             if (data && data.length > 0) {
+                avisoMontoFacturaDado = false;
+                ventaEmpresarialConfirmada = null;
+                campanaPromoRespuestaPOS = null;
                 renderizarClientesEncontrados(data);
                 // Autoseleccionar el primer cliente
                 seleccionarClienteDeTabla(data[0]);
             } else {
+                avisoMontoFacturaDado = false;
+                ventaEmpresarialConfirmada = null;
+                campanaPromoRespuestaPOS = null;
                 $("#contenedorTablaClientes").hide();
                 // Cliente nuevo con este teléfono
                 clienteActual.idcliente = 0;
@@ -760,6 +811,7 @@ function ejecutarBusquedaCliente() {
                 clienteActual.nombres = "";
                 clienteActual.apellidos = "";
                 clienteActual.direccion = "";
+                clienteActual.fechanacimiento = "";
                 clienteActual.latitud = 0.0;
                 clienteActual.longitud = 0.0;
                 clienteActual.nombreTienda = "";
@@ -770,6 +822,8 @@ function ejecutarBusquedaCliente() {
                 clienteUbicado = (obtenerTipoPedidoActual() !== 1);
                 $("#cliNombres").val("").focus();
                 $("#cliApellidos").val("");
+                $("#cliFechaNacimiento").val("");
+                $("#resumenMercadeoClienteComanda").hide().empty();
                 limpiarCamposNomenclaturaUI();
                 $("#chkModoDirNomenclatura").prop("checked", true);
                 aplicarModoNomenclaturaUI();
@@ -778,6 +832,7 @@ function ejecutarBusquedaCliente() {
                 actualizarResumenClienteComanda();
                 consultarFidelizacionCliente("");
                 consultarPedidosDuplicadosHoy(tel, 0, "CONSULTA");
+                consultarMercadeoClientePOS("");
             }
         },
         error: function () {
@@ -852,6 +907,7 @@ function seleccionarClienteDeTabla(cli) {
     clienteActual.email = cli.email || "";
     clienteActual.observacion = cli.observacion || "";
     clienteActual.nombreTienda = cli.tienda || "";
+    clienteActual.fechanacimiento = formatearFechaInputDatePOS(cli.fechanacimiento || cli.fechaNacimiento || "");
 
     $("#cliNombres").val(clienteActual.nombres);
     $("#cliApellidos").val(clienteActual.apellidos);
@@ -864,13 +920,15 @@ function seleccionarClienteDeTabla(cli) {
     $("#cliZona").val(clienteActual.zona);
     asignarMunicipioSelect("#cliMunicipio", clienteActual.municipio);
     $("#cliEmail").val(clienteActual.email);
+    $("#cliFechaNacimiento").val(clienteActual.fechanacimiento);
     $("#cliObservacion").val(clienteActual.observacion);
     $("#telcelular").val(clienteActual.telefono);
     clienteActual.fueraDeZonaPermitida = false;
 
-    // Consultar alertas de seguridad, pedidos duplicados hoy y estado en el plan de fidelización
+    // Consultar alertas de seguridad, pedidos duplicados hoy, mercadeo comercial y fidelización
     consultarAlertaCliente(clienteActual.telefono);
     consultarPedidosDuplicadosHoy(clienteActual.telefono, clienteActual.idcliente, "CONSULTA");
+    consultarMercadeoClientePOS(clienteActual.telefono);
     consultarFidelizacionCliente(clienteActual.email);
     cargarContextoHistoricoYOfertasCliente(clienteActual.idcliente);
 
@@ -953,6 +1011,7 @@ function establecerClienteGenerico() {
         longitud: 0.0,
         distanciatienda: 0.0,
         nombreTienda: "Mostrador",
+        fechanacimiento: "",
         politicaDatos: "S",
         emailfact: "",
         clientesiniden: "S",
@@ -961,6 +1020,9 @@ function establecerClienteGenerico() {
         nombrecompania: ""
     };
     clienteUbicado = true;
+    avisoMontoFacturaDado = false;
+    ventaEmpresarialConfirmada = null;
+    campanaPromoRespuestaPOS = null;
     idClienteSeleccionadoTabla = 0;
     direccionUltimaUbicada = "";
     municipioUltimoUbicado = "";
@@ -973,6 +1035,8 @@ function establecerClienteGenerico() {
     $("#cliZona").val("Mostrador");
     $("#cliMunicipio").val("Medellin");
     $("#cliEmail").val("");
+    $("#cliFechaNacimiento").val("");
+    $("#resumenMercadeoClienteComanda").hide().empty();
     $("#cliObservacion").val("");
     ponerRazonSocial("");
     $("#chkFacturaElectronica").prop("checked", false).trigger("change");
@@ -1877,6 +1941,7 @@ function sincronizarDatosCliente() {
     clienteActual.zona = $("#cliZona").val().trim();
     clienteActual.municipio = $("#cliMunicipio").val();
     clienteActual.email = $("#cliEmail").val().trim();
+    clienteActual.fechanacimiento = ($("#cliFechaNacimiento").val() || "").trim();
     clienteActual.observacion = $("#cliObservacion").val().trim();
     sincronizarCamposNomenclaturaEnEstado();
 
@@ -1962,6 +2027,24 @@ function sincronizarTiendaConCobertura(nombreTienda, idTienda) {
     if ($opt && $opt.length > 0) {
         var idSel = parseInt($opt.val()) || 0;
         var nombreLimpio = $opt.text().replace(/\[.*?\]/g, "").trim();
+
+        var blqAuto = obtenerBloqueoTienda(idSel);
+        if (blqAuto) {
+            alert(
+                "⛔ TIENDA DE COBERTURA BLOQUEADA\n\n" +
+                "La tienda asignada («" + nombreLimpio + "») se encuentra temporalmente bloqueada para Contact Center.\n" +
+                (blqAuto.comentario ? ("Motivo/Observación: " + blqAuto.comentario + "\n") : "") +
+                "\nPor favor seleccione manualmente otra tienda habilitada antes de confirmar."
+            );
+            tiendaCoberturaCliente = null;
+            contingenciaTiendaForzada = false;
+            $("#tiendaSelect").val("");
+            verificarTiendaPiloto();
+            consultarTiempoTienda(0);
+            actualizarCatalogoPorTienda();
+            actualizarEstadoUbicacionUI();
+            return false;
+        }
 
         tiendaCoberturaCliente = {
             id: idSel,
@@ -3810,6 +3893,245 @@ function verificarRolUsuario() {
     });
 }
 
+function validarVigenciaLogueoSilencioso() {
+    $.ajax({
+        url: "ValidarUsuarioAplicacion",
+        dataType: "json",
+        type: "POST",
+        success: function (data) {
+            var resp = (data && data.length > 0) ? (data[0].respuesta || "") : "";
+            if (resp !== "OK" && resp !== "OKA") {
+                alert("⚠️ Su sesión ha caducado o ya no es válida en el sistema. Será redirigido al inicio de sesión.");
+                window.location.href = "Index.html";
+            }
+        }
+    });
+}
+
+function cargarParametrosOperativosPOS() {
+    $.getJSON("GetParametro?parametro=MONTOFACTURA", function (data) {
+        if (data && data.valornumerico !== undefined) {
+            montoFacturaUVT = parseFloat(data.valornumerico) || 0;
+        }
+    });
+    $.getJSON("GetParametro?parametro=PILOTODOMICILIOTERCERIZADO", function (data) {
+        if (data && data.valortexto) {
+            pilotoDomicilioTercerizadoPOS = String(data.valortexto).trim().toUpperCase();
+        }
+    });
+}
+
+function obtenerTiendasBloqueadasPOS() {
+    if (esAdministrador) {
+        tiendasBloqueadasPOS = [];
+        return;
+    }
+    $.getJSON("CRUDTiendaBloqueada?idoperacion=5", function (data) {
+        tiendasBloqueadasPOS = Array.isArray(data) ? data : [];
+    }).fail(function () {
+        tiendasBloqueadasPOS = [];
+    });
+}
+
+function obtenerBloqueoTienda(idTienda) {
+    if (esAdministrador || !idTienda || !Array.isArray(tiendasBloqueadasPOS)) {
+        return null;
+    }
+    var idNum = parseInt(idTienda, 10) || 0;
+    for (var i = 0; i < tiendasBloqueadasPOS.length; i++) {
+        var b = tiendasBloqueadasPOS[i];
+        if (!b || (parseInt(b.idtienda, 10) || 0) !== idNum) continue;
+        var canalStr = (b.canal || "TODOS").toUpperCase().trim();
+        if (!canalStr || canalStr === "TODOS") return b;
+        var tokens = canalStr.split(",");
+        for (var j = 0; j < tokens.length; j++) {
+            var tk = tokens[j].trim();
+            if (tk === "C" || tk === "TODOS") return b;
+        }
+    }
+    return null;
+}
+
+function esCorreoBasicoValido(correo) {
+    if (!correo) return false;
+    var limpio = String(correo).trim();
+    if (!limpio || /\s/.test(limpio)) return false;
+    var arroba = limpio.indexOf("@");
+    var ultimoArroba = limpio.lastIndexOf("@");
+    if (arroba <= 0 || arroba !== ultimoArroba) return false;
+    var punto = limpio.indexOf(".", arroba);
+    return (punto > arroba + 1 && !limpio.endsWith("."));
+}
+
+function formatearFechaInputDatePOS(raw) {
+    if (!raw) return "";
+    var txt = String(raw).trim();
+    if (!txt || txt.indexOf("1900-01-01") === 0 || txt.indexOf("0000-00-00") === 0) return "";
+    var mIso = txt.match(/^(\d{4}-\d{2}-\d{2})/);
+    if (mIso) return mIso[1];
+    var mLat = txt.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    if (mLat) return mLat[3] + "-" + mLat[2] + "-" + mLat[1];
+    return "";
+}
+
+function consultarMercadeoClientePOS(telefono) {
+    var tel = (telefono || "").replace(/\D/g, "");
+    var $box = $("#resumenMercadeoClienteComanda");
+    if (!/^\d{10}$/.test(tel) || tel === "3000000000") {
+        $box.hide().empty();
+        return;
+    }
+    $.getJSON("ObtenerMercadeoCliente?telefono=" + encodeURIComponent(tel), function (data) {
+        if (!data || typeof data !== "object") {
+            $box.hide().empty();
+            return;
+        }
+        var p30 = parseInt(data.cantidadpedidos30, 10) || 0;
+        var p90 = parseInt(data.cantidadpedidos90, 10) || 0;
+        var p180 = parseInt(data.cantidadpedidos180, 10) || 0;
+        var pqrs = parseInt(data.cantidadpqrs, 10) || 0;
+        var ult = (data.fechaultimopedido || "").trim();
+        var esp = (data.especialidades || "").trim();
+        if (!ult && p30 === 0 && p90 === 0 && p180 === 0 && pqrs === 0 && !esp) {
+            $box.hide().empty();
+            return;
+        }
+        var html = "<div class='p-1 rounded border bg-white'>";
+        html += "<div class='d-flex flex-wrap align-items-center' style='gap:4px;'>";
+        html += "<span class='badge badge-light border text-dark'>30d: <b>" + p30 + "</b></span>";
+        html += "<span class='badge badge-light border text-dark'>90d: <b>" + p90 + "</b></span>";
+        html += "<span class='badge badge-light border text-dark'>180d: <b>" + p180 + "</b></span>";
+        html += "<span class='badge " + (pqrs > 0 ? "badge-danger" : "badge-light border text-muted") + "'>PQRS: <b>" + pqrs + "</b></span>";
+        if (ult) {
+            html += "<span class='text-muted ml-1'>Últ: <b>" + escHtmlClientePOS(ult) + "</b></span>";
+        }
+        html += "</div>";
+        if (esp) {
+            html += "<div class='text-truncate text-secondary mt-1' title='" + escHtmlClientePOS(esp) + "'>"
+                + "<i class='fas fa-pizza-slice text-warning mr-1'></i>" + escHtmlClientePOS(esp.replace(/\n+/g, " · "))
+                + "</div>";
+        }
+        html += "</div>";
+        $box.html(html).show();
+    }).fail(function () {
+        $box.hide().empty();
+    });
+}
+
+function evaluarModalCampanaPromoPOS() {
+    var idTienda = idTiendaSeleccionada();
+    var productosCsv = $.map(draftLineas || [], function (l) { return l.idproducto; }).join(",");
+    var correoCli = ($("#cliEmail").val() || clienteActual.email || "").trim();
+    var politicaCli = ($("#chkPoliticaDatos").is(":checked") && clienteActual.politicaDatos === "S") ? "S" : "N";
+    var snapKey = [idTienda, clienteActual.idcliente || 0, correoCli, politicaCli, productosCsv].join("|");
+
+    if (campanaPromoRespuestaPOS && campanaPromoRespuestaPOS.key === snapKey) {
+        return "PROCEED";
+    }
+
+    var respCamp = null;
+    $.ajax({
+        type: "GET",
+        url: "CRUDCampanaPromo",
+        data: {
+            idoperacion: 14,
+            idtienda: idTienda,
+            idcliente: clienteActual.idcliente || 0,
+            correo: correoCli,
+            politica: politicaCli,
+            productos: productosCsv
+        },
+        dataType: "json",
+        async: false,
+        success: function (data) {
+            respCamp = data;
+        }
+    });
+
+    if (!respCamp || respCamp.aplica !== true) {
+        campanaPromoRespuestaPOS = { aplico: false, key: snapKey };
+        return "PROCEED";
+    }
+
+    var idCamp = parseInt(respCamp.idcampana, 10) || 0;
+    var nomCamp = respCamp.nombre || "Campaña Promocional Activa";
+    var pregCamp = respCamp.pregunta || "¿El cliente desea participar en esta campaña promocional?";
+    var puede = (respCamp.puede === "S");
+    var correoEfectivo = (respCamp.correo || correoCli || "").trim();
+    var falta = (respCamp.falta || "").trim();
+
+    $("#titModalCampanaPromoPOS").html("<i class='fas fa-ticket-alt mr-2 text-warning'></i>" + escHtmlClientePOS(nomCamp));
+
+    var cuerpoHtml = "<p class='font-weight-bold text-dark mb-2'>" + escHtmlClientePOS(pregCamp) + "</p>";
+    if (puede) {
+        cuerpoHtml += "<div class='alert alert-success py-2 mb-0 small'>"
+            + "<i class='fas fa-envelope-open-text mr-1'></i>El premio/boleta se enviará al correo: <b>" + escHtmlClientePOS(correoEfectivo) + "</b>"
+            + "</div>";
+        $("#cuerpoModalCampanaPromoPOS").html(cuerpoHtml);
+        $("#footerModalCampanaPromoPOS").html(
+            "<button type='button' class='btn btn-outline-secondary btn-sm font-weight-bold' id='btnCampanaPromoNoPOS'>No la quiere</button>" +
+            "<button type='button' class='btn btn-info btn-sm font-weight-bold px-3' id='btnCampanaPromoSiPOS'><i class='fas fa-check mr-1'></i>Sí la quiere</button>"
+        );
+        $("#btnCampanaPromoSiPOS").off("click").on("click", function () {
+            campanaPromoRespuestaPOS = {
+                aplico: true,
+                key: snapKey,
+                idcampana: idCamp,
+                nombre: nomCamp,
+                correo: correoEfectivo,
+                solicito: "S",
+                observacion: ""
+            };
+            $("#modalCampanaPromoPOS").modal("hide");
+            abrirModalConfirmacionPedido();
+        });
+        $("#btnCampanaPromoNoPOS").off("click").on("click", function () {
+            campanaPromoRespuestaPOS = {
+                aplico: true,
+                key: snapKey,
+                idcampana: idCamp,
+                nombre: nomCamp,
+                correo: correoEfectivo,
+                solicito: "N",
+                observacion: ""
+            };
+            $("#modalCampanaPromoPOS").modal("hide");
+            abrirModalConfirmacionPedido();
+        });
+    } else {
+        cuerpoHtml += "<div class='alert alert-warning py-2 mb-0 small'>"
+            + "<i class='fas fa-exclamation-triangle mr-1'></i><b>No cumple aún para envío automático:</b> "
+            + escHtmlClientePOS(falta || "Falta correo electrónico válido o aceptación de política de datos.")
+            + "</div>";
+        $("#cuerpoModalCampanaPromoPOS").html(cuerpoHtml);
+        $("#footerModalCampanaPromoPOS").html(
+            "<button type='button' class='btn btn-outline-primary btn-sm font-weight-bold' id='btnCampanaCompletarDatosPOS'><i class='fas fa-edit mr-1'></i>Completar correo / política</button>" +
+            "<button type='button' class='btn btn-secondary btn-sm font-weight-bold' id='btnCampanaContinuarSinPremioPOS'>Continuar sin premio</button>"
+        );
+        $("#btnCampanaCompletarDatosPOS").off("click").on("click", function () {
+            campanaPromoRespuestaPOS = null;
+            $("#modalCampanaPromoPOS").modal("hide");
+            $("#cliEmail").focus();
+        });
+        $("#btnCampanaContinuarSinPremioPOS").off("click").on("click", function () {
+            campanaPromoRespuestaPOS = {
+                aplico: true,
+                key: snapKey,
+                idcampana: idCamp,
+                nombre: nomCamp,
+                correo: correoEfectivo,
+                solicito: "N",
+                observacion: falta
+            };
+            $("#modalCampanaPromoPOS").modal("hide");
+            abrirModalConfirmacionPedido();
+        });
+    }
+
+    $("#modalCampanaPromoPOS").modal("show");
+    return "MODAL_SHOWN";
+}
+
 /** Id de la tienda marcada, o 0 si no hay ninguna (ya no se asume la 11). */
 function idTiendaSeleccionada() {
     return parseInt($("#tiendaSelect").val()) || 0;
@@ -3933,6 +4255,15 @@ function guardarDescuentoManualModal() {
             return;
         }
         valorPesos = (subtotalActual * (valDesc / 100.0));
+    }
+
+    if (subtotalActual > 0 && valorPesos > subtotalActual) {
+        alert(
+            "⚠️ DESCUENTO EXCEDE EL TOTAL\n\n" +
+            "El descuento calculado ($ " + formatearPesos(valorPesos) + ") no puede ser superior al subtotal de los productos ($ " + formatearPesos(subtotalActual) + ")."
+        );
+        $("#txtValorDescuentoManual").focus();
+        return;
     }
 
     descuentoAplicado.tipo = "MANUAL";
@@ -4579,6 +4910,25 @@ function abrirModalConfirmacionPedido() {
         $("#tiendaSelect").focus();
         return;
     }
+
+    var blqTiendaConfirm = obtenerBloqueoTienda(idTiendaSeleccionada());
+    if (blqTiendaConfirm) {
+        alert(
+            "⛔ TIENDA TEMPORALMENTE BLOQUEADA\n\n" +
+            "La tienda seleccionada («" + ($("#tiendaSelect option:selected").text() || blqTiendaConfirm.nombre || idTiendaSeleccionada()) + "») está bloqueada para Contact Center.\n" +
+            (blqTiendaConfirm.comentario ? ("Motivo/Observación: " + blqTiendaConfirm.comentario + "\n") : "") +
+            "\nSeleccione otra tienda habilitada antes de despachar."
+        );
+        $("#tiendaSelect").focus();
+        return;
+    }
+
+    if (marcacionActiva && marcacionActiva.idmarcacion > 0 && (!marcacionActiva.observacion || !String(marcacionActiva.observacion).trim())) {
+        alert("⚠️ OBSERVACIÓN OBLIGATORIA DE MARCACIÓN\n\nDebe ingresar el ID de orden externa u observación para la plataforma «" + (marcacionActiva.nombremarcacion || "Externa") + "».");
+        abrirModalMarcacionPlataforma();
+        return;
+    }
+
     if (!clienteUbicado) {
         alert("¡Atención! Debe ubicar al cliente en el mapa antes de despachar el pedido.");
         abrirModalMapa();
@@ -4619,27 +4969,77 @@ function abrirModalConfirmacionPedido() {
         return;
     }
 
-    // Regla Light para Virtual Recoger (4): exige al menos Teléfono válido y Nombre del cliente
+    // Validación #2: Nombre real del cliente obligatorio (para todos los tipos de pedido)
+    var nomClienteConfirm = ($("#cliNombres").val() || "").trim();
+    if (!nomClienteConfirm || nomClienteConfirm.toLowerCase() === "cliente mostrador") {
+        alert("⚠️ NOMBRE DEL CLIENTE OBLIGATORIO\n\nPor favor ingrese el nombre del cliente antes de confirmar el pedido.");
+        $("#cliNombres").focus();
+        return;
+    }
+
+    // Regla Light para Virtual Recoger (4) vs Validación #3 de Dirección y Municipio en Domicilio (1)
     var tipoPedConf = obtenerTipoPedidoActual();
     var idFormaSel = parseInt($("#formaPagoSelect").val()) || 1;
-    if (tipoPedConf !== 1) {
-        var telLight = telConfirm;
-        var nomLight = ($("#cliNombres").val() || clienteActual.nombres || "").trim();
-        if (!/^\d{10}$/.test(telLight) || telLight === "3000000000") {
-            alert("⚠️ DATOS DEL CLIENTE REQUERIDOS (VIRTUAL RECOGER)\n\nPor favor ingrese un número de teléfono celular válido de 10 dígitos.");
-            $("#telcelular").focus();
+    if (tipoPedConf === 1) {
+        if ($("#chkModoDirNomenclatura").is(":checked")) {
+            var idNom = parseInt($("#cliNomenclatura").val()) || 0;
+            var n1 = ($("#cliNumNomen1").val() || "").trim();
+            var n2 = ($("#cliNumNomen2").val() || "").trim();
+            var n3 = ($("#cliNumNomen3").val() || "").trim();
+            if (!idNom || !n1 || !n2 || !n3) {
+                alert("⚠️ NOMENCLATURA DE DIRECCIÓN INCOMPLETA\n\nPara pedidos a Domicilio con nomenclatura debe diligenciar Vía, Número 1, Número 2 y Número 3/Complemento.");
+                if (!idNom) { $("#cliNomenclatura").focus(); }
+                else if (!n1) { $("#cliNumNomen1").focus(); }
+                else if (!n2) { $("#cliNumNomen2").focus(); }
+                else { $("#cliNumNomen3").focus(); }
+                return;
+            }
+        } else {
+            var dirLibre = ($("#cliDireccion").val() || "").trim();
+            if (!dirLibre || dirLibre === "Mostrador Directo" || dirLibre === "Recoger en Tienda") {
+                alert("⚠️ DIRECCIÓN OBLIGATORIA\n\nPara pedidos a Domicilio debe ingresar la dirección completa de entrega.");
+                $("#cliDireccion").focus();
+                return;
+            }
+        }
+        var munSel = ($("#cliMunicipio").val() || "").trim();
+        if (!munSel) {
+            alert("⚠️ MUNICIPIO OBLIGATORIO\n\nPor favor seleccione el municipio de entrega.");
+            $("#cliMunicipio").focus();
             return;
         }
-        if (!nomLight || nomLight.toLowerCase() === "cliente mostrador") {
-            alert("⚠️ DATOS DEL CLIENTE REQUERIDOS (VIRTUAL RECOGER)\n\nPor favor ingrese el nombre del cliente que recogerá el pedido en tienda.");
-            $("#cliNombres").focus();
-            return;
-        }
+    } else {
         if (!esFormaPagoVirtual(idFormaSel)) {
             alert("⚠️ FORMA DE PAGO INVÁLIDA\n\nPara pedidos de tipo Virtual Recoger (Para Llevar) únicamente se permite Pago Virtual (Link de Pago Wompi).");
             cargarFormasPagoParametricas("PV");
             return;
         }
+    }
+
+    // Validación #8: Tope de descuento vs total/subtotal de productos
+    var subtotalProductosConf = 0;
+    if (resultadoMotor && resultadoMotor.lineas) {
+        $.each(resultadoMotor.lineas, function (i, l) {
+            if (l.origen !== "DOMICILIO") {
+                subtotalProductosConf += (parseFloat(l.valorTotal) || 0);
+            }
+        });
+    }
+    if (descuentoAplicado.tipo === "MANUAL" && subtotalProductosConf > 0 && (parseFloat(descuentoAplicado.descuentoManual) || 0) > subtotalProductosConf) {
+        alert(
+            "⚠️ DESCUENTO MANUAL EXCEDE EL SUBTOTAL\n\n" +
+            "El descuento manual aplicado ($ " + formatearPesos(descuentoAplicado.descuentoManual) + ") es mayor al subtotal de los productos ($ " + formatearPesos(subtotalProductosConf) + ").\n\n" +
+            "Por favor ajuste o retire el descuento antes de confirmar."
+        );
+        return;
+    }
+    if (descuentoAplicado.tipo === "CUPON" && subtotalProductosConf > 0 && descuentoAplicado.descuentoFijoValor > subtotalProductosConf) {
+        var sobranteCupon = parseFloat(descuentoAplicado.descuentoFijoValor) - subtotalProductosConf;
+        alert(
+            "ℹ️ AVISO SALDO DE CUPÓN / OFERTA\n\n" +
+            "El valor del bono ($ " + formatearPesos(descuentoAplicado.descuentoFijoValor) + ") supera el subtotal de los productos ($ " + formatearPesos(subtotalProductosConf) + ").\n" +
+            "Se aplicarán $ " + formatearPesos(subtotalProductosConf) + " y quedará un saldo remanente de $ " + formatearPesos(sobranteCupon) + "."
+        );
     }
 
     // Validar paramétricamente Formas de Pago Virtuales (Wompi, etc.: virtual = 'S')
@@ -4702,6 +5102,45 @@ function abrirModalConfirmacionPedido() {
             $("#cliEmailFacturacion").focus();
             return;
         }
+        if (!esCorreoBasicoValido(clienteActual.emailfact)) {
+            alert("⚠️ CORREO DE FACTURACIÓN INVÁLIDO\n\nPor favor verifique que el correo electrónico de facturación tenga formato válido (ej: nombre@dominio.com).");
+            $("#cliEmailFacturacion").focus();
+            return;
+        }
+        if (clienteActual.idtipopersona === 1 && clienteActual.identificacion.length !== 9) {
+            var seguirNit = confirm(
+                "⚠️ VERIFICAR NIT DE PERSONA JURÍDICA\n\n" +
+                "La identificación ingresada («" + clienteActual.identificacion + "») corresponde a Persona Jurídica y tiene " +
+                clienteActual.identificacion.length + " caracteres (lo habitual en Colombia es NIT de 9 dígitos sin dígito de verificación).\n\n" +
+                "¿Desea continuar de todas formas?"
+            );
+            if (!seguirNit) {
+                $("#cliIdentificacion").focus();
+                return;
+            }
+        }
+    }
+
+    // Validación #6: Avisos de monto — 5 UVT (MONTOFACTURA) y Venta Empresarial (> $200.000)
+    var totalConfirmarMonto = (resultadoMotor && resultadoMotor.total) ? resultadoMotor.total : 0;
+    if (montoFacturaUVT > 0 && totalConfirmarMonto > montoFacturaUVT && !avisoMontoFacturaDado) {
+        avisoMontoFacturaDado = true;
+        alert(
+            "📄 AVISO FACTURA ELECTRÓNICA (SUPERIOR A 5 UVT)\n\n" +
+            "El pedido ($ " + formatearPesos(totalConfirmarMonto) + ") supera el monto parametrizado de 5 UVT ($ " + formatearPesos(montoFacturaUVT) + "), por lo tanto se deberá generar factura electrónica.\n\n" +
+            "Si el cliente requiere factura a su nombre, active la casilla «Factura Electrónica (DIAN)»."
+        );
+    }
+
+    if (totalConfirmarMonto > 200000 && ventaEmpresarialConfirmada === null) {
+        $("#txtMontoVentaEmpresarialPOS").text("$ " + formatearPesos(totalConfirmarMonto));
+        $("#modalVentaEmpresarialPOS").modal("show");
+        return;
+    }
+
+    // Validación #9: Campaña Promocional Activa (pregunta antes de despachar si lleva producto de campaña)
+    if (evaluarModalCampanaPromoPOS() === "MODAL_SHOWN") {
+        return;
     }
 
     // 1. Cabecera y Tienda
@@ -5024,6 +5463,7 @@ function ejecutarDespachoTiendaDefinitivo() {
         codigoPrecioEmpleado: empleadoPrecioEmpleadoValidado ? empleadoPrecioEmpleadoValidado.codigo : "",
         idsRedencion: idsRedencionPedido,
         puntosRedimidos: puntosRedimidos,
+        ventaEmpresarial: (ventaEmpresarialConfirmada === true),
         marcacion: (marcacionActiva && marcacionActiva.idmarcacion > 0) ? {
             idmarcacion: marcacionActiva.idmarcacion,
             nombremarcacion: marcacionActiva.nombremarcacion,
@@ -5054,6 +5494,7 @@ function ejecutarDespachoTiendaDefinitivo() {
             numnomenclatura2: clienteActual.numnomenclatura2 || "",
             num3: clienteActual.num3 || "",
             email: clienteActual.email,
+            fechanacimiento: clienteActual.fechanacimiento || "",
             emailfact: clienteActual.emailfact,
             clientesiniden: clienteActual.clientesiniden,
             idtipopersona: clienteActual.idtipopersona,
@@ -5111,6 +5552,31 @@ function ejecutarDespachoTiendaDefinitivo() {
                 // Si hay marcación de plataforma activa (Rappi, DiDi, Bot, convenios), asociarla al pedido
                 if (marcacionActiva && marcacionActiva.idmarcacion > 0) {
                     registrarMarcacionPedido(resp.idPedido, marcacionActiva);
+                }
+
+                // Si aplicó Campaña Promocional Activa, registrar respuesta del cliente en pedido_campana_promo
+                if (campanaPromoRespuestaPOS && campanaPromoRespuestaPOS.aplico && campanaPromoRespuestaPOS.idcampana > 0 && resp.idPedido > 0) {
+                    var idPedTiendaCamp = (resp.despachoTienda && resp.despachoTienda.numeroFactura) ? (parseInt(resp.despachoTienda.numeroFactura, 10) || 0) : 0;
+                    $.post("CRUDCampanaPromo", {
+                        idoperacion: 11,
+                        idcampana: campanaPromoRespuestaPOS.idcampana,
+                        idtienda: payload.idTienda,
+                        idpedido: resp.idPedido,
+                        idpedidotienda: idPedTiendaCamp,
+                        idcliente: (resp.idCliente || clienteActual.idcliente || 0),
+                        correo: campanaPromoRespuestaPOS.correo || "",
+                        solicito: campanaPromoRespuestaPOS.solicito || "N",
+                        observacion: campanaPromoRespuestaPOS.observacion || ""
+                    });
+                }
+
+                // Aviso Piloto Domicilio Tercerizado + Bloqueo Rappi Cargo
+                if (resp.pilotoDomicilioTercerizado === "S" && resp.bloqueoRappiCargo) {
+                    alert(
+                        "ℹ️ CLIENTE BLOQUEADO PARA DOMICILIO TERCERIZADO (RAPPI CARGO)\n\n" +
+                        "Este cliente cuenta con una marca activa y NO se enviará por Rappi Cargo; se gestiona como domicilio normal de tienda.\n\n" +
+                        "Motivo: " + resp.bloqueoRappiCargo
+                    );
                 }
 
                 // Mostrar el nuevo Modal Visual Post-Despacho (Éxito / Wompi / Fallo de Comunicación)
@@ -5214,6 +5680,7 @@ function limpiarPantallaTrasDespacho() {
         numnomenclatura1: "",
         numnomenclatura2: "",
         num3: "",
+        fechanacimiento: "",
         politicaDatos: "S",
         emailfact: "",
         clientesiniden: "S",
@@ -5222,6 +5689,9 @@ function limpiarPantallaTrasDespacho() {
         nombrecompania: ""
     };
     clienteUbicado = (obtenerTipoPedidoActual() !== 1);
+    avisoMontoFacturaDado = false;
+    ventaEmpresarialConfirmada = null;
+    campanaPromoRespuestaPOS = null;
     idClienteSeleccionadoTabla = 0;
     direccionUltimaUbicada = "";
     municipioUltimoUbicado = "";
@@ -5231,7 +5701,8 @@ function limpiarPantallaTrasDespacho() {
     tiendaCoberturaCliente = null;
     contingenciaTiendaForzada = false;
 
-    $("#telcelular, #cliNombres, #cliApellidos, #cliEmail, #cliDireccion, #cliZona, #cliObservacion").val("");
+    $("#telcelular, #cliNombres, #cliApellidos, #cliEmail, #cliFechaNacimiento, #cliDireccion, #cliZona, #cliObservacion").val("");
+    $("#resumenMercadeoClienteComanda").hide().empty();
     limpiarCamposNomenclaturaUI();
     $("#chkModoDirNomenclatura").prop("checked", true);
     aplicarModoNomenclaturaUI();
@@ -5260,6 +5731,7 @@ function limpiarPantallaTrasDespacho() {
     verificarTiendaPiloto();
     consultarTiempoTienda(0);
     actualizarCatalogoPorTienda();
+    obtenerTiendasBloqueadasPOS();
 
     // 3. El pago (filtrando segun tipo de pedido actual: Domicilio vs Virtual Recoger)
     $("#txtValorPago").val("");
@@ -5672,6 +6144,11 @@ function guardarMarcacionPlataforma() {
     }
     var sel = catalogoMarcaciones.find(function (m) { return m.idmarcacion === idm; });
     var obs = $("#txtObsMarcacionPlataforma").val().trim();
+    if (!obs) {
+        alert("⚠️ OBSERVACIÓN OBLIGATORIA\n\nCuando el pedido corresponde a una marcación externa (" + (sel ? sel.nombremarcacion : "Plataforma") + "), debe ingresar obligatoriamente la observación o ID de la orden externa.");
+        $("#txtObsMarcacionPlataforma").focus();
+        return;
+    }
     var domiPropio = $("#chkMarketplaceMarcacion").is(":checked") ? "S" : "N";
     var desc = parseFloat($("#txtDescuentoMarcacion").val()) || 0;
 

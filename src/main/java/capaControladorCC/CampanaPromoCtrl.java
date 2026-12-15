@@ -360,6 +360,74 @@ public class CampanaPromoCtrl {
 		return (j.toJSONString());
 	}
 
+	/**
+	 * Equivalente a consultarParaPedido antes de persistir el pedido (para el nuevo tomador POS):
+	 * verifica campaña activa hoy/ahora en la tienda cuyos productos configurados en AMBITO_TIENDA
+	 * coincidan con alguno de los idproducto seleccionados en el borrador.
+	 */
+	@SuppressWarnings("unchecked")
+	public String consultarParaBorrador(int idTienda, int idCliente, String correoEntrada,
+			boolean politicaAceptada, String productosCsv) {
+		JSONObject j = new JSONObject();
+		if (idTienda <= 0) {
+			j.put("aplica", Boolean.FALSE);
+			return j.toJSONString();
+		}
+		CampanaPromoDAO.Campana c = CampanaPromoDAO.obtenerActivaParaTienda(idTienda);
+		if (c == null || c.productos == null || c.productos.isEmpty()) {
+			j.put("aplica", Boolean.FALSE);
+			return j.toJSONString();
+		}
+		ArrayList<Integer> idsDraft = this.aEnteros(productosCsv);
+		boolean coincideProducto = false;
+		for (CampanaPromoDAO.Producto p : c.productos) {
+			if (idsDraft.contains(Integer.valueOf(p.idProducto))) {
+				coincideProducto = true;
+				break;
+			}
+		}
+		if (!coincideProducto) {
+			j.put("aplica", Boolean.FALSE);
+			return j.toJSONString();
+		}
+
+		String correo = correoEntrada == null ? "" : correoEntrada.trim();
+		if (correo.isEmpty() && idCliente > 0) {
+			ConexionBaseDatos con = new ConexionBaseDatos();
+			Connection con1 = con.obtenerConexionBDPrincipal();
+			if (con1 != null) {
+				try (PreparedStatement pst = con1.prepareStatement(
+						"select email, politica_datos from cliente where idcliente = ?")) {
+					pst.setInt(1, idCliente);
+					try (ResultSet rs = pst.executeQuery()) {
+						if (rs.next()) {
+							String emBD = rs.getString("email");
+							if (emBD != null && !emBD.trim().isEmpty()) {
+								correo = emBD.trim();
+							}
+						}
+					}
+				} catch (Exception ignorada) {
+				} finally {
+					try { con1.close(); } catch (Exception e1) { }
+				}
+			}
+		}
+
+		j.put("aplica", Boolean.TRUE);
+		j.put("idcampana", c.idCampana);
+		j.put("pregunta", c.pregunta);
+		j.put("exigecorreo", c.exigeCorreo ? "S" : "N");
+		j.put("nombre", c.nombre);
+		j.put("idtienda", idTienda);
+		j.put("idcliente", idCliente);
+		j.put("correo", correo);
+		j.put("politica", politicaAceptada ? "S" : "N");
+		j.put("puede", (this.correoUtilizable(correo) && politicaAceptada) ? "S" : "N");
+		j.put("falta", this.queLeFalta(correo, politicaAceptada));
+		return j.toJSONString();
+	}
+
 	public String marcar(int idCampana, int idTienda, int idPedido, int idPedidoTienda, int idCliente,
 			String correo, boolean solicito, String usuario, String observacion) {
 		if (idCampana <= 0) {

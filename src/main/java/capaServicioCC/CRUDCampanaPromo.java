@@ -110,6 +110,11 @@ public class CRUDCampanaPromo extends HttpServlet {
 			} else if (operacion == 13) {
 				out.write(ctrl.marcarEnviada(this.entero(request, "idregistro"),
 						this.texto(request, "codigoboleta"), EditarPedidoEnCurso.usuarioDeLaSesion(request)));
+			} else if (operacion == 14) {
+				out.write(ctrl.consultarParaBorrador(this.entero(request, "idtienda"),
+						this.entero(request, "idcliente"), this.texto(request, "correo"),
+						"S".equalsIgnoreCase(this.texto(request, "politica")),
+						this.texto(request, "productos")));
 			} else {
 				out.write("[]");
 			}
