@@ -239,6 +239,8 @@ public class RuletaDAO {
                 + " IFNULL(ro.observacion,'') AS mensaje_premio,"
                 + " IFNULL(f.dias_caducidad,0) AS dias_caducidad,"
                 + " r.idofertacliente,"
+                + " IFNULL(r.telefono,'') AS telefono_guardado, IFNULL(r.nombre_cliente,'') AS nombre_guardado,"
+                + " IFNULL(r.correo,'') AS correo_guardado,"
                 + " IFNULL(DATE_FORMAT(r.fecha_dispersion,'%Y-%m-%d %H:%i'),'') AS fecha_dispersion,"
                 + " IFNULL(r.usuario_dispersion,'') AS usuario_dispersion,"
                 + " IFNULL(oc.codigo_promocion,'') AS codigo_promocion,"
@@ -304,6 +306,9 @@ public class RuletaDAO {
                         obj.put("mensaje_premio", rs.getString("mensaje_premio"));
                         obj.put("dias_caducidad", rs.getInt("dias_caducidad"));
                         obj.put("idofertacliente", rs.getInt("idofertacliente"));
+                        obj.put("telefono_guardado", rs.getString("telefono_guardado"));
+                        obj.put("nombre_guardado", rs.getString("nombre_guardado"));
+                        obj.put("correo_guardado", rs.getString("correo_guardado"));
                         obj.put("fecha_dispersion", rs.getString("fecha_dispersion"));
                         obj.put("usuario_dispersion", rs.getString("usuario_dispersion"));
                         obj.put("codigo_promocion", rs.getString("codigo_promocion"));
@@ -363,7 +368,7 @@ public class RuletaDAO {
         final Map<Integer, List<JSONObject>> porTienda = new LinkedHashMap<>();
         for (final JSONObject premio : premios) {
             if (((Number) premio.get("idofertacliente")).intValue() < 0
-                    || correoValido((String) premio.get("correo"))) {
+                    || (correoValido((String) premio.get("correo")) && !faltaGuardar(premio))) {
                 continue;
             }
             final Integer idTienda = ((Number) premio.get("idtienda")).intValue();
@@ -422,7 +427,18 @@ public class RuletaDAO {
         String telefono = "";
         String correo = "";
 
-        if (tienda != null) {
+        // Lo que la pantalla ya muestra (viene del pedido del central) tambien debe quedar guardado
+        // en resultado_ruleta: el informe nocturno lee esa tabla, no la consulta de la pantalla.
+        final String correoActual = texto(premio.get("correo")).trim();
+        final boolean correoYaValido = correoValido(correoActual);
+        final String telefonoGuardado = texto(premio.get("telefono_guardado")).trim();
+        final String nombreGuardado = texto(premio.get("nombre_guardado")).trim();
+        final String correoGuardado = texto(premio.get("correo_guardado")).trim();
+        // Si ya se ve correo, nombre y telefono no hace falta ir a la tienda: solo se guarda lo visible.
+        final boolean todoVisible = correoYaValido && nombreActual.trim().length() > 0
+                && telefonoActual.trim().length() > 0;
+
+        if (tienda != null && !todoVisible) {
             // En la tienda el numero del pedido es la llave, pero se acota la fecha
             // igual que en el central: un numero mal digitado no debe traer al
             // cliente de un pedido viejo.
@@ -458,7 +474,7 @@ public class RuletaDAO {
             }
         }
 
-        if (correo.length() == 0) {
+        if (correo.length() == 0 && !correoYaValido) {
             correo = buscarCorreoPorTelefono(central,
                     telefonoActual.trim().length() >= 10 ? telefonoActual.trim() : telefono);
         }
@@ -470,9 +486,13 @@ public class RuletaDAO {
         if (telefonoActual.trim().length() > 0) {
             telefono = telefonoActual.trim();
         }
+        // El correo que la pantalla ya usa para dispersar manda; solo se guarda si aun no estaba guardado.
+        if (correoYaValido) {
+            correo = correoValido(correoGuardado) ? "" : correoActual;
+        }
         final boolean hayNuevo = correo.length() > 0
-                || (nombreActual.trim().length() == 0 && nombre.length() > 0)
-                || (telefonoActual.trim().length() == 0 && telefono.length() > 0);
+                || (nombreGuardado.length() == 0 && nombre.length() > 0)
+                || (telefonoGuardado.length() == 0 && telefono.length() > 0);
         if (!hayNuevo) {
             return false;
         }
@@ -521,6 +541,23 @@ public class RuletaDAO {
             }
         }
         return encontrado;
+    }
+
+    private static String texto(final Object valor) {
+        return valor == null ? "" : valor.toString();
+    }
+
+    /**
+     * True si la pantalla muestra un dato (correo, nombre o telefono) que en resultado_ruleta
+     * todavia esta vacio. Esos datos vienen del pedido del central y, sin guardarlos, el
+     * informe nocturno los muestra en blanco.
+     */
+    private static boolean faltaGuardar(final JSONObject premio) {
+        return (correoValido(texto(premio.get("correo"))) && !correoValido(texto(premio.get("correo_guardado"))))
+                || (texto(premio.get("telefono_guardado")).trim().length() == 0
+                        && texto(premio.get("telefono")).trim().length() > 0)
+                || (texto(premio.get("nombre_guardado")).trim().length() == 0
+                        && texto(premio.get("nombre_cliente")).trim().length() > 0);
     }
 
     /** Un correo bien formado y que no sea el generico de una plataforma. */
