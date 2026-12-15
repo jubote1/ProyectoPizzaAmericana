@@ -236,6 +236,14 @@ $(document).ready(function () {
         ejecutarBusquedaCliente();
     });
 
+    $("#telcelular").on("input", function () {
+        var limpio = $(this).val().replace(/\D/g, "").slice(0, 10);
+        if ($(this).val() !== limpio) {
+            $(this).val(limpio);
+        }
+        clienteActual.telefono = limpio || "3000000000";
+    });
+
     $("#telcelular").on("keypress", function (e) {
         if (e.which === 13) {
             e.preventDefault();
@@ -244,8 +252,13 @@ $(document).ready(function () {
     });
 
     $("#telcelular").on("change", function () {
-        var tel = $(this).val().trim();
-        if (tel.length >= 7) {
+        var tel = $(this).val().replace(/\D/g, "").slice(0, 10);
+        $(this).val(tel);
+        if (tel.length > 0 && tel.length !== 10) {
+            alert("⚠️ El teléfono debe tener exactamente 10 dígitos numéricos (ej: 3001234567 o 604xxxxxxx). Actualmente tiene " + tel.length + " dígito(s).");
+            return;
+        }
+        if (tel.length === 10) {
             ejecutarBusquedaCliente();
         }
     });
@@ -564,8 +577,8 @@ $(document).ready(function () {
                 }
             }
 
-            if (!telCelular || telCelular.length < 7) {
-                alert("¡Atención! Para formas de pago virtual debe registrar un número de teléfono celular válido para enviar el enlace de pago.");
+            if (!/^\d{10}$/.test(telCelular) || telCelular === "3000000000") {
+                alert("¡Atención! Para formas de pago virtual debe registrar un número de teléfono válido de 10 dígitos para enviar el enlace de pago.");
                 $("#telcelular").focus();
             }
         }
@@ -711,8 +724,14 @@ $(document).ready(function () {
    GESTIÓN DE CLIENTES (Muy de la mano de la pantalla actual)
    ========================================================================= */
 function ejecutarBusquedaCliente() {
-    var tel = $("#telcelular").val().trim();
-    if (!tel || tel.length < 7) {
+    var telRaw = $("#telcelular").val().trim();
+    var tel = telRaw.replace(/\D/g, "").slice(0, 10);
+    if (tel !== telRaw) {
+        $("#telcelular").val(tel);
+    }
+    if (!/^\d{10}$/.test(tel)) {
+        alert("⚠️ Teléfono inválido: debe ingresar exactamente 10 dígitos numéricos (ej: 3001234567 o 604xxxxxxx). Actualmente tiene " + tel.length + " dígito(s).");
+        $("#telcelular").focus();
         return;
     }
 
@@ -4590,14 +4609,24 @@ function abrirModalConfirmacionPedido() {
 
     sincronizarDatosCliente();
 
+    // Regla obligatoria Contact Center: el teléfono debe tener exactamente 10 dígitos numéricos
+    var telConfirm = ($("#telcelular").val() || "").replace(/\D/g, "").slice(0, 10);
+    $("#telcelular").val(telConfirm);
+    clienteActual.telefono = telConfirm;
+    if (!/^\d{10}$/.test(telConfirm) || telConfirm === "3000000000") {
+        alert("⚠️ TELÉFONO INVÁLIDO O INCOMPLETO\n\nEl número de teléfono del cliente es obligatorio y debe tener exactamente 10 dígitos numéricos (ej: 3001234567 o 604xxxxxxx). Actualmente tiene " + telConfirm.length + " dígito(s).\n\nPor favor corríjalo antes de continuar.");
+        $("#telcelular").focus();
+        return;
+    }
+
     // Regla Light para Virtual Recoger (4): exige al menos Teléfono válido y Nombre del cliente
     var tipoPedConf = obtenerTipoPedidoActual();
     var idFormaSel = parseInt($("#formaPagoSelect").val()) || 1;
     if (tipoPedConf !== 1) {
-        var telLight = ($("#telcelular").val() || clienteActual.telefono || "").trim();
+        var telLight = telConfirm;
         var nomLight = ($("#cliNombres").val() || clienteActual.nombres || "").trim();
-        if (!telLight || telLight.length < 7 || telLight === "3000000000") {
-            alert("⚠️ DATOS DEL CLIENTE REQUERIDOS (VIRTUAL RECOGER)\n\nPor favor ingrese el número de teléfono celular del cliente (mínimo 7 dígitos).");
+        if (!/^\d{10}$/.test(telLight) || telLight === "3000000000") {
+            alert("⚠️ DATOS DEL CLIENTE REQUERIDOS (VIRTUAL RECOGER)\n\nPor favor ingrese un número de teléfono celular válido de 10 dígitos.");
             $("#telcelular").focus();
             return;
         }
@@ -4625,9 +4654,9 @@ function abrirModalConfirmacionPedido() {
             $("#chkPoliticaDatos").focus();
             return;
         }
-        var telCel = ($("#telcelular").val() || clienteActual.telefono || "").trim();
-        if (!telCel || telCel.length < 7) {
-            alert("⚠️ CUIDADO: Para formas de pago virtual debe diligenciar un número de teléfono celular válido para enviar el enlace de pago.");
+        var telCel = telConfirm;
+        if (!/^\d{10}$/.test(telCel)) {
+            alert("⚠️ CUIDADO: Para formas de pago virtual debe diligenciar un número de teléfono celular válido de 10 dígitos para enviar el enlace de pago.");
             $("#telcelular").focus();
             return;
         }
@@ -4896,6 +4925,14 @@ function ejecutarDespachoTiendaDefinitivo() {
         alert("Seleccione la tienda a la que va el pedido.");
         return;
     }
+    var telDesp = ($("#telcelular").val() || clienteActual.telefono || "").replace(/\D/g, "");
+    if (!/^\d{10}$/.test(telDesp) || telDesp === "3000000000") {
+        alert("⚠️ TELÉFONO INVÁLIDO O INCOMPLETO\n\nEl número de teléfono del cliente debe tener exactamente 10 dígitos numéricos antes de despachar.");
+        $("#modalConfirmarPedido").modal("hide");
+        $("#telcelular").focus();
+        return;
+    }
+    clienteActual.telefono = telDesp;
     var idTipoPedido = obtenerTipoPedidoActual();
     var idFormaPago = parseInt($("#formaPagoSelect").val()) || 1;
 

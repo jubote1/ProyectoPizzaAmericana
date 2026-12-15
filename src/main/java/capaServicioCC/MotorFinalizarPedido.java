@@ -563,6 +563,23 @@ public class MotorFinalizarPedido extends HttpServlet {
 						}
 						cli.setIdMunicipio(idMuniRes);
 
+						// Validación obligatoria en Contact Center: el teléfono debe tener exactamente 10 dígitos numéricos
+						if (esCanalContactCenter) {
+							String telRawVal = (cli.getTelefonoCelular() != null && !cli.getTelefonoCelular().trim().isEmpty())
+									? cli.getTelefonoCelular().trim()
+									: (cli.getTelefono() != null ? cli.getTelefono().trim() : "");
+							String telSoloDig = telRawVal.replaceAll("\\D", "");
+							if (!telRawVal.equals(telSoloDig) || telSoloDig.length() != 10 || "3000000000".equals(telSoloDig)) {
+								response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+								Map<String, Object> respTel = new HashMap<String, Object>();
+								respTel.put("exito", false);
+								respTel.put("codigo", "TELEFONO_INVALIDO");
+								respTel.put("mensaje", "El teléfono del cliente debe tener exactamente 10 dígitos numéricos (ej: 3001234567 o 604xxxxxxx). Recibido: " + telRawVal);
+								out.write(GSON.toJson(respTel));
+								return;
+							}
+						}
+
 						// Si es cliente nuevo en Central (idCliente == 0) con datos reales, registrarlo en pizzaamericana.cliente
 						// para que el pedido no quede huerfano (idcliente = 0) al consultar o reenviar.
 						String telAct = cli.getTelefonoCelular() != null ? cli.getTelefonoCelular().trim() : "";
@@ -603,7 +620,7 @@ public class MotorFinalizarPedido extends HttpServlet {
 
 							try (PreparedStatement psUpdCli = con.prepareStatement(
 									"update pizzaamericana.cliente set politica_datos = ?, telefono_celular = ?, "
-									+ "telefono = COALESCE(NULLIF(telefono, ''), ?), email = ?, "
+									+ "telefono = CASE WHEN CHAR_LENGTH(IFNULL(telefono, '')) <> 10 THEN ? ELSE telefono END, email = ?, "
 									+ "direccion = CASE WHEN ? = 1 THEN ? ELSE direccion END, "
 									+ "idtienda = CASE WHEN ? = 1 AND ? > 0 THEN ? ELSE idtienda END, "
 									+ "idmunicipio = CASE WHEN ? = 1 AND ? > 0 THEN ? ELSE idmunicipio END, "
