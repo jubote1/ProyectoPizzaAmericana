@@ -146,6 +146,7 @@ function consultarPremios() {
 	$('#btnconsultar').val('...').prop('disabled', true);
 	$('#btndispersar').prop('disabled', true);
 	$('#btnreenviar').prop('disabled', true);
+	$('#avisoTiendas').hide().text('');
 
 	$.ajax({
 		url: server + 'ConsultarPremiosRuleta',
@@ -159,6 +160,7 @@ function consultarPremios() {
 			}
 			pintarTotales(data.resumen);
 			pintarTabla(data.detalle);
+			avisarTiendasSinRespuesta(data.tiendas_sin_respuesta);
 		},
 		error: function () {
 			alert('No hubo respuesta del servidor al consultar los premios.');
@@ -167,6 +169,19 @@ function consultarPremios() {
 			$('#btnconsultar').val('Consultar').prop('disabled', false);
 		}
 	});
+}
+
+/**
+ * Avisa de las tiendas con las que no se pudo trabajar. La consulta no se detiene por ellas:
+ * el resto de las tiendas si se reviso y la tabla muestra lo que se pudo completar.
+ */
+function avisarTiendasSinRespuesta(tiendas) {
+	if (!tiendas || !tiendas.length) { return; }
+	var texto = tiendas.length === 1 ? 'la tienda ' : 'las tiendas ';
+	$('#avisoTiendas').text('No se pudo trabajar con ' + texto + tiendas.join(', ')
+		+ ' (no respondieron a tiempo), pero con el resto de las tiendas si. '
+		+ 'Los datos de esas tiendas que ya estan en el central se muestran; para completar el resto '
+		+ 'vuelva a consultar cuando esten en linea.').show();
 }
 
 /**

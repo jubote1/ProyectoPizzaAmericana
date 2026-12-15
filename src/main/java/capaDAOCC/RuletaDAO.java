@@ -9,6 +9,13 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.json.simple.JSONObject;
 
@@ -340,12 +347,28 @@ public class RuletaDAO {
      * la dispersion y el reenvio, para que los tres vean lo mismo.
      */
     public static List<JSONObject> obtenerPremiosCompletandoDatos(String fechaDesde, String fechaHasta) {
+        return obtenerPremiosCompletandoDatos(fechaDesde, fechaHasta, new ArrayList<String>());
+    }
+
+    /**
+     * Igual que la anterior, pero deja en tiendasSinRespuesta el nombre de las tiendas con las
+     * que no se pudo trabajar (apagadas, sin red o muy lentas). Una tienda que no responde no
+     * frena a las demas: se sigue con el resto y la pantalla avisa cuales faltaron.
+     */
+    public static List<JSONObject> obtenerPremiosCompletandoDatos(String fechaDesde, String fechaHasta,
+            final List<String> tiendasSinRespuesta) {
         final List<JSONObject> premios = obtenerPremiosParaDispersion(fechaDesde, fechaHasta);
-        if (completarDatosDesdeTienda(premios) == 0) {
+        if (completarDatosDesdeTienda(premios, tiendasSinRespuesta) == 0) {
             return premios;
         }
         return obtenerPremiosParaDispersion(fechaDesde, fechaHasta);
     }
+
+    /**
+     * Tiempo maximo, en total, que una consulta espera a las tiendas. Las tiendas se consultan al
+     * mismo tiempo, asi que una apagada cuesta a lo sumo este tiempo y no uno por cada tienda.
+     */
+    private static final long TOPE_TIENDAS_MS = 20000;
 
     /**
      * El central no tiene los pedidos de punto de venta ni de recoger en tienda,
@@ -361,7 +384,8 @@ public class RuletaDAO {
      *
      * @return cuantos premios quedaron con algun dato nuevo
      */
-    private static int completarDatosDesdeTienda(final List<JSONObject> premios) {
+    private static int completarDatosDesdeTienda(final List<JSONObject> premios,
+            final List<String> tiendasSinRespuesta) {
 
         // Solo los que todavia se pueden avisar (los negativos son entregas a mano
         // o bloqueos), agrupados por tienda para abrir una sola conexion a cada una.
@@ -378,37 +402,98 @@ public class RuletaDAO {
             return 0;
         }
 
+        // Cada tienda en su propio hilo: una apagada no hace esperar a las demas.
+        final ExecutorService pool = Executors.newFixedThreadPool(Math.min(porTienda.size(), 12),
+                new ThreadFactory() {
+                    public Thread newThread(final Runnable r) {
+                        final Thread t = new Thread(r, "ruleta-tienda");
+                        t.setDaemon(true);
+                        return t;
+                    }
+                });
+        try {
+            final Map<Integer, Future<int[]>> tareas = new LinkedHashMap<>();
+            for (final Map.Entry<Integer, List<JSONObject>> grupo : porTienda.entrySet()) {
+                final Integer idTienda = grupo.getKey();
+                final List<JSONObject> lista = grupo.getValue();
+                tareas.put(idTienda, pool.submit(new Callable<int[]>() {
+                    public int[] call() {
+                        return completarTienda(idTienda, lista);
+                    }
+                }));
+            }
+            final long limite = System.currentTimeMillis() + TOPE_TIENDAS_MS;
+            int completados = 0;
+            for (final Map.Entry<Integer, Future<int[]>> tarea : tareas.entrySet()) {
+                boolean sinRespuesta = false;
+                try {
+                    final long falta = Math.max(1L, limite - System.currentTimeMillis());
+                    final int[] resultado = tarea.getValue().get(falta, TimeUnit.MILLISECONDS);
+                    completados += resultado[0];
+                    sinRespuesta = resultado[1] == 1;
+                } catch (final TimeoutException e) {
+                    tarea.getValue().cancel(true);
+                    sinRespuesta = true;
+                } catch (final Exception e) {
+                    System.out.println("Error completando datos de premios de la tienda " + tarea.getKey()
+                            + ": " + e.toString());
+                    sinRespuesta = true;
+                }
+                if (sinRespuesta && tiendasSinRespuesta != null) {
+                    final String nombre = texto(porTienda.get(tarea.getKey()).get(0).get("tienda")).trim();
+                    final String rotulo = nombre.length() > 0 ? nombre : ("tienda " + tarea.getKey());
+                    if (!tiendasSinRespuesta.contains(rotulo)) {
+                        tiendasSinRespuesta.add(rotulo);
+                    }
+                }
+            }
+            return completados;
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    /**
+     * Trabaja los premios de UNA tienda, con sus propias conexiones (en un hilo aparte).
+     *
+     * @return {premios completados, 1 si la tienda no respondio}. Con la tienda sin respuesta igual
+     *         se guarda lo que el central ya sabe (nombre, telefono y correo por el celular).
+     */
+    private static int[] completarTienda(final Integer idTienda, final List<JSONObject> lista) {
         int completados = 0;
+        boolean sinRespuesta = false;
         Connection central = null;
+        Connection tienda = null;
         try {
             central = new ConexionBaseDatos().obtenerConexionBDPrincipal();
-            for (final Map.Entry<Integer, List<JSONObject>> grupo : porTienda.entrySet()) {
-                Connection tienda = null;
+            final Tienda datos = TiendaDAO.obtenerTienda(idTienda);
+            if (datos != null && datos.getHosbd() != null && datos.getHosbd().trim().length() > 0) {
+                tienda = new conexionCC.ConexionBaseDatos().obtenerConexionBDTiendaRemota(datos.getHosbd());
+            }
+            if (tienda == null) {
+                sinRespuesta = true;
+            }
+            for (final JSONObject premio : lista) {
+                if (Thread.currentThread().isInterrupted()) {
+                    break;
+                }
                 try {
-                    final Tienda datos = TiendaDAO.obtenerTienda(grupo.getKey());
-                    if (datos != null && datos.getHosbd() != null && datos.getHosbd().trim().length() > 0) {
-                        tienda = new conexionCC.ConexionBaseDatos().obtenerConexionBDTiendaRemota(datos.getHosbd());
+                    if (completarPremio(central, tienda, premio)) {
+                        completados++;
                     }
-                    for (final JSONObject premio : grupo.getValue()) {
-                        try {
-                            if (completarPremio(central, tienda, premio)) {
-                                completados++;
-                            }
-                        } catch (final Exception e) {
-                            System.out.println("No se pudieron completar los datos del premio "
-                                    + premio.get("idresultado") + ": " + e.toString());
-                        }
-                    }
-                } finally {
-                    try { if (tienda != null) { tienda.close(); } } catch (final Exception e1) { }
+                } catch (final Exception e) {
+                    System.out.println("No se pudieron completar los datos del premio "
+                            + premio.get("idresultado") + ": " + e.toString());
                 }
             }
         } catch (final Exception e) {
-            System.out.println("Error completando datos de premios desde la tienda: " + e.toString());
+            System.out.println("Error completando datos de premios de la tienda " + idTienda + ": " + e.toString());
+            sinRespuesta = true;
         } finally {
+            try { if (tienda != null) { tienda.close(); } } catch (final Exception e1) { }
             try { if (central != null) { central.close(); } } catch (final Exception e1) { }
         }
-        return completados;
+        return new int[] { completados, sinRespuesta ? 1 : 0 };
     }
 
     /**

@@ -89,7 +89,8 @@ public class RuletaCtrl {
 		int sospechosos = 0;
 		int sospechososDispersables = 0;
 
-		final List<JSONObject> premios = RuletaDAO.obtenerPremiosCompletandoDatos(fechaDesde, fechaHasta);
+		final List<String> tiendasSinRespuesta = new ArrayList<String>();
+		final List<JSONObject> premios = RuletaDAO.obtenerPremiosCompletandoDatos(fechaDesde, fechaHasta, tiendasSinRespuesta);
 		for (final JSONObject premio : premios) {
 			final String estado = texto(premio.get("estado"));
 			if (PENDIENTE.equals(estado)) {
@@ -129,6 +130,10 @@ public class RuletaCtrl {
 		respuesta.put("fechahasta", fechaHasta);
 		respuesta.put("resumen", resumen);
 		respuesta.put("detalle", detalle);
+		// Tiendas con las que no se pudo trabajar: la consulta sigue con las demas y la pantalla lo avisa.
+		final JSONArray sinRespuesta = new JSONArray();
+		sinRespuesta.addAll(tiendasSinRespuesta);
+		respuesta.put("tiendas_sin_respuesta", sinRespuesta);
 
 		return (respuesta.toJSONString());
 	}
