@@ -344,6 +344,8 @@ $(document).ready(function () {
         aplicarModoNomenclaturaUI();
         if ($(this).is(":checked")) {
             construirDireccionDesdeNomenclatura();
+        } else {
+            $("#cliDireccion").focus();
         }
         sincronizarDatosCliente();
         verificarRevalidacionPorCambioDireccion();
@@ -1219,10 +1221,18 @@ function aplicarModoNomenclaturaUI() {
     var activo = $("#chkModoDirNomenclatura").is(":checked");
     if (activo) {
         $("#boxDirNomenclatura").show();
-        $("#cliDireccion").prop("readonly", true).addClass("bg-light");
+        $("#cliDireccion")
+            .prop("readonly", true)
+            .addClass("bg-light")
+            .attr("placeholder", "Dirección armada automáticamente desde las casillas");
+        $("#lblHintModoDir").text("(desmarcar = texto libre)");
     } else {
         $("#boxDirNomenclatura").hide();
-        $("#cliDireccion").prop("readonly", false).removeClass("bg-light");
+        $("#cliDireccion")
+            .prop("readonly", false)
+            .removeClass("bg-light")
+            .attr("placeholder", "Escriba dirección completa libre (ej: Urb. Los Pinos Apto 301)");
+        $("#lblHintModoDir").text("(texto libre activo · marcar = casillas)");
     }
 }
 
@@ -1293,9 +1303,9 @@ function cargarDatosNomenclaturaCliente(cli) {
     clienteActual.numnomenclatura2 = n2;
     clienteActual.num3 = n3;
 
-    if (nom && n1) {
+    var nomCompleta = Boolean(nom && n1 && n2 && n3);
+    if (nomCompleta && seleccionarNomenclaturaPorValor(nom, idNom)) {
         $("#chkModoDirNomenclatura").prop("checked", true);
-        seleccionarNomenclaturaPorValor(nom, idNom);
         $("#cliNumNomen1").val(n1);
         $("#cliNumNomen2").val(n2);
         $("#cliNumNomen3").val(n3);
@@ -4982,13 +4992,26 @@ function abrirModalConfirmacionPedido() {
     var idFormaSel = parseInt($("#formaPagoSelect").val()) || 1;
     if (tipoPedConf === 1) {
         if ($("#chkModoDirNomenclatura").is(":checked")) {
-            var idNom = parseInt($("#cliNomenclatura").val()) || 0;
+            var $optNom = $("#cliNomenclatura option:selected");
+            var viaNom = ($("#cliNomenclatura").val() || "").trim();
+            var idNom = parseInt($optNom.attr("data-id")) || 0;
+            var tieneVia = (idNom > 0 || viaNom !== "");
             var n1 = ($("#cliNumNomen1").val() || "").trim();
             var n2 = ($("#cliNumNomen2").val() || "").trim();
             var n3 = ($("#cliNumNomen3").val() || "").trim();
-            if (!idNom || !n1 || !n2 || !n3) {
-                alert("⚠️ NOMENCLATURA DE DIRECCIÓN INCOMPLETA\n\nPara pedidos a Domicilio con nomenclatura debe diligenciar Vía, Número 1, Número 2 y Número 3/Complemento.");
-                if (!idNom) { $("#cliNomenclatura").focus(); }
+            if (!tieneVia || !n1 || !n2 || !n3) {
+                var faltantes = [];
+                if (!tieneVia) faltantes.push("Vía (Calle / Carrera)");
+                if (!n1) faltantes.push("Número principal");
+                if (!n2) faltantes.push("Cruce (#)");
+                if (!n3) faltantes.push("Placa (-)");
+                alert(
+                    "⚠️ NOMENCLATURA DE DIRECCIÓN INCOMPLETA\n\n" +
+                    "Falta diligenciar: " + faltantes.join(", ") + ".\n\n" +
+                    "• Si la dirección usa formato Calle/Carrera # Cruce - Placa, complete la casilla faltante.\n" +
+                    "• Si es conjunto, vereda, centro comercial o dirección especial, desmarque la casilla «Armar por casillas» para escribirla en texto libre."
+                );
+                if (!tieneVia) { $("#cliNomenclatura").focus(); }
                 else if (!n1) { $("#cliNumNomen1").focus(); }
                 else if (!n2) { $("#cliNumNomen2").focus(); }
                 else { $("#cliNumNomen3").focus(); }

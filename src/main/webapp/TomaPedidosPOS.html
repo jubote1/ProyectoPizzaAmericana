@@ -195,9 +195,10 @@
                 <div class="form-group col-md-5 mb-1">
                     <div class="d-flex justify-content-between align-items-center mb-1">
                         <label for="cliDireccion" class="label-campo mb-0"><i class="fas fa-map-marker-alt text-danger mr-1"></i>Dirección de Entrega</label>
-                        <label class="mb-0 small font-weight-bold text-primary cursor-pointer" style="font-size:0.74rem;" title="Activar lista desplegable de Calle, Carrera, Avenida, Diagonal, etc. Desmarcar para dirección libre.">
+                        <label class="mb-0 small font-weight-bold text-primary cursor-pointer" style="font-size:0.74rem;" title="Marcado: arma la dirección por casillas (Calle/Carrera # Cruce - Placa). Desmarcado: permite escribir dirección libre (ej. conjuntos, veredas o locales).">
                             <input type="checkbox" id="chkModoDirNomenclatura" checked style="vertical-align: middle; margin-right: 3px; cursor: pointer;">
-                            Por Nomenclatura (Calle / Carrera)
+                            Armar por casillas (Vía # - )
+                            <span id="lblHintModoDir" class="text-muted font-weight-normal ml-1">(desmarcar = texto libre)</span>
                         </label>
                     </div>
                     <div id="boxDirNomenclatura" class="input-group input-group-sm mb-1 dir-nomenclatura-group">
@@ -2087,6 +2088,6 @@
     <script type="text/javascript" src="js/bootstrap.min.js"></script>
     <script type="text/javascript" src="js/jquery-confirm.min.js"></script>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <script type="text/javascript" src="js/tomapedidospos.js?v=20261215_01"></script>
+    <script type="text/javascript" src="js/tomapedidospos.js?v=20261216_01"></script>
 </body>
 </html>
