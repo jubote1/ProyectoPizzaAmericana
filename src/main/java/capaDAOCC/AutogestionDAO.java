@@ -319,4 +319,22 @@ public class AutogestionDAO {
 			cerrar(con);
 		}
 	}
+
+	// ---------------------------------------------------------------------------------
+	// Quien autoriza desde el POS
+	// ---------------------------------------------------------------------------------
+
+	/**
+	 * El administrador que autorizo en la tienda con su huella, buscado en general.empleado.
+	 *
+	 * Devuelve null si no existe, si no esta activo o si no es administrador. Los usuarios
+	 * creados localmente en una tienda (id >= 900000) no viven aqui y por eso no pueden
+	 * autorizar: tampoco tendrian un correo donde recibir la grabacion.
+	 *
+	 * activo es binario y el valor "activo" es 0x31 -el caracter 1-, no el numero 1.
+	 */
+	public static Map<String, String> administrador(final int idEmpleado) {
+		return primera(central("select id, nombre, nombre_largo, email from general.empleado"
+				+ " where id = ? and administrador = 'S' and activo = 0x31", idEmpleado));
+	}
 }

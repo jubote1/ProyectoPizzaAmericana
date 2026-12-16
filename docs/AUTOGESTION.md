@@ -19,6 +19,26 @@ la suya habitual) queda preseleccionada. El control es el permiso de la pantalla
 Se cambia en "Asignar pantallas a rol" y "Asignar rol a usuario". El servicio valida el permiso
 por su cuenta, no basta con conocer la dirección.
 
+## El gemelo en el POS de la tienda
+
+La misma consulta está dentro del POS: en **Todas las transacciones** se selecciona el pedido y se
+oprime **Autogestión** (`interfazGraficaPOS.VentPedAutogestion`). Para la tienda es el camino
+corto, y así no tiene que entrar a la web.
+
+El servlet es `/AutogestionPedidoPos`. No tiene sesión de navegador y por eso va como `INTERNO` en
+`servicio_acceso`, pero **reusa `AutogestionCtrl` tal cual**: la tienda y el líder de zona ven la
+misma respuesta, no dos cuentas distintas del mismo pedido. La tienda solo puede preguntar por su
+propio número de pedido, que es el que tiene en pantalla.
+
+Las grabaciones son la diferencia: en el POS piden la **huella de un administrador** (el mismo
+`AutorizacionPOS.administrador()` de las demás autorizaciones) y **el audio nunca baja al
+computador de la tienda**. El central resuelve el destinatario en `general.empleado.email` del
+administrador que autorizó y se lo manda por correo; quien está en la tienda no escoge a quién le
+llega. Queda auditado en `autogestion_consulta` con las acciones `PEDIDO-POS`, `LLAMAD-POS` y
+`AUDIO-POS`.
+
+Un administrador sin correo registrado no puede recibir grabaciones: la pantalla lo dice.
+
 ## De dónde sale cada cosa
 
 | En pantalla | Fuente |
@@ -35,6 +55,7 @@ No se muestran comisiones ni valores de contrato con las plataformas.
 ## Puesta en marcha
 
 1. Correr `sql/2026_12_14_01_autogestion_pedidos.sql` en el central.
+1b. Correr `sql/2026_12_15_02_autogestion_pos.sql` para el gemelo del POS.
 2. Desplegar el WAR del central.
 3. La pantalla ya funciona; falta solo la parte de llamadas.
 
