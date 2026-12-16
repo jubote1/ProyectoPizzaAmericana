@@ -766,4 +766,82 @@ public class TercerizadoDomicilioEventoDAO {
  
     
 
+
+    /**
+     * Ultimo evento completo de Rappi Cargo de un pedido de tienda, con el json
+     * tal como lo mando Cargo.
+     *
+     * Por que el ULTIMO y no una mezcla: cada webhook de Cargo trae la foto completa de
+     * la orden, no un delta -el mismo cuerpo trae el estado, el repartidor, el ETA y toda
+     * la linea de tiempo en order_modification-. Asi que el ultimo evento es el estado de
+     * hoy; los anteriores solo sirven de historia.
+     *
+     * Devuelve un arreglo de String: [0] estado, [1] id_pedido_logistico, [2] url_seguimiento,
+     * [3] fecha_entrega, [4] fecha_cancelacion, [5] json_evento, [6] fecha_recepcion,
+     * [7] idpedido del central, [8] cancelado del pedido. null si el pedido no existe o
+     * no tiene eventos.
+     */
+    public static String[] consultarUltimoEventoCompleto(int idPedidoTienda, int idTienda) {
+
+        String consultaPedido =
+                "SELECT idpedido, cancelado FROM pedido WHERE numposheader = ? AND idtienda = ?";
+        String consultaEvento =
+                "SELECT estado, id_pedido_logistico, url_seguimiento, fecha_entrega, " +
+                "       fecha_cancelacion, json_evento, fecha_recepcion " +
+                "  FROM tercerizado_domicilio_evento " +
+                " WHERE id_pedido = ? ORDER BY id_evento DESC LIMIT 1";
+
+        ConexionBaseDatos con = new ConexionBaseDatos();
+        Connection con1 = con.obtenerConexionBDPrincipal();
+        PreparedStatement ps = null;
+        PreparedStatement ps2 = null;
+        ResultSet rs = null;
+        ResultSet rs2 = null;
+
+        try {
+            ps = con1.prepareStatement(consultaPedido);
+            ps.setInt(1, idPedidoTienda);
+            ps.setInt(2, idTienda);
+            rs = ps.executeQuery();
+
+            int idPedido = 0;
+            int cancelado = 0;
+            if (rs.next()) {
+                idPedido = rs.getInt("idpedido");
+                cancelado = rs.getInt("cancelado");
+            }
+            if (idPedido == 0) {
+                return null;
+            }
+
+            ps2 = con1.prepareStatement(consultaEvento);
+            ps2.setInt(1, idPedido);
+            rs2 = ps2.executeQuery();
+            if (!rs2.next()) {
+                return null;
+            }
+
+            String[] fila = new String[9];
+            fila[0] = rs2.getString("estado");
+            fila[1] = rs2.getString("id_pedido_logistico");
+            fila[2] = rs2.getString("url_seguimiento");
+            fila[3] = rs2.getString("fecha_entrega");
+            fila[4] = rs2.getString("fecha_cancelacion");
+            fila[5] = rs2.getString("json_evento");
+            fila[6] = rs2.getString("fecha_recepcion");
+            fila[7] = String.valueOf(idPedido);
+            fila[8] = String.valueOf(cancelado);
+            return fila;
+
+        } catch (Exception e) {
+            e.printStackTrace();
+            return null;
+        } finally {
+            try { if (rs != null) rs.close(); } catch (Exception ignored) {}
+            try { if (rs2 != null) rs2.close(); } catch (Exception ignored) {}
+            try { if (ps != null) ps.close(); } catch (Exception ignored) {}
+            try { if (ps2 != null) ps2.close(); } catch (Exception ignored) {}
+            try { if (con1 != null) con1.close(); } catch (Exception ignored) {}
+        }
+    }
 }

@@ -14334,24 +14334,21 @@ public class PedidoCtrl {
     	return(respuestaJSON.toJSONString());
 	}
 
-    /**
-     * Método que retorna la información de RAPPI CARGO dado un pedido tienda y su tienda
-     * @param idPedidoTienda
-     * @param idTienda
-     * @return
-     */
+	/**
+	 * Todo lo que se sabe de la asignacion del pedido a Rappi Cargo, para la tienda.
+	 *
+	 * Antes devolvia cinco datos -el numero de Rappi, el enlace de seguimiento y las fechas de
+	 * entrega y cancelacion- y reventaba con NullPointerException cuando el pedido estaba
+	 * marcado como tercerizado pero Cargo todavia no habia mandado ningun evento. Ahora el
+	 * armado vive en DetalleCargoCtrl, que saca ademas el repartidor, el ETA, el codigo de
+	 * entrega, el efectivo por recoger y la linea de tiempo completa, y que ese caso lo
+	 * responde con hayinformacion=false en vez de romperse.
+	 *
+	 * Las cinco claves viejas siguen llamandose igual y significando lo mismo, para que un POS
+	 * que todavia no se haya actualizado siga funcionando sin cambios.
+	 */
 	public  String consultarInfoRappiCargo(int idPedidoTienda, int idTienda) {
-		JSONObject respuesta = new JSONObject();
-		TercerizadoDomicilioEvento infoPedido = TercerizadoDomicilioEventoDAO.ConsultarInfoRappiCargo(idPedidoTienda, idTienda);
-		respuesta.put("idpedido", infoPedido.getIdPedido());
-		//El numero que ve Rappi (y el que entrega el domiciliario en la puerta): el pedido de la tienda
-		//y el de Rappi Cargo son numeros distintos, y hasta ahora este nunca llegaba al POS aunque ya
-		//se consultaba de la base de datos.
-		respuesta.put("idpedidologistico", infoPedido.getIdPedidoLogistico());
-		respuesta.put("urlseguimiento", infoPedido.getUrlSeguimiento());
-		respuesta.put("fechaentrega", infoPedido.getFechaEntrega());
-		respuesta.put("fechacancelacion", infoPedido.getFechaCancelacion());
-		return(respuesta.toJSONString());
+		return capaControladorCC.DetalleCargoCtrl.detalle(idPedidoTienda, idTienda);
 	}
 
 }
