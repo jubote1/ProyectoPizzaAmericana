@@ -246,6 +246,85 @@ $(document).ready(function () {
     initGestionPuntosPizza();
     initGestionExoneracionDomicilio();
 
+var reemplazoPagoVirtualState = {
+    activo: false,
+    validado: false,
+    idPedidoOrigen: 0,
+    valorValidado: 0,
+    tiendaOrigen: "",
+    clienteOrigen: "",
+    idLinkOrigen: "",
+    motivo: "Tienda equivocada",
+    mensaje: ""
+};
+
+function resetReemplazoPagoVirtual(mantenerCheck) {
+    if (!mantenerCheck) {
+        $("#chkReemplazoPagoVirtual").prop("checked", false);
+        $("#panelReemplazoPagoVirtual").hide();
+        $("#txtIdPedidoOrigenPago").val("");
+    }
+    reemplazoPagoVirtualState.activo = $("#chkReemplazoPagoVirtual").is(":checked");
+    reemplazoPagoVirtualState.validado = false;
+    reemplazoPagoVirtualState.idPedidoOrigen = 0;
+    reemplazoPagoVirtualState.valorValidado = 0;
+    reemplazoPagoVirtualState.tiendaOrigen = "";
+    reemplazoPagoVirtualState.clienteOrigen = "";
+    reemplazoPagoVirtualState.idLinkOrigen = "";
+    reemplazoPagoVirtualState.mensaje = "";
+    if (!mantenerCheck) {
+        $("#resValidacionReemplazoPago").hide().empty();
+    }
+}
+
+function validarReemplazoPagoVirtualUI() {
+    var idPedOrig = parseInt(($("#txtIdPedidoOrigenPago").val() || "").replace(/\D/g, ""), 10) || 0;
+    if (idPedOrig <= 0) {
+        alert("Digite un número de pedido origen válido.");
+        $("#txtIdPedidoOrigenPago").focus();
+        return;
+    }
+    var totalAct = (resultadoMotor && resultadoMotor.total) ? resultadoMotor.total : 0;
+    if (totalAct <= 0) {
+        alert("Primero arme el pedido para conocer el valor total exacto a validar.");
+        return;
+    }
+    var $btn = $("#btnValidarReemplazoPago");
+    $btn.prop("disabled", true).html("<i class='fas fa-spinner fa-spin'></i>");
+    $.getJSON("ValidarReemplazoPagoVirtual?idpedidoorigen=" + idPedOrig + "&monto=" + totalAct, function (r) {
+        $btn.prop("disabled", false).html("<i class='fas fa-search mr-1'></i> Validar");
+        if (r && r.valido) {
+            reemplazoPagoVirtualState.activo = true;
+            reemplazoPagoVirtualState.validado = true;
+            reemplazoPagoVirtualState.idPedidoOrigen = r.idPedidoOrigen || idPedOrig;
+            reemplazoPagoVirtualState.valorValidado = r.valorOrigen || totalAct;
+            reemplazoPagoVirtualState.tiendaOrigen = r.tiendaOrigen || "";
+            reemplazoPagoVirtualState.clienteOrigen = r.clienteOrigen || "";
+            reemplazoPagoVirtualState.idLinkOrigen = r.idLinkOrigen || "";
+            reemplazoPagoVirtualState.motivo = $("#selMotivoReemplazoPago").val() || "Tienda equivocada";
+            reemplazoPagoVirtualState.mensaje = r.mensaje || "";
+            $("#resValidacionReemplazoPago")
+                .removeClass("text-danger").addClass("text-success font-weight-bold")
+                .html("<i class='fas fa-check-circle mr-1'></i> " + r.mensaje)
+                .show();
+        } else {
+            resetReemplazoPagoVirtual(true);
+            var msg = (r && r.mensaje) ? r.mensaje : "No fue posible validar el pedido origen.";
+            $("#resValidacionReemplazoPago")
+                .removeClass("text-success").addClass("text-danger font-weight-bold")
+                .html("<i class='fas fa-times-circle mr-1'></i> " + msg)
+                .show();
+        }
+    }).fail(function () {
+        $btn.prop("disabled", false).html("<i class='fas fa-search mr-1'></i> Validar");
+        resetReemplazoPagoVirtual(true);
+        $("#resValidacionReemplazoPago")
+            .removeClass("text-success").addClass("text-danger font-weight-bold")
+            .html("<i class='fas fa-times-circle mr-1'></i> Error de comunicación al validar el pedido origen.")
+            .show();
+    });
+}
+
     // Eventos de Búsqueda de Cliente
     $("#btnBuscarTelefono").on("click", function () {
         ejecutarBusquedaCliente();
@@ -631,6 +710,35 @@ $(document).ready(function () {
         }
 
         ajustarFormaPagoUI();
+    });
+
+    $("#chkReemplazoPagoVirtual").on("change", function () {
+        if ($(this).is(":checked")) {
+            reemplazoPagoVirtualState.activo = true;
+            $("#panelReemplazoPagoVirtual").slideDown(150);
+            $("#txtIdPedidoOrigenPago").focus();
+        } else {
+            resetReemplazoPagoVirtual(false);
+        }
+    });
+
+    $("#txtIdPedidoOrigenPago").on("input", function () {
+        this.value = this.value.replace(/\D/g, "");
+        if (reemplazoPagoVirtualState.validado) {
+            resetReemplazoPagoVirtual(true);
+            $("#resValidacionReemplazoPago")
+                .removeClass("text-success").addClass("text-danger font-weight-bold")
+                .html("<i class='fas fa-info-circle mr-1'></i> Cambió el número de pedido; presione <b>Validar</b> nuevamente.")
+                .show();
+        }
+    });
+
+    $("#selMotivoReemplazoPago").on("change", function () {
+        reemplazoPagoVirtualState.motivo = $(this).val() || "Tienda equivocada";
+    });
+
+    $("#btnValidarReemplazoPago").on("click", function () {
+        validarReemplazoPagoVirtualUI();
     });
 
     $("input[name='radioModoPagoEfectivo']").on("change", function () {
@@ -4404,6 +4512,12 @@ function esFormaPagoVirtual(idForma) {
 function ajustarFormaPagoUI() {
     var idForma = parseInt($("#formaPagoSelect").val()) || 1;
     var esVirtual = esFormaPagoVirtual(idForma);
+    if (esVirtual) {
+        $("#cajaReemplazoPagoVirtual").slideDown(150);
+    } else {
+        $("#cajaReemplazoPagoVirtual").slideUp(150);
+        resetReemplazoPagoVirtual(false);
+    }
     if (idForma === 1 && !esVirtual) {
         // Efectivo: habilita control de pago exacto o con devuelta
         $("#cajaDevueltaComanda").slideDown(150);
@@ -4850,6 +4964,14 @@ function renderizarComanda(res) {
     }
     $("#descuentoTxt").text("-$ " + formatearPesos(res.descuento));
     $("#totalTxt").text("$ " + formatearPesos(res.total));
+
+    if (reemplazoPagoVirtualState.validado && Math.abs(reemplazoPagoVirtualState.valorValidado - res.total) > 0.01) {
+        resetReemplazoPagoVirtual(true);
+        $("#resValidacionReemplazoPago")
+            .removeClass("text-success").addClass("text-danger font-weight-bold")
+            .html("<i class='fas fa-exclamation-triangle mr-1'></i> El total cambió a $" + formatearPesos(res.total) + "; vuelva a validar el pedido origen.")
+            .show();
+    }
 
     // Estado visual del Descuento activo
     if (res.descuento > 0) {
@@ -5332,6 +5454,16 @@ function abrirModalConfirmacionPedido() {
     // 7. Pago y Devuelta
     var formaPagoId = parseInt($("#formaPagoSelect").val()) || 1;
     var esVirtualConfirm = esFormaPagoVirtual(formaPagoId);
+    var esReemplazoConfirm = esVirtualConfirm && $("#chkReemplazoPagoVirtual").is(":checked");
+    if (esReemplazoConfirm) {
+        var totChk = (resultadoMotor && resultadoMotor.total) ? resultadoMotor.total : 0;
+        if (!reemplazoPagoVirtualState.validado || reemplazoPagoVirtualState.idPedidoOrigen <= 0
+                || Math.abs(reemplazoPagoVirtualState.valorValidado - totChk) > 0.01) {
+            alert("⚠️ VALIDACIÓN REQUERIDA DE PAGO VIRTUAL HEREDADO\n\nMarcó que el pedido ya fue pagado en otro pedido, pero falta validar el N° de pedido origen con el valor exacto ($" + formatearPesos(totChk) + ").\n\nPresione el botón 'Validar' junto al número de pedido origen.");
+            $("#txtIdPedidoOrigenPago").focus();
+            return;
+        }
+    }
     var formaPagoNom = $("#formaPagoSelect option:selected").text();
     if (esVirtualConfirm) {
         formaPagoNom += " [Habeas Data OK ✓]";
@@ -5358,13 +5490,26 @@ function abrirModalConfirmacionPedido() {
         $("#filaModalEfectivoDevuelta").hide();
     }
 
-    if (esVirtualConfirm) {
+    if (esVirtualConfirm && esReemplazoConfirm) {
+        $("#avisoModalPagoVirtual").hide();
+        $("#txtAvisoModalReemplazo").html(
+            "<b>Pago Virtual heredado del pedido #" + reemplazoPagoVirtualState.idPedidoOrigen
+            + " (" + reemplazoPagoVirtualState.tiendaOrigen + "):</b> NO genera link Wompi nuevo; despacha directo a tienda y deja nota en el pedido origen."
+        );
+        $("#avisoModalPagoVirtualReemplazo").show();
+        $("#btnDespacharPedidoDefinitivo")
+            .removeClass("btn-warning text-dark").addClass("btn-success")
+            .prop("disabled", false)
+            .html("<i class='fas fa-paper-plane mr-2'></i>Confirmar y Despachar (Pago Heredado)");
+    } else if (esVirtualConfirm) {
+        $("#avisoModalPagoVirtualReemplazo").hide();
         $("#avisoModalPagoVirtual").show();
         $("#btnDespacharPedidoDefinitivo")
             .removeClass("btn-success").addClass("btn-warning text-dark")
             .prop("disabled", false)
             .html("<i class='fas fa-link mr-2'></i>Confirmar y Enviar Link de Pago");
     } else {
+        $("#avisoModalPagoVirtualReemplazo").hide();
         $("#avisoModalPagoVirtual").hide();
         $("#btnDespacharPedidoDefinitivo")
             .removeClass("btn-warning text-dark").addClass("btn-success")
@@ -5433,6 +5578,16 @@ function ejecutarDespachoTiendaDefinitivo() {
     var horaProg = esProg ? ($("#selectHoraProgramada").val() || "") : "";
 
     var esVirtualEnvio = esFormaPagoVirtual(idFormaPago);
+    var esReemplazoEnvio = esVirtualEnvio && $("#chkReemplazoPagoVirtual").is(":checked");
+    if (esReemplazoEnvio) {
+        var totalFinalChk = (resultadoMotor && resultadoMotor.total) ? resultadoMotor.total : 0;
+        if (!reemplazoPagoVirtualState.validado || reemplazoPagoVirtualState.idPedidoOrigen <= 0
+                || Math.abs(reemplazoPagoVirtualState.valorValidado - totalFinalChk) > 0.01) {
+            alert("⚠️ ERROR: Debe validar el N° de pedido origen pagado con el monto exacto antes de despachar.");
+            $("#btnDespacharPedidoDefinitivo").prop("disabled", false).html("<i class='fas fa-paper-plane mr-2'></i>Confirmar y Despachar a Tienda");
+            return;
+        }
+    }
     var valPagoStr = ($("#txtValorPago").val() || "").toString().replace(/\D/g, "");
     var totalFinal = (resultadoMotor && resultadoMotor.total) ? resultadoMotor.total : 0;
     var valPago = totalFinal;
@@ -5466,9 +5621,11 @@ function ejecutarDespachoTiendaDefinitivo() {
     }
 
     $("#btnDespacharPedidoDefinitivo").prop("disabled", true).html(
-        esVirtualEnvio
-            ? "<i class='fas fa-spinner fa-spin mr-2'></i>Generando Link de Pago Wompi..."
-            : "<i class='fas fa-spinner fa-spin mr-2'></i>Despachando a Tienda..."
+        esReemplazoEnvio
+            ? "<i class='fas fa-spinner fa-spin mr-2'></i>Despachando a Tienda (Pago Heredado)..."
+            : (esVirtualEnvio
+                ? "<i class='fas fa-spinner fa-spin mr-2'></i>Generando Link de Pago Wompi..."
+                : "<i class='fas fa-spinner fa-spin mr-2'></i>Despachando a Tienda...")
     );
 
     var payload = {
@@ -5477,6 +5634,8 @@ function ejecutarDespachoTiendaDefinitivo() {
         usuario: usuarioActualSesion,
         idFormaPagoTienda: idFormaPago,
         valorFormaPago: (idFormaPago === 1) ? valPago : resultadoMotor.total,
+        idPedidoOrigenPago: esReemplazoEnvio ? reemplazoPagoVirtualState.idPedidoOrigen : 0,
+        motivoReemplazoPago: esReemplazoEnvio ? ($("#selMotivoReemplazoPago").val() || "Tienda equivocada") : "",
         tiempoPedido: tiempoPed,
         origen: (marcacionActiva && marcacionActiva.codigo && marcacionActiva.codigo.trim().length <= 3) ? marcacionActiva.codigo.trim() : "C",
         fuentepedido: "CC-NUEVO",
@@ -5655,6 +5814,8 @@ function limpiarPantallaTrasDespacho() {
     puntosRedimidos = 0;
 
     // 2. Comanda, descuento, programado, puntos pizza y marcaciones de plataforma
+    resetReemplazoPagoVirtual(false);
+    $("#cajaReemplazoPagoVirtual").hide();
     draftLineas = [];
     resultadoMotor = null;
     productosFueraHorarioActual = [];
@@ -5817,9 +5978,10 @@ function mostrarModalResultadoDespacho(resp, payload) {
 
     // Ocultar las 3 vistas primero
     $("#vistaDespachoExito, #vistaDespachoWompi, #vistaDespachoFallo").hide();
+    $("#alertaExitoReemplazoPago").hide();
 
-    // CASO 2: Pago Virtual Pendiente (Wompi)
-    if (resp.pagoVirtual) {
+    // CASO 2: Pago Virtual Pendiente (Wompi) - solo si NO es reemplazo con pago heredado
+    if (resp.pagoVirtual && !resp.pagoVirtualReemplazado) {
         $("#resWompiIdCentral").text(resp.idPedido);
         if (resp.wompiSuccess && resp.urlPago) {
             $("#txtWompiLinkResultado").val(resp.urlPago);
@@ -5841,6 +6003,15 @@ function mostrarModalResultadoDespacho(resp, payload) {
         $("#resDespachoTiempo").text(tiempo);
         $("#resDespachoIdCentral").text(resp.idPedido);
         $("#resDespachoTotal").text(formatearPesos(totalNeto));
+        if (resp.pagoVirtualReemplazado && resp.idPedidoOrigenPago) {
+            $("#txtAlertaExitoReemplazoPago").html(
+                "<b>Pago Virtual heredado del pedido #" + resp.idPedidoOrigenPago
+                + (resp.tiendaOrigenReemplazo ? " (" + resp.tiendaOrigenReemplazo + ")" : "")
+                + (resp.idLink ? " · Link: " + resp.idLink : "")
+                + ".</b> Recuerde anular el pedido #" + resp.idPedidoOrigenPago + " en la tienda anterior si no fue despachado."
+            );
+            $("#alertaExitoReemplazoPago").show();
+        }
         $("#vistaDespachoExito").show();
         $("#modalResultadoDespacho").modal("show");
         consultarPedidosNoEnviadosHoy();

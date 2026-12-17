@@ -672,6 +672,8 @@ function enviarPedidoTienda(enviarTienda){
 													//El bloqueo de verdad esta en PedidoCtrl.FinalizarPedidoReenvio: esto solo
 													//sirve para poder preguntarlo bien.
 													var explicacionReenvio = "";
+													var idPedidoOrigenReenvio = 0;
+													var motivoReemplazoReenvio = "";
 													var puedeReenviar = true;
 													$.ajax({
 														url: server + 'ReenvioExigeExplicacion?idpedido=' + idPedido + "&idformapago=" + idformapago + "&enviartienda=" + enviarTienda ,
@@ -681,15 +683,32 @@ function enviarPedidoTienda(enviarTienda){
 															var resExp = dataExp[0];
 															if (resExp && resExp.requiere)
 															{
-																var textoExplicacion = prompt(resExp.mensaje, "");
-																if (textoExplicacion == null || $.trim(textoExplicacion) == "")
+																if (window.ReemplazoPagoVirtualReenvio)
 																{
-																	alert("El pedido NO se reenvio. Para enviarlo a la tienda hay que escribir la explicacion.");
-																	puedeReenviar = false;
+																	var rReemp = ReemplazoPagoVirtualReenvio.resolverAntesDeReenviar(server, idPedido, resExp);
+																	if (rReemp.cancelar)
+																	{
+																		puedeReenviar = false;
+																	}
+																	else
+																	{
+																		idPedidoOrigenReenvio = rReemp.idPedidoOrigen || 0;
+																		motivoReemplazoReenvio = rReemp.motivoReemplazo || "";
+																		explicacionReenvio = rReemp.explicacion || "";
+																	}
 																}
 																else
 																{
-																	explicacionReenvio = $.trim(textoExplicacion);
+																	var textoExplicacion = prompt(resExp.mensaje, "");
+																	if (textoExplicacion == null || $.trim(textoExplicacion) == "")
+																	{
+																		alert("El pedido NO se reenvio. Para enviarlo a la tienda hay que escribir la explicacion.");
+																		puedeReenviar = false;
+																	}
+																	else
+																	{
+																		explicacionReenvio = $.trim(textoExplicacion);
+																	}
 																}
 															}
 														},
@@ -704,7 +723,7 @@ function enviarPedidoTienda(enviarTienda){
 														return;
 													}
 													$.ajax({ 
-								    				url: server + 'FinalizarPedidoReenvio?idpedido=' + idPedido + "&idformapago=" + idformapago + "&valortotal=" + totalpedido + "&valorformapago=" + valorformapago + "&idcliente=" + idCliente + "&insertado=" + insertado + "&enviartienda=" + enviarTienda + "&explicacion=" + encodeURIComponent(explicacionReenvio) , 
+								    				url: server + 'FinalizarPedidoReenvio?idpedido=' + idPedido + "&idformapago=" + idformapago + "&valortotal=" + totalpedido + "&valorformapago=" + valorformapago + "&idcliente=" + idCliente + "&insertado=" + insertado + "&enviartienda=" + enviarTienda + "&explicacion=" + encodeURIComponent(explicacionReenvio) + (idPedidoOrigenReenvio > 0 ? "&idpedidoorigen=" + idPedidoOrigenReenvio + "&motivoreemplazo=" + encodeURIComponent(motivoReemplazoReenvio) : "") , 
 								    				dataType: 'json', 
 								    				async: false, 
 								    				success: function(data){ 

@@ -834,6 +834,29 @@ public class MotorFinalizarPedido extends HttpServlet {
 				}
 			}
 
+			// 1.21 Validar reemplazo de Pago Virtual (cuando el cliente ya pago en otro pedido, ej. tienda errada)
+			int idPedidoOrigenPago = (root.has("idPedidoOrigenPago") && !root.get("idPedidoOrigenPago").isJsonNull())
+					? root.get("idPedidoOrigenPago").getAsInt()
+					: 0;
+			String motivoReemplazoPago = (root.has("motivoReemplazoPago") && !root.get("motivoReemplazoPago").isJsonNull())
+					? root.get("motivoReemplazoPago").getAsString().trim()
+					: "";
+			boolean esReemplazoPagoVirtual = false;
+			capaDAOCC.ReemplazoPagoVirtualDAO.ResultadoValidacion valReemplazo = null;
+			if (idPedidoOrigenPago > 0) {
+				if (!esFormaPagoVirtual) {
+					enviarErrorValidacion(response, out, "REEMPLAZO_NO_VIRTUAL",
+							"El reemplazo de pago virtual solo aplica cuando la forma de pago seleccionada es Pago Virtual.");
+					return;
+				}
+				valReemplazo = capaDAOCC.ReemplazoPagoVirtualDAO.validarOrigen(con, idPedidoOrigenPago, res.total, 0);
+				if (!valReemplazo.valido) {
+					enviarErrorValidacion(response, out, "REEMPLAZO_INVALIDO", valReemplazo.mensaje);
+					return;
+				}
+				esReemplazoPagoVirtual = true;
+			}
+
 			// LA CREACION DEL PEDIDO ES UNA SOLA OPERACION, NO SIETE SUELTAS.
 			//
 			// De aqui en adelante se escriben la cabecera, el detalle proyectado en pos_central,
@@ -846,10 +869,11 @@ public class MotorFinalizarPedido extends HttpServlet {
 			con.setAutoCommit(false);
 
 			// 2. Crear cabecera inicial en pizzaamericana.pedido para obtener idpedido central
-			// Si es virtual: idestadopedido = 2 (Pendiente Pago Virtual), enviadopixel = 2 (Pendiente confirmación)
-			// Si no es virtual: idestadopedido = 1 (Nuevo), enviadopixel = 0
-			int idEstadoInicial = esFormaPagoVirtual ? 2 : 1;
-			int enviadoPixelInicial = esFormaPagoVirtual ? 2 : 0;
+			// Si es virtual normal (pendiente link): idestadopedido = 2, enviadopixel = 2
+			// Si es reemplazo de pago virtual ya pagado o no virtual: idestadopedido = 1, enviadopixel = 0 (sale directo a tienda)
+			boolean esperaPagoWompi = esFormaPagoVirtual && !esReemplazoPagoVirtual;
+			int idEstadoInicial = esperaPagoWompi ? 2 : 1;
+			int enviadoPixelInicial = esperaPagoWompi ? 2 : 0;
 			int idPedidoCentral = 0;
 
 			// Descomposición fiscal oficial (Impoconsumo 8% restaurantes)
@@ -1058,6 +1082,13 @@ public class MotorFinalizarPedido extends HttpServlet {
 				}
 			}
 
+			if (esReemplazoPagoVirtual && valReemplazo != null) {
+				String nombreTiendaDest = capaDAOCC.ReemplazoPagoVirtualDAO.obtenerNombreTienda(con, idTienda);
+				capaDAOCC.ReemplazoPagoVirtualDAO.registrarYAplicarReemplazo(
+						con, idPedidoCentral, idTienda, nombreTiendaDest, res.total,
+						valReemplazo, motivoReemplazoPago, usuario, true, false);
+			}
+
 			// Hasta aqui llega lo que tiene que quedar junto: cabecera, detalle proyectado,
 			// formas de pago, auditoria y el amarre de las redenciones. Se confirma de una vez,
 			// ANTES de salir a la tienda o a Wompi, para no sostener una transaccion abierta
@@ -1093,8 +1124,8 @@ public class MotorFinalizarPedido extends HttpServlet {
 					: "NM";
 			String origenDespacho = (origen != null && !origen.trim().isEmpty()) ? origen.trim() : "C";
 
-			// 5. Bifurcación: ¿Pago Virtual o Despacho Directo a Tienda?
-			if (esFormaPagoVirtual) {
+			// 5. Bifurcación: ¿Pago Virtual pendiente de link o Despacho Directo a Tienda?
+			if (esFormaPagoVirtual && !esReemplazoPagoVirtual) {
 				// FLUJO PAGO VIRTUAL: Generar link de pago Wompi, enviar por WhatsApp y correo, y dejar en espera de pago.
 				// NO SE DESPACHA A TIENDA hasta que el cliente pague.
 				JSONObject respWompi = null;
@@ -1164,7 +1195,12 @@ public class MotorFinalizarPedido extends HttpServlet {
 				return;
 			}
 
-			// FLUJO NORMAL (Efectivo / Datáfono): Despacho directo a la tienda
+			// FLUJO NORMAL (Efectivo / Datáfono / Reemplazo Pago Virtual ya aprobado): Despacho directo a la tienda
+			if (esReemplazoPagoVirtual && cli != null && valReemplazo != null) {
+				String obsAct = cli.getObservacion() != null ? cli.getObservacion() : "";
+				cli.setObservacion(("[PAGO VIRTUAL HEREDADO PEDIDO #" + valReemplazo.idPedidoOrigen
+						+ " (" + valReemplazo.nombreTiendaOrigen + ")] " + obsAct).trim());
+			}
 			boolean esPiloto = EnrutadorDespachoTienda.esTiendaPiloto(con, idTienda);
 			ConectorTiendaPos.DespachoResultado dr = null;
 
@@ -1194,6 +1230,14 @@ public class MotorFinalizarPedido extends HttpServlet {
 			respFinal.put("descuento", res.descuento);
 			respFinal.put("subtotal", res.subtotal);
 			respFinal.put("esTiendaPiloto", esPiloto);
+			if (esReemplazoPagoVirtual && valReemplazo != null) {
+				respFinal.put("pagoVirtual", true);
+				respFinal.put("pagoVirtualReemplazado", true);
+				respFinal.put("idPedidoOrigenPago", valReemplazo.idPedidoOrigen);
+				respFinal.put("tiendaOrigenReemplazo", valReemplazo.nombreTiendaOrigen);
+				respFinal.put("idLink", valReemplazo.idLinkOrigen);
+				respFinal.put("motivoReemplazoPago", motivoReemplazoPago);
+			}
 			if (dr != null) {
 				respFinal.put("despachoTienda", dr);
 			} else {

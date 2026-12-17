@@ -161,8 +161,32 @@ public class FinalizarPedido extends HttpServlet {
 		{
 			validaDir = "N";
 		}
+		int idPedidoOrigen = 0;
+		try {
+			String pOrig = request.getParameter("idpedidoorigen");
+			if (pOrig != null && !pOrig.trim().isEmpty()) {
+				idPedidoOrigen = Integer.parseInt(pOrig.trim());
+			}
+		} catch (Exception e) {
+			idPedidoOrigen = 0;
+		}
+		String motivoReemplazo = request.getParameter("motivoreemplazo");
+		if (motivoReemplazo == null) {
+			motivoReemplazo = "";
+		}
+		String usuarioSesion = "";
+		try {
+			javax.servlet.http.HttpSession ses = request.getSession(false);
+			if (ses != null && ses.getAttribute("usuario") instanceof capaModeloCC.Usuario) {
+				capaModeloCC.Usuario u = (capaModeloCC.Usuario) ses.getAttribute("usuario");
+				if (u.getNombreUsuario() != null) {
+					usuarioSesion = u.getNombreUsuario().trim();
+				}
+			}
+		} catch (Exception ignorada) {
+		}
 		PedidoCtrl PedidoCtrl = new PedidoCtrl();
-        String respuesta = PedidoCtrl.FinalizarPedido(idpedido, idformapago, valorformapago, valortotal, idcliente, insertado, tiempopedido, validaDir, descuento, motivoDescuento, esProgramado, programado);
+        String respuesta = PedidoCtrl.FinalizarPedido(idpedido, idformapago, valorformapago, valortotal, idcliente, insertado, tiempopedido, validaDir, descuento, motivoDescuento, esProgramado, programado, idPedidoOrigen, motivoReemplazo, usuarioSesion);
         PrintWriter out = response.getWriter();
 		out.write(respuesta);
 	}
