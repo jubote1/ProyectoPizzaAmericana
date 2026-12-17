@@ -3874,6 +3874,15 @@ public class PedidoCtrl {
 			sku = (String) productoTemp.get("name");
 
 			// Validamos si es un SKU de promoción
+			// Las 4 Estaciones (17-dic-2026): el combo se parte en 3 pizzetas + acompanante (+ gaseosa
+			// opcional) con su propia clase; no pasa por la logica de mitades de las demas promociones.
+			if (CuatroEstacionesKuno.esItem(sku)) {
+				long totalCuatroEst = CuatroEstacionesKuno.procesarModeloViejo(productoTemp, idPedido, productosIncluidos);
+				if (totalCuatroEst < 0) {
+					System.out.println("LAS 4 ESTACIONES: no se pudo armar el combo del pedido " + idPedido);
+				}
+				continue;
+			}
 			esPromocion = parCtrl.esPromocionTiendaVirtual(sku);
 			ExcepcionPrecio excepcionPrecioTemp = parCtrl.homologarExcepcionTiendaVirtual(sku);
 			// Si lo es iremos al siguiente item de iteración dado que solo nos interesará
