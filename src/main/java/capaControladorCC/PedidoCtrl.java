@@ -630,9 +630,46 @@ public class PedidoCtrl {
 		return (lista.toJSONString());
 	}
 
+	@SuppressWarnings("unchecked")
+	private String respuestaBloqueoReemplazo(String mensaje) {
+		JSONArray lista = new JSONArray();
+		JSONObject o = new JSONObject();
+		o.put("bloqueado", true);
+		o.put("motivo", "REEMPLAZO_INVALIDO");
+		o.put("mensaje", mensaje != null ? mensaje : "No fue posible validar el reemplazo de pago virtual.");
+		lista.add(o);
+		return (lista.toJSONString());
+	}
+
 	public String FinalizarPedido(int idpedido, int idformapago, double valorformapago, double valortotal,
 			int idcliente, int insertado, double tiempopedido, String validaDir, double descuento,
 			String motivoDescuento, String esProgramado, String programado) {
+		return FinalizarPedido(idpedido, idformapago, valorformapago, valortotal, idcliente, insertado, tiempopedido,
+				validaDir, descuento, motivoDescuento, esProgramado, programado, 0, "", "");
+	}
+
+	@SuppressWarnings("unchecked")
+	public String FinalizarPedido(int idpedido, int idformapago, double valorformapago, double valortotal,
+			int idcliente, int insertado, double tiempopedido, String validaDir, double descuento,
+			String motivoDescuento, String esProgramado, String programado, int idPedidoOrigenPago,
+			String motivoReemplazo, String usuarioSesion) {
+		Tienda tiendaPre = PedidoDAO.obtenerTiendaPedido(idpedido);
+		capaDAOCC.ReemplazoPagoVirtualDAO.ResultadoValidacion valReemplazo = null;
+		if (idPedidoOrigenPago > 0) {
+			int idFormaTiendaPre = PedidoDAO.obtenerFormaPagoHomologadaTienda(
+					tiendaPre != null ? tiendaPre.getIdTienda() : 0, idformapago);
+			if (idFormaTiendaPre != capaDAOCC.PedidoReenvioDAO.FORMA_PAGO_VIRTUAL) {
+				return respuestaBloqueoReemplazo(
+						"El reemplazo de pago virtual solo aplica cuando la forma de pago es Pago Virtual.");
+			}
+			double montoValidar = valortotal > 0 ? valortotal : PedidoDAO.obtenerTotalPedido(idpedido);
+			valReemplazo = capaDAOCC.ReemplazoPagoVirtualDAO.validarOrigen(
+					null, idPedidoOrigenPago, montoValidar, idpedido);
+			if (!valReemplazo.valido) {
+				return respuestaBloqueoReemplazo(valReemplazo.mensaje);
+			}
+		}
+
 		//EL TURNO VA PRIMERO QUE TODO. Ver EnvioTiendaDAO: si otro ya esta
 		//mandando este pedido, o si la tienda ya lo tiene con numero, aqui se
 		//corta y no se arma nada. Es el unico paso por donde pasan las ocho
@@ -641,7 +678,9 @@ public class PedidoCtrl {
 		if (!turno.permitido) {
 			return (respuestaEnvioBloqueado(turno));
 		}
-		Tienda tienda = PedidoDAO.obtenerTiendaPedido(idpedido);
+		Tienda tienda = tiendaPre != null && tiendaPre.getIdTienda() > 0
+				? tiendaPre
+				: PedidoDAO.obtenerTiendaPedido(idpedido);
 		String tiendaPixel = tienda.getUrl();
 		// Capturamos el parámetro de para que POS irá el destino del pedido, con base
 		// en esto se formará la información para enviar
@@ -661,6 +700,20 @@ public class PedidoCtrl {
 			pedidoPixel = PedidoDAO.finalizarPedidoPOSPM(idpedido, idformapago, valorformapago, valortotal, idcliente,
 					insertado, tiempopedido, descuento, esProgramado, programado);
 		}
+		if (valReemplazo != null) {
+			try {
+				String usrReg = (usuarioSesion != null && !usuarioSesion.trim().isEmpty())
+						? usuarioSesion.trim()
+						: "CONTACT";
+				double montoFinal = valortotal > 0 ? valortotal : valReemplazo.valorOrigen;
+				capaDAOCC.ReemplazoPagoVirtualDAO.registrarYAplicarReemplazo(
+						null, idpedido, tienda.getIdTienda(), tienda.getNombreTienda(), montoFinal,
+						valReemplazo, motivoReemplazo, usrReg, true, true);
+			} catch (Exception exReemp) {
+				return respuestaBloqueoReemplazo(
+						"No fue posible registrar el reemplazo de pago virtual: " + exReemp.getMessage());
+			}
+		}
 		JSONArray listJSON = new JSONArray();
 		JSONArray listJSONCliente = new JSONArray();
 		JSONObject respuesta = new JSONObject();
@@ -676,6 +729,12 @@ public class PedidoCtrl {
 		respuesta.put("valorformapago", pedidoPixel.getValorformapago());
 		respuesta.put("idformapagotienda", pedidoPixel.getIdformapagotienda());
 		respuesta.put("pos", pos);
+		if (valReemplazo != null) {
+			respuesta.put("pagoVirtualReemplazado", true);
+			respuesta.put("idPedidoOrigen", valReemplazo.idPedidoOrigen);
+			respuesta.put("tiendaOrigenReemplazo", valReemplazo.nombreTiendaOrigen);
+			respuesta.put("idLink", valReemplazo.idLinkOrigen);
+		}
 		respuesta.put("usuariopedido", "CONTACT");
 		respuesta.put("tiempopedido", tiempopedido);
 		respuesta.put("origen", pedidoPixel.getOrigen());
@@ -760,7 +819,13 @@ public class PedidoCtrl {
 		clienteJSON.put("idcliente", pedidoPixel.getCliente().getIdcliente());
 		clienteJSON.put("memcode", pedidoPixel.getCliente().getMemcode());
 		clienteJSON.put("zonadireccion", pedidoPixel.getCliente().getZonaDireccion());
-		clienteJSON.put("observacion", pedidoPixel.getCliente().getObservacion());
+		String obsCliFin = pedidoPixel.getCliente().getObservacion();
+		if (valReemplazo != null) {
+			obsCliFin = ("[PAGO VIRTUAL HEREDADO PEDIDO #" + valReemplazo.idPedidoOrigen
+					+ " (" + valReemplazo.nombreTiendaOrigen + ")] "
+					+ (obsCliFin != null ? obsCliFin : "")).trim();
+		}
+		clienteJSON.put("observacion", obsCliFin);
 		clienteJSON.put("memcode", pedidoPixel.getCliente().getMemcode());
 		clienteJSON.put("idnomenclatura", pedidoPixel.getCliente().getIdnomenclatura());
 		clienteJSON.put("nomenclatura", pedidoPixel.getCliente().getNomenclatura());
@@ -839,6 +904,14 @@ public class PedidoCtrl {
 	public String FinalizarPedidoReenvio(int idpedido, int idformapago, double valorformapago, double valortotal,
 			int idcliente, int insertado, double tiempoPedido, String userReenvio, boolean enviarTienda,
 			String explicacion) {
+		return FinalizarPedidoReenvio(idpedido, idformapago, valorformapago, valortotal, idcliente, insertado,
+				tiempoPedido, userReenvio, enviarTienda, explicacion, 0, "");
+	}
+
+	@SuppressWarnings("unchecked")
+	public String FinalizarPedidoReenvio(int idpedido, int idformapago, double valorformapago, double valortotal,
+			int idcliente, int insertado, double tiempoPedido, String userReenvio, boolean enviarTienda,
+			String explicacion, int idPedidoOrigenPago, String motivoReemplazo) {
 
 		//LA EXPLICACION VA ANTES QUE TODO, incluso antes del turno: si el pedido no
 		//va a salir, no tiene sentido apartarlo ni armar nada.
@@ -851,7 +924,30 @@ public class PedidoCtrl {
 		//Gmail personal que disparaba en el 93,6% de los reenvios y que nadie leia.
 		capaDAOCC.PedidoReenvioDAO.Estado estadoReenvio = capaDAOCC.PedidoReenvioDAO.obtenerEstado(idpedido);
 		int idFormaPagoTienda = PedidoDAO.obtenerFormaPagoHomologadaTienda(estadoReenvio.idTienda, idformapago);
-		if (capaDAOCC.PedidoReenvioDAO.exigeExplicacion(estadoReenvio, enviarTienda, idFormaPagoTienda)
+		capaDAOCC.ReemplazoPagoVirtualDAO.ResultadoValidacion valReemplazo = null;
+		if (idPedidoOrigenPago > 0) {
+			if (!enviarTienda || idFormaPagoTienda != capaDAOCC.PedidoReenvioDAO.FORMA_PAGO_VIRTUAL) {
+				return respuestaBloqueoReemplazo(
+						"El reemplazo de pago virtual solo aplica al enviar a tienda con forma de pago Pago Virtual.");
+			}
+			if (estadoReenvio.pagado) {
+				return respuestaBloqueoReemplazo(
+						"Este pedido ya registra pago virtual aprobado y no requiere reemplazo.");
+			}
+			double montoValidar = estadoReenvio.valor > 0 ? estadoReenvio.valor : valortotal;
+			valReemplazo = capaDAOCC.ReemplazoPagoVirtualDAO.validarOrigen(
+					null, idPedidoOrigenPago, montoValidar, idpedido);
+			if (!valReemplazo.valido) {
+				return respuestaBloqueoReemplazo(valReemplazo.mensaje);
+			}
+			if (explicacion == null || explicacion.trim().isEmpty()) {
+				String mot = (motivoReemplazo != null && !motivoReemplazo.trim().isEmpty())
+						? motivoReemplazo.trim()
+						: "Tienda errada";
+				explicacion = "PAGO VIRTUAL HEREDADO PEDIDO #" + idPedidoOrigenPago + " ("
+						+ valReemplazo.nombreTiendaOrigen + ") - " + mot;
+			}
+		} else if (capaDAOCC.PedidoReenvioDAO.exigeExplicacion(estadoReenvio, enviarTienda, idFormaPagoTienda)
 				&& (explicacion == null || explicacion.trim().isEmpty())) {
 			return (respuestaExplicacionRequerida(idpedido));
 		}
@@ -864,6 +960,35 @@ public class PedidoCtrl {
 			capaDAOCC.EnvioTiendaDAO.Turno turno = capaDAOCC.EnvioTiendaDAO.tomarTurno(idpedido);
 			if (!turno.permitido) {
 				return (respuestaEnvioBloqueado(turno));
+			}
+		}
+
+		if (valReemplazo != null) {
+			try {
+				utilidadesCC.LinkPagoWompi.desactivarLinksDelPedido(idpedido);
+				java.sql.Connection conTmp = null;
+				String nomTiendaDest = "";
+				try {
+					conTmp = new conexionCC.ConexionBaseDatos().obtenerConexionBDPrincipal();
+					nomTiendaDest = capaDAOCC.ReemplazoPagoVirtualDAO.obtenerNombreTienda(
+							conTmp, estadoReenvio.idTienda);
+					double montoFinal = estadoReenvio.valor > 0 ? estadoReenvio.valor : valortotal;
+					capaDAOCC.ReemplazoPagoVirtualDAO.registrarYAplicarReemplazo(
+							conTmp, idpedido, estadoReenvio.idTienda, nomTiendaDest, montoFinal,
+							valReemplazo, motivoReemplazo, userReenvio, false, true);
+				} finally {
+					if (conTmp != null) {
+						try {
+							conTmp.close();
+						} catch (Exception ignorada) {
+						}
+					}
+				}
+				estadoReenvio.pagado = true;
+				estadoReenvio.idLink = valReemplazo.idLinkOrigen;
+			} catch (Exception exReemp) {
+				return respuestaBloqueoReemplazo(
+						"No fue posible aplicar el reemplazo de pago virtual: " + exReemp.getMessage());
 			}
 		}
 
@@ -917,6 +1042,12 @@ public class PedidoCtrl {
 		respuesta.put("valorformapago", pedidoPixel.getValorformapago());
 		respuesta.put("idformapagotienda", pedidoPixel.getIdformapagotienda());
 		respuesta.put("pos", pos);
+		if (valReemplazo != null) {
+			respuesta.put("pagoVirtualReemplazado", true);
+			respuesta.put("idPedidoOrigen", valReemplazo.idPedidoOrigen);
+			respuesta.put("tiendaOrigenReemplazo", valReemplazo.nombreTiendaOrigen);
+			respuesta.put("idLink", valReemplazo.idLinkOrigen);
+		}
 		respuesta.put("usuariopedido", "CONTACT");
 		respuesta.put("tiempopedido", tiempoPedido);
 		respuesta.put("origen", pedidoPixel.getOrigen());
@@ -983,7 +1114,13 @@ public class PedidoCtrl {
 		clienteJSON.put("idcliente", pedidoPixel.getCliente().getIdcliente());
 		clienteJSON.put("memcode", pedidoPixel.getCliente().getMemcode());
 		clienteJSON.put("zonadireccion", pedidoPixel.getCliente().getZonaDireccion());
-		clienteJSON.put("observacion", pedidoPixel.getCliente().getObservacion());
+		String obsCliFin = pedidoPixel.getCliente().getObservacion();
+		if (valReemplazo != null) {
+			obsCliFin = ("[PAGO VIRTUAL HEREDADO PEDIDO #" + valReemplazo.idPedidoOrigen
+					+ " (" + valReemplazo.nombreTiendaOrigen + ")] "
+					+ (obsCliFin != null ? obsCliFin : "")).trim();
+		}
+		clienteJSON.put("observacion", obsCliFin);
 		clienteJSON.put("memcode", pedidoPixel.getCliente().getMemcode());
 		clienteJSON.put("idnomenclatura", pedidoPixel.getCliente().getIdnomenclatura());
 		clienteJSON.put("nomenclatura", pedidoPixel.getCliente().getNomenclatura());
@@ -3874,6 +4011,15 @@ public class PedidoCtrl {
 			sku = (String) productoTemp.get("name");
 
 			// Validamos si es un SKU de promoción
+			// Las 4 Estaciones (17-dic-2026): el combo se parte en 3 pizzetas + acompanante (+ gaseosa
+			// opcional) con su propia clase; no pasa por la logica de mitades de las demas promociones.
+			if (CuatroEstacionesKuno.esItem(sku)) {
+				long totalCuatroEst = CuatroEstacionesKuno.procesarModeloViejo(productoTemp, idPedido, productosIncluidos);
+				if (totalCuatroEst < 0) {
+					System.out.println("LAS 4 ESTACIONES: no se pudo armar el combo del pedido " + idPedido);
+				}
+				continue;
+			}
 			esPromocion = parCtrl.esPromocionTiendaVirtual(sku);
 			ExcepcionPrecio excepcionPrecioTemp = parCtrl.homologarExcepcionTiendaVirtual(sku);
 			// Si lo es iremos al siguiente item de iteración dado que solo nos interesará

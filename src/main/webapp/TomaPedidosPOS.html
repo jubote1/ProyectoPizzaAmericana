@@ -468,6 +468,41 @@
                         </div>
                     </div>
 
+                    <!-- Reemplazo de Pago Virtual ya pagado en otro pedido (solo cuando Forma de Pago es Virtual) -->
+                    <div id="cajaReemplazoPagoVirtual" class="mb-2 p-2 rounded border border-info bg-light" style="display: none;">
+                        <div class="custom-control custom-checkbox">
+                            <input type="checkbox" class="custom-control-input" id="chkReemplazoPagoVirtual">
+                            <label class="custom-control-label font-weight-bold text-info" for="chkReemplazoPagoVirtual" style="font-size: 0.8rem; cursor: pointer;">
+                                <i class="fas fa-exchange-alt mr-1"></i> ¿Ya pagado en otro pedido? (Tienda errada / Reemplazo)
+                            </label>
+                        </div>
+                        <div id="panelReemplazoPagoVirtual" class="mt-2 pt-2 border-top" style="display: none;">
+                            <div class="form-row align-items-center mb-1">
+                                <div class="col-7">
+                                    <div class="input-group input-group-sm">
+                                        <div class="input-group-prepend">
+                                            <span class="input-group-text font-weight-bold">#</span>
+                                        </div>
+                                        <input type="text" id="txtIdPedidoOrigenPago" class="form-control font-weight-bold" inputmode="numeric" placeholder="N° pedido ya pagado">
+                                    </div>
+                                </div>
+                                <div class="col-5">
+                                    <button type="button" id="btnValidarReemplazoPago" class="btn btn-info btn-sm btn-block font-weight-bold">
+                                        <i class="fas fa-search mr-1"></i> Validar
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="form-group mb-1">
+                                <select id="selMotivoReemplazoPago" class="form-control form-control-sm">
+                                    <option value="Tienda equivocada">Motivo: Tienda equivocada</option>
+                                    <option value="Cambio de productos / dirección">Motivo: Cambio de productos / dirección</option>
+                                    <option value="Otro reemplazo autorizado">Motivo: Otro reemplazo autorizado</option>
+                                </select>
+                            </div>
+                            <div id="resValidacionReemplazoPago" class="small mt-1" style="display: none;"></div>
+                        </div>
+                    </div>
+
                     <!-- Caja de Devuelta y Paga Con (Solo para Efectivo) -->
                     <div id="cajaDevueltaComanda" class="caja-devuelta-box mb-2 p-2 rounded border">
                         <div class="d-flex justify-content-between align-items-center mb-1">
@@ -1145,6 +1180,9 @@
                                         <div id="avisoModalPagoVirtual" class="alert alert-warning mb-0 mt-2 py-1 px-2 small font-weight-bold" style="display:none;">
                                             <i class="fas fa-hourglass-half mr-1"></i> Pago Virtual: NO se enviará a tienda aún. Al confirmar se generará el link Wompi y pasará a cocina automáticamente cuando el cliente pague.
                                         </div>
+                                        <div id="avisoModalPagoVirtualReemplazo" class="alert alert-info mb-0 mt-2 py-1 px-2 small font-weight-bold" style="display:none;">
+                                            <i class="fas fa-exchange-alt mr-1"></i> <span id="txtAvisoModalReemplazo">Pago Virtual heredado: NO se generará nuevo link Wompi; despacha directo a tienda y deja nota en el pedido origen.</span>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -1301,6 +1339,9 @@
                         </div>
                         <div class="alert alert-light border small text-muted text-center py-2 mb-3">
                             <i class="fas fa-check-circle text-success mr-1"></i> El pedido fue recibido directamente por la tienda y ya se encuentra en cola de cocina / despacho.
+                        </div>
+                        <div id="alertaExitoReemplazoPago" class="alert alert-warning border-warning small py-2 mb-3" style="display:none;">
+                            <i class="fas fa-exchange-alt mr-1 text-danger"></i> <span id="txtAlertaExitoReemplazoPago"></span>
                         </div>
                         <button type="button" class="btn btn-success btn-lg btn-block font-weight-bold shadow py-3" id="btnDespachoSiguientePedido" style="font-size: 1.15rem;">
                             <i class="fas fa-plus-circle mr-2"></i> + Tomar Siguiente Pedido
@@ -1875,6 +1916,7 @@
                                                 <li><b>Candado Activo:</b> Mientras la forma de pago sea virtual, el sistema <b>no permite desmarcar</b> la casilla «Acepta Política de Datos».</li>
                                                 <li><b>Teléfono Celular Válido:</b> Debe estar registrado el número celular para el despacho del link interactivo.</li>
                                                 <li><b>Validación Doble:</b> El sistema valida en la interfaz y en el motor central de despacho; pedidos virtuales sin autorización de datos son rechazados.</li>
+                                                <li><b>Reemplazo de Pago Virtual (Tienda Errada):</b> Si el cliente ya pagó un pedido en una tienda equivocada y se recrea por el mismo valor en otra tienda, marque <i>«¿Ya pagado en otro pedido?»</i> debajo de la forma de pago, digite el <b>N° de pedido origen</b> y haga clic en <b>Validar</b>. El sistema comprueba el pago aprobado en Wompi, evita generar un link nuevo, despacha directo a la tienda correcta y deja nota automática en el pedido origen para su anulación.</li>
                                             </ul>
                                         </div>
 
@@ -2088,6 +2130,6 @@
     <script type="text/javascript" src="js/bootstrap.min.js"></script>
     <script type="text/javascript" src="js/jquery-confirm.min.js"></script>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <script type="text/javascript" src="js/tomapedidospos.js?v=20261216_01"></script>
+    <script type="text/javascript" src="js/tomapedidospos.js?v=20261217_01"></script>
 </body>
 </html>

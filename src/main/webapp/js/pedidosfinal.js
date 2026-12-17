@@ -567,9 +567,14 @@ $("#fechapedido").change(function(){
                     if((telCelular == '') || (politicaDatos == 'N'))
                     {
                         $("#selectformapago").val(1);
+                        if (window.ReemplazoPagoVirtualLegacy) { ReemplazoPagoVirtualLegacy.toggle(false); }
                         $.alert("CUIDADO! Si la forma de pago es virtual debe tener diligenciado el teléfono celular y aceptar nuestra política de manejo de datos.");
                         return;
                     }
+                }
+                if (window.ReemplazoPagoVirtualLegacy)
+                {
+                    ReemplazoPagoVirtualLegacy.toggle(cadaForma.virtual == 'S');
                 }
 				if(cadaForma.tipoformapago == 'TRANSFERENCIA' || cadaForma.tipoformapago == 'PAGO-ONLINE')
 				{
@@ -2725,8 +2730,13 @@ function ReiniciarPedido()
 																});
 															}
 																	//Limpieza de las variables y campos del formulario												
-																	var strClr = "";
-																	idPedido = 0;
+																	if (resultado && resultado.pagoVirtualReemplazado && resultado.idPedidoOrigen)
+                                    {
+                                        $.alert("Pago Virtual heredado del pedido #" + resultado.idPedidoOrigen + (resultado.tiendaOrigenReemplazo ? " (" + resultado.tiendaOrigenReemplazo + ")" : "") + ". El pedido se envió directo a la tienda sin generar nuevo link. Recuerde verificar/anular el pedido origen en la tienda equivocada.");
+                                    }
+                                    if (window.ReemplazoPagoVirtualLegacy) { ReemplazoPagoVirtualLegacy.toggle(false); }
+									var strClr = "";
+									idPedido = 0;
 																	memcode = 0;
 																	idCliente = 0;
 																	contadorItem = 1;
@@ -2909,6 +2919,13 @@ function ConfirmarPedido()
 		}
 		var selMunicipio = $("#selectMunicipio").val();
 		var dir = $("#selectNomenclaturas").val() +  " "  + $("#numNomen").val() + " # " + $("#numNomen2").val() + " - " + $("#num3").val() + " " + selMunicipio;
+		var infoReemplazoPago = window.ReemplazoPagoVirtualLegacy
+			? ReemplazoPagoVirtualLegacy.verificarAntesDeConfirmar(totalpedido)
+			: { bloqueado: false, activo: false, idPedidoOrigen: 0, motivo: "" };
+		if (infoReemplazoPago.bloqueado)
+		{
+			return;
+		}
 		var confirmandoPedido = false;
 		$.confirm({
 				'title'		: 'Confirmacion de Creación de Pedido',
@@ -2977,7 +2994,7 @@ function ConfirmarPedido()
                             //Tendremos un indicador que nos dirá si la forma del pago es virtual
                             var pagoEsVirtual = false;
 							$.ajax({ 
-		    				url: server + 'FinalizarPedido?idpedido=' + idPedido + "&idformapago=" + idformapago + "&valortotal=" + totalpedido + "&valorformapago=" + valorformapago + "&idcliente=" + idCliente + "&insertado=" + insertado + "&tiempopedido=" + tiempopedido +"&validadir=" + validaDir + "&descuento=" + descuentoPedido + "&motivodescuento=" + motivoDescuento, 
+		    				url: server + 'FinalizarPedido?idpedido=' + idPedido + "&idformapago=" + idformapago + "&valortotal=" + totalpedido + "&valorformapago=" + valorformapago + "&idcliente=" + idCliente + "&insertado=" + insertado + "&tiempopedido=" + tiempopedido +"&validadir=" + validaDir + "&descuento=" + descuentoPedido + "&motivodescuento=" + motivoDescuento + (infoReemplazoPago && infoReemplazoPago.activo ? "&idpedidoorigen=" + infoReemplazoPago.idPedidoOrigen + "&motivoreemplazo=" + encodeURIComponent(infoReemplazoPago.motivo) : ""), 
 		    				dataType: 'json', 
 		    				async: false, 
 		    				success: function(data){
@@ -2985,6 +3002,11 @@ function ConfirmarPedido()
                                     //Incluimos validación de procesar marcaciones solo si se es administrador, sino no aplicaría
                                     procesarMarcaciones(idPedido);
                                     resultado = data[0];
+                                    if (resultado && resultado.bloqueado)
+                                    {
+                                        alert(resultado.mensaje || "No fue posible finalizar el pedido.");
+                                        return;
+                                    }
 									var resJSON = JSON.stringify(resultado);
 									var urlTienda = resultado.url;
                                     //En este punto realizaremos la verficación para consumir el servicio de creación de link de pagos
@@ -2996,7 +3018,13 @@ function ConfirmarPedido()
                                         {
                                             if(cadaForma.virtual == 'S')
                                             {
-                                                pagoEsVirtual = true;
+                                                if (resultado && resultado.pagoVirtualReemplazado)
+                                                {
+                                                    pagoEsVirtual = false;
+                                                }
+                                                else
+                                                {
+                                                    pagoEsVirtual = true;
                                                 //El link lo crea el SERVIDOR (RecrearLinkPagoWompi): la clave privada de Wompi ya no sale al navegador
                                                 //y el monto se lee de la base, no de la reja de la pantalla.
                                                 $.ajax({
@@ -3016,6 +3044,7 @@ function ConfirmarPedido()
                                                         }
                                                 });
                                             }
+                                                }
                                         }
                                     }
 									//Mandamos todos los párametros para la inserción de la tienda
@@ -3072,6 +3101,11 @@ $.ajax({
                                         //La idea es actualizar el estado del pedido pixel para ponerlo en un estado 2 que significa PENDIENTE PAGO VIRTUAL, esto realmente se hara en el método que actualizó el idlink en el pedido en la parte
                                         //superior cuando se realizo la generación del idlink
                                     }
+									if (resultado && resultado.pagoVirtualReemplazado && resultado.idPedidoOrigen)
+                                    {
+                                        $.alert("Pago Virtual heredado del pedido #" + resultado.idPedidoOrigen + (resultado.tiendaOrigenReemplazo ? " (" + resultado.tiendaOrigenReemplazo + ")" : "") + ". El pedido se envió directo a la tienda sin generar nuevo link. Recuerde verificar/anular el pedido origen en la tienda equivocada.");
+                                    }
+                                    if (window.ReemplazoPagoVirtualLegacy) { ReemplazoPagoVirtualLegacy.toggle(false); }
 									var strClr = "";
 									idPedido = 0;
 									memcode = 0;

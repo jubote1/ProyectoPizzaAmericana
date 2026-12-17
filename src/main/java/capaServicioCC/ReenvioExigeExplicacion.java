@@ -79,9 +79,11 @@ public class ReenvioExigeExplicacion extends HttpServlet {
 		enviarTienda = Boolean.parseBoolean(request.getParameter("enviartienda"));
 
 		boolean requiere = false;
+		double valorPedido = 0.0;
 		try {
 			if (idpedido > 0) {
 				PedidoReenvioDAO.Estado estado = PedidoReenvioDAO.obtenerEstado(idpedido);
+				valorPedido = estado.valor;
 				int idFormaPagoTienda = PedidoDAO.obtenerFormaPagoHomologadaTienda(estado.idTienda, idformapago);
 				requiere = PedidoReenvioDAO.exigeExplicacion(estado, enviarTienda, idFormaPagoTienda);
 			}
@@ -98,6 +100,7 @@ public class ReenvioExigeExplicacion extends HttpServlet {
 		o.put("requiere", requiere);
 		o.put("mensaje", PedidoReenvioDAO.MENSAJE_EXPLICACION);
 		o.put("idpedido", idpedido);
+		o.put("valor", valorPedido);
 		lista.add(o);
 
 		PrintWriter out = response.getWriter();

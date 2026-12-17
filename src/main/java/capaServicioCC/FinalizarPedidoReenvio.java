@@ -137,8 +137,21 @@ public class FinalizarPedidoReenvio extends HttpServlet {
 		{
 			explicacion = "";
 		}
+		int idPedidoOrigen = 0;
+		try {
+			String pOrig = request.getParameter("idpedidoorigen");
+			if (pOrig != null && !pOrig.trim().isEmpty()) {
+				idPedidoOrigen = Integer.parseInt(pOrig.trim());
+			}
+		} catch (Exception e) {
+			idPedidoOrigen = 0;
+		}
+		String motivoReemplazo = request.getParameter("motivoreemplazo");
+		if (motivoReemplazo == null) {
+			motivoReemplazo = "";
+		}
 		PedidoCtrl PedidoCtrl = new PedidoCtrl();
-        String respuesta = PedidoCtrl.FinalizarPedidoReenvio(idpedido, idformapago, valorformapago, valortotal, idcliente, insertado, tiempoPedido, userReenvio, enviarTienda, explicacion);
+        String respuesta = PedidoCtrl.FinalizarPedidoReenvio(idpedido, idformapago, valorformapago, valortotal, idcliente, insertado, tiempoPedido, userReenvio, enviarTienda, explicacion, idPedidoOrigen, motivoReemplazo);
         System.out.println(respuesta);
         PrintWriter out = response.getWriter();
 		out.write(respuesta);

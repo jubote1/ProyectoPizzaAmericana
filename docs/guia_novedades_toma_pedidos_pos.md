@@ -176,6 +176,10 @@ En la comanda lateral y en la comanda de cocina de la tienda se imprime:
 * **Carga automática al elegir cliente (`GetClienteTodos`):** `ClienteDAO.obtenerClienteTodos` y `ClienteCtrl.obtenerClienteTodos` ahora devuelven `clientesiniden` (`facturar_sin`), `identificacion`, `idtipopersona` y `emailfact`. Si el cliente tiene marcada facturación electrónica (`facturar_sin = 'N'` o una identificación distinta de `222222222222`), `TomaPedidosPOS` desmarca automáticamente *Consumidor Final*, activa la casilla de **Factura Electrónica (DIAN)** y precarga sus datos fiscales.
 * **Persistencia al despachar:** `MotorFinalizarPedido` actualiza `facturar_sin`, `email_facturacion`, `idtipopersona` e `identificacion` en `pizzaamericana.cliente` para recordar la preferencia del cliente en futuros pedidos.
 
+### Novedad 15: Reemplazo Validado de Pago Virtual (Tienda Errada / Traslado)
+* **Para evitar links duplicados y falsas alertas:** Cuando un pedido ya fue pagado vía Wompi en otra tienda (ej. tienda equivocada) y se debe recrear por el mismo valor exacto en la tienda correcta, al elegir **Pago Virtual** se habilita la casilla **`¿Ya pagado en otro pedido? (Tienda errada / Reemplazo)`**.
+* **Validación en línea y trazabilidad 1:1:** El asesor digita el **N° de pedido origen**, el servidor (`ValidarReemplazoPagoVirtual` / `ReemplazoPagoVirtualDAO`) verifica que tenga pago aprobado en Wompi, monto exacto y que no haya sido reutilizado antes. Al confirmar, **no genera un nuevo link Wompi**, despacha directo a la tienda correcta como `PAG-VIRTUAL`, registra la marca/nota en el pedido origen y concilia automáticamente en el informe diario.
+
 ### Novedad 15: Pedidos Fuera de Polígono en Áreas Permitidas
 * **Comportamiento anterior:** Cuando `ValidacionCobertura` devolvía `idtienda == 0` (fuera del límite exacto del polígono), el botón **«Confirmar Ubicación y Habilitar Pedido»** permanecía bloqueado e impedía continuar con el pedido.
 * **Comportamiento actual (igual al tomador anterior):**

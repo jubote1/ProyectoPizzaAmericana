@@ -11,6 +11,7 @@ import java.util.Map;
 import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
 
+import capaControladorCC.CuatroEstacionesKuno;
 import capaModeloCC.motor.MotorSolicitud;
 
 /**
@@ -144,6 +145,12 @@ public class TraductorKuno {
 			return;
 		}
 
+		// 1b. Las 4 Estaciones (17-dic-2026): producto 623 de pos_central con sus 5 preguntas
+		if (CuatroEstacionesKuno.esItem(sku)) {
+			procesarCuatroEstaciones(item, solicitud);
+			return;
+		}
+
 		// 2. Extraer cantidad
 		double cantidad = 1.0;
 		try {
@@ -250,6 +257,176 @@ public class TraductorKuno {
 				JSONObject opt = (JSONObject) options.get(j);
 				procesarOpcion(opt, linea, solicitud, idProductoCentral, sku, tamanoPizza, totalSabores, indiceMitad);
 			}
+		}
+
+		solicitud.lineas.add(linea);
+	}
+
+	/**
+	 * Las 4 Estaciones (pos_central 623): tres pizzetas (preguntas con division), acompanante (Deditos o
+	 * Madurito) y gaseosa opcional. El grupo de GloriaFood dice a que estacion pertenece cada sabor; cada
+	 * estacion se enlaza a la pregunta del producto que le corresponde, por orden.
+	 */
+	private void procesarCuatroEstaciones(JSONObject item, MotorSolicitud solicitud) {
+		Integer idPos = skus.get("N|" + normalizar(CuatroEstacionesKuno.SKU));
+		if (idPos == null || idPos <= 0) {
+			solicitud.avisosTraduccion.add("PRODUCTO_NO_HOMOLOGADO: " + CuatroEstacionesKuno.SKU);
+			return;
+		}
+		double cantidad = 1.0;
+		if (item.get("quantity") instanceof Number) {
+			cantidad = ((Number) item.get("quantity")).doubleValue();
+		}
+		MotorSolicitud.Linea linea = new MotorSolicitud.Linea();
+		linea.idproducto = idPos;
+		linea.cantidad = cantidad;
+
+		// Preguntas del producto: las tres primeras que dividen son las estaciones; la del acompanante se
+		// reconoce por el titulo.
+		int[] pregEstacion = new int[3];
+		int nEst = 0;
+		int pregAcomp = 0;
+		if (catalogo != null && catalogo.productos != null && catalogo.productos.get(idPos) != null) {
+			for (int idPreg : catalogo.productos.get(idPos).preguntas) {
+				if (idPreg <= 0) {
+					continue;
+				}
+				CatalogoPos.Pregunta pq = catalogo.preguntas.get(idPreg);
+				if (pq == null) {
+					continue;
+				}
+				if (pq.permiteDividir >= 2 && nEst < 3) {
+					pregEstacion[nEst++] = idPreg;
+				} else if (pq.titulo != null && CuatroEstacionesKuno.normalizar(pq.titulo).contains("acompan")) {
+					pregAcomp = idPreg;
+				}
+			}
+		}
+
+		List<List<String>> saboresPorEstacion = new ArrayList<List<String>>();
+		for (int k = 0; k < 3; k++) {
+			saboresPorEstacion.add(new ArrayList<String>());
+		}
+		String acompanante = "";
+		JSONObject opGaseosa = null;
+		List<JSONObject> opCondimentos = new ArrayList<JSONObject>();
+		JSONArray options = (JSONArray) item.get("options");
+		if (options != null) {
+			for (int j = 0; j < options.size(); j++) {
+				JSONObject opt = (JSONObject) options.get(j);
+				String grupo = opt.get("group_name") != null ? opt.get("group_name").toString() : "";
+				String nombre = opt.get("name") != null ? opt.get("name").toString().trim() : "";
+				if (nombre.isEmpty()) {
+					continue;
+				}
+				String clase = CuatroEstacionesKuno.claseGrupo(grupo);
+				if (CuatroEstacionesKuno.ESTACION_1.equals(clase)) {
+					saboresPorEstacion.get(0).add(nombre);
+				} else if (CuatroEstacionesKuno.ESTACION_2.equals(clase)) {
+					saboresPorEstacion.get(1).add(nombre);
+				} else if (CuatroEstacionesKuno.ESTACION_3.equals(clase)) {
+					saboresPorEstacion.get(2).add(nombre);
+				} else if (CuatroEstacionesKuno.ACOMPANANTE.equals(clase)) {
+					acompanante = nombre;
+				} else if (CuatroEstacionesKuno.GASEOSA.equals(clase)) {
+					if (!CuatroEstacionesKuno.esSinGaseosa(nombre)) {
+						opGaseosa = opt;
+					}
+				} else if (CuatroEstacionesKuno.CONDIMENTO.equals(clase)) {
+					opCondimentos.add(opt);
+				} else {
+					solicitud.avisosTraduccion.add("OPCION_NO_HOMOLOGADA: " + nombre + " (" + grupo + ")");
+				}
+			}
+		}
+
+		// Sabores de cada estacion: uno solo = pizzeta entera; dos = mitad y mitad
+		for (int k = 0; k < 3; k++) {
+			List<String> sabores = saboresPorEstacion.get(k);
+			int idPreg = pregEstacion[k];
+			if (sabores.isEmpty() || sabores.size() > 2) {
+				solicitud.avisosTraduccion.add("OPCION_NO_HOMOLOGADA: la pizzeta " + (k + 1) + " trae " + sabores.size()
+						+ " sabores");
+			}
+			for (int s = 0; s < sabores.size() && s < 2; s++) {
+				String nombre = sabores.get(s);
+				int idEspCentral = obtenerIdCentral("E", "Mitad y Mitad " + nombre);
+				if (idEspCentral <= 0) {
+					idEspCentral = obtenerIdCentral("E", "PIZZA " + nombre);
+				}
+				if (idEspCentral <= 0) {
+					idEspCentral = obtenerIdCentral("E", nombre);
+				}
+				int idEspPos = resolverEspecialidadPos(9, idEspCentral);
+				CatalogoPos.Pregunta pq = (catalogo != null && idPreg > 0) ? catalogo.preguntas.get(idPreg) : null;
+				// El sabor debe ser una opcion de ESA pregunta; si no, la regla de sabores no lo permite
+				if (idEspPos <= 0 || (pq != null && !pq.opciones.containsKey(idEspPos))) {
+					solicitud.avisosTraduccion.add("OPCION_NO_HOMOLOGADA: " + nombre + " (pizzeta " + (k + 1) + ")");
+					continue;
+				}
+				MotorSolicitud.Seleccion sel = new MotorSolicitud.Seleccion();
+				sel.idpregunta = idPreg;
+				sel.idproductoOpcion = idEspPos;
+				if (sabores.size() == 1) {
+					sel.mitad = 0;
+					sel.cantidad = 1.0;
+				} else {
+					sel.mitad = s + 1;
+					sel.cantidad = 0.5;
+				}
+				linea.selecciones.add(sel);
+			}
+		}
+
+		// Acompanante
+		if (acompanante.isEmpty()) {
+			solicitud.avisosTraduccion.add("OPCION_NO_HOMOLOGADA: falta el acompanante de Las 4 Estaciones");
+		} else {
+			String llave = CuatroEstacionesKuno.esMadurito(acompanante) ? CuatroEstacionesKuno.SKU_MADURITO
+					: CuatroEstacionesKuno.SKU_DEDITOS;
+			Integer idAcomp = skus.get("N|" + normalizar(llave));
+			if (idAcomp == null || idAcomp <= 0) {
+				solicitud.avisosTraduccion.add("OPCION_NO_HOMOLOGADA: " + acompanante + " (acompanante)");
+			} else {
+				MotorSolicitud.Seleccion sel = new MotorSolicitud.Seleccion();
+				sel.idpregunta = pregAcomp;
+				sel.idproductoOpcion = idAcomp;
+				sel.mitad = 0;
+				sel.cantidad = 1.0;
+				linea.selecciones.add(sel);
+			}
+		}
+
+		// Gaseosa opcional: la pregunta 10 la cobra a precio2 ($6.000); se enlaza por precio como en las demas promos
+		if (opGaseosa != null) {
+			String nombre = opGaseosa.get("name").toString().trim();
+			double optPrice = 0.0;
+			if (opGaseosa.get("price") instanceof Number) {
+				optPrice = ((Number) opGaseosa.get("price")).doubleValue();
+			}
+			int idSabor = obtenerIdCentral("T", nombre);
+			if (idSabor <= 0) {
+				idSabor = obtenerIdCentral("T", "Selecciona tu bebida 1.5 Litros " + nombre + " PROMO");
+			}
+			int idGasCentral = 0;
+			if (idSabor > 0 && saborAProductoCentral.containsKey(idSabor)) {
+				idGasCentral = saborAProductoCentral.get(idSabor);
+			} else if (saborLiquidoDirecto.containsKey(normalizar(nombre))) {
+				idGasCentral = saborLiquidoDirecto.get(normalizar(nombre));
+			}
+			Integer idGasPos = idGasCentral > 0 ? eqProducto.get(String.valueOf(idGasCentral)) : null;
+			if (idGasPos != null && idGasPos > 0) {
+				TraductorPlataformaHelper.agregarBebidaEnLineaOPedido(catalogo, solicitud, linea, idGasPos,
+						linea.cantidad, optPrice);
+			} else {
+				solicitud.avisosTraduccion.add("OPCION_NO_HOMOLOGADA: " + nombre + " (gaseosa)");
+			}
+		}
+
+		// Condimentos: igual que en las demas promociones
+		int[] indiceMitad = new int[] { 1 };
+		for (JSONObject opt : opCondimentos) {
+			procesarOpcion(opt, linea, solicitud, 0, CuatroEstacionesKuno.SKU, "", 0, indiceMitad);
 		}
 
 		solicitud.lineas.add(linea);
