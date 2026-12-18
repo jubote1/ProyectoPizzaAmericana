@@ -102,6 +102,9 @@ public class FirebaseAuthHelper {
         public final boolean tieneConfigAppMysql;
         public final boolean autorizado;
         public final Set<String> refs;
+        public final Set<Integer> visibleUserWebIds;
+        public final Set<Integer> visibleEmpleadoIds;
+        public final Set<String> visibleRefs;
         public final Set<String> modulos;
         public final Set<String> legacyFirestorePermisos;
 
@@ -109,7 +112,9 @@ public class FirebaseAuthHelper {
                            int idUsuarioWeb, String username, boolean esAdmin,
                            boolean esAdminOGestionHumana, boolean usuarioInactivo,
                            boolean existeEnFirestore, boolean tieneConfigAppMysql,
-                           boolean autorizado, Set<String> refs, Set<String> modulos,
+                           boolean autorizado, Set<String> refs,
+                           Set<Integer> visibleUserWebIds, Set<Integer> visibleEmpleadoIds,
+                           Set<String> visibleRefs, Set<String> modulos,
                            Set<String> legacyFirestorePermisos) {
             this.uid = uid;
             this.email = email;
@@ -124,6 +129,9 @@ public class FirebaseAuthHelper {
             this.tieneConfigAppMysql = tieneConfigAppMysql;
             this.autorizado = autorizado;
             this.refs = refs;
+            this.visibleUserWebIds = visibleUserWebIds;
+            this.visibleEmpleadoIds = visibleEmpleadoIds;
+            this.visibleRefs = visibleRefs;
             this.modulos = modulos;
             this.legacyFirestorePermisos = legacyFirestorePermisos;
         }
@@ -340,6 +348,9 @@ public class FirebaseAuthHelper {
         boolean tieneConfigAppMysql = false;
         boolean emailVacioEnUser = false;
         Set<String> modulos = new HashSet<>();
+        Set<Integer> visibleUserWebIds = new HashSet<>();
+        Set<Integer> visibleEmpleadoIds = new HashSet<>();
+        Set<String> visibleRefs = new HashSet<>(refs);
 
         ConexionBaseDatos con = new ConexionBaseDatos();
         try (Connection c = con.obtenerConexionBDGeneral()) {
@@ -498,7 +509,8 @@ public class FirebaseAuthHelper {
             return new AuthContext(
                     uid, cleanEmail, documento, idEmpleado, 0, username,
                     false, false, true, existeEnFirestore, false, false,
-                    refs, new HashSet<>(), new HashSet<>()
+                    refs, new HashSet<>(), new HashSet<>(), new HashSet<>(),
+                    new HashSet<>(), new HashSet<>()
             );
         }
 
@@ -510,6 +522,49 @@ public class FirebaseAuthHelper {
                 ? (isSuperUser || esAdminMysql || modulos.contains("actas_ver_todas"))
                 : privByFirestore;
         boolean autorizado = (idUsuarioWeb > 0) || existeEnFirestore;
+
+        if (idUsuarioWeb > 0) {
+            visibleUserWebIds.add(idUsuarioWeb);
+        }
+        if (idEmpleado > 0) {
+            visibleEmpleadoIds.add(idEmpleado);
+        }
+        visibleRefs.addAll(refs);
+
+        // Si el usuario tiene el permiso 'actas_ver_supervisores' (sin acceso total),
+        // comparte actas unicamente con los usuarios activos que tambien tienen ese permiso explicito.
+        if (idUsuarioWeb > 0 && !puedeVerTodasActas && modulos.contains("actas_ver_supervisores")) {
+            try (Connection cSup = con.obtenerConexionBDGeneral()) {
+                if (cSup != null) {
+                    String sqlSup = "SELECT u.id, COALESCE(u.idempleado, 0) AS idempleado, "
+                                  + "COALESCE(u.username, '') AS username, "
+                                  + "COALESCE(u.email, '') AS user_email, "
+                                  + "COALESCE(e.email, '') AS emp_email "
+                                  + "FROM permisos.usuario_user u "
+                                  + "INNER JOIN permisos.usuario_user_modulos um ON um.user_id = u.id "
+                                  + "INNER JOIN permisos.usuario_modulo m ON m.id = um.modulo_id "
+                                  + "LEFT JOIN general.empleado e ON e.id = u.idempleado "
+                                  + "WHERE u.is_active = 1 AND m.codigo = 'actas_ver_supervisores'";
+                    try (PreparedStatement psSup = cSup.prepareStatement(sqlSup);
+                         ResultSet rsSup = psSup.executeQuery()) {
+                        while (rsSup.next()) {
+                            int pUid = rsSup.getInt("id");
+                            int pEmp = rsSup.getInt("idempleado");
+                            String pUn = rsSup.getString("username");
+                            String pUe = rsSup.getString("user_email");
+                            String pEe = rsSup.getString("emp_email");
+                            if (pUid > 0) visibleUserWebIds.add(pUid);
+                            if (pEmp > 0) visibleEmpleadoIds.add(pEmp);
+                            if (pUn != null && !pUn.trim().isEmpty()) visibleRefs.add(pUn.trim().toLowerCase());
+                            if (pUe != null && !pUe.trim().isEmpty()) visibleRefs.add(pUe.trim().toLowerCase());
+                            if (pEe != null && !pEe.trim().isEmpty()) visibleRefs.add(pEe.trim().toLowerCase());
+                        }
+                    }
+                }
+            } catch (Exception exSup) {
+                logger.warn("No se pudo resolver pares de actas_ver_supervisores: " + exSup.getMessage());
+            }
+        }
 
         return new AuthContext(
                 uid,
@@ -525,6 +580,9 @@ public class FirebaseAuthHelper {
                 tieneConfigAppMysql,
                 autorizado,
                 refs,
+                visibleUserWebIds,
+                visibleEmpleadoIds,
+                visibleRefs,
                 modulos,
                 legacyFirestorePermisos
         );

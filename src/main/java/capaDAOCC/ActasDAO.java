@@ -135,23 +135,32 @@ public class ActasDAO {
         return lista;
     }
 
+    private static String placeholders(int count) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < count; i++) {
+            if (i > 0) sb.append(", ");
+            sb.append("?");
+        }
+        return sb.toString();
+    }
+
     private static boolean usuarioPuedeVerActa(int idEmpleadoCrea, Integer idUsuarioWebCrea,
                                                Integer idEmpleadoOwner, String creadoPor, AuthContext auth) {
         if (auth == null) return false;
         if (auth.esAdminOGestionHumana) return true;
 
-        if (auth.idUsuarioWeb > 0 && idUsuarioWebCrea != null && idUsuarioWebCrea == auth.idUsuarioWeb) {
+        if (idUsuarioWebCrea != null && auth.visibleUserWebIds != null && auth.visibleUserWebIds.contains(idUsuarioWebCrea)) {
             return true;
         }
-        if (auth.idEmpleado > 0 && idEmpleadoOwner != null && idEmpleadoOwner == auth.idEmpleado) {
+        if (idEmpleadoOwner != null && auth.visibleEmpleadoIds != null && auth.visibleEmpleadoIds.contains(idEmpleadoOwner)) {
             return true;
         }
         String cp = creadoPor != null ? creadoPor.trim().toLowerCase() : "";
-        if (!cp.isEmpty() && auth.refs != null && auth.refs.contains(cp)) {
+        if (!cp.isEmpty() && auth.visibleRefs != null && auth.visibleRefs.contains(cp)) {
             return true;
         }
         if (idUsuarioWebCrea == null && idEmpleadoOwner == null && cp.isEmpty()
-                && auth.idEmpleado > 0 && idEmpleadoCrea == auth.idEmpleado) {
+                && auth.visibleEmpleadoIds != null && auth.visibleEmpleadoIds.contains(idEmpleadoCrea)) {
             return true;
         }
         return false;
@@ -191,25 +200,20 @@ public class ActasDAO {
         java.util.List<Object> params = new java.util.ArrayList<>();
         if (!auth.esAdminOGestionHumana) {
             java.util.List<String> orParts = new java.util.ArrayList<>();
-            if (auth.idUsuarioWeb > 0) {
-                orParts.add("r.idusuario_web_crea = ?");
-                params.add(auth.idUsuarioWeb);
+            if (auth.visibleUserWebIds != null && !auth.visibleUserWebIds.isEmpty()) {
+                orParts.add("r.idusuario_web_crea IN (" + placeholders(auth.visibleUserWebIds.size()) + ")");
+                params.addAll(auth.visibleUserWebIds);
             }
-            if (auth.idEmpleado > 0) {
-                orParts.add("r.idempleado_owner = ?");
-                params.add(auth.idEmpleado);
-                orParts.add("(r.idusuario_web_crea IS NULL AND r.idempleado_owner IS NULL AND r.creado_por IS NULL AND r.idempleado_crea = ?)");
-                params.add(auth.idEmpleado);
+            if (auth.visibleEmpleadoIds != null && !auth.visibleEmpleadoIds.isEmpty()) {
+                String empPh = placeholders(auth.visibleEmpleadoIds.size());
+                orParts.add("r.idempleado_owner IN (" + empPh + ")");
+                params.addAll(auth.visibleEmpleadoIds);
+                orParts.add("(r.idusuario_web_crea IS NULL AND r.idempleado_owner IS NULL AND r.creado_por IS NULL AND r.idempleado_crea IN (" + empPh + "))");
+                params.addAll(auth.visibleEmpleadoIds);
             }
-            if (auth.refs != null && !auth.refs.isEmpty()) {
-                StringBuilder ph = new StringBuilder();
-                int idxRef = 0;
-                for (String ref : auth.refs) {
-                    if (idxRef++ > 0) ph.append(", ");
-                    ph.append("?");
-                    params.add(ref);
-                }
-                orParts.add("LOWER(r.creado_por) IN (" + ph + ")");
+            if (auth.visibleRefs != null && !auth.visibleRefs.isEmpty()) {
+                orParts.add("LOWER(r.creado_por) IN (" + placeholders(auth.visibleRefs.size()) + ")");
+                params.addAll(auth.visibleRefs);
             }
             if (orParts.isEmpty()) {
                 sql.append(" AND 1=0 ");
